@@ -62,8 +62,9 @@ def test_no_draft_refuses_a_draft_knob():
 @pytest.mark.parametrize(
     "fields, match",
     [
-        ({"rollout_draft_method": "eagle3"}, "needs rollout_draft_model"),
+        ({"rollout_draft_method": "eagle3"}, "set rollout_draft_model"),
         ({"rollout_draft_method": "ngram", "rollout_draft_model": "x"}, "takes no rollout_draft_model"),
+        ({"rollout_draft_tokens": True}, "rollout_draft_tokens"),
         ({"rollout_draft_method": "mtp", "rollout_draft_tokens": 0}, "rollout_draft_tokens"),
         ({"rollout_draft_method": "mtp", "rollout_draft_tree_tokens": 3}, "above rollout_draft_tokens"),
         ({"rollout_draft_method": "mtp", "rollout_draft_shape": "auto"}, "name the GPU"),
@@ -132,7 +133,8 @@ def test_every_method_has_each_engines_spelling_and_reads_back():
     for names in (VLLM_METHOD_NAMES, SGLANG_METHOD_NAMES):
         assert set(names) == set(get_args(DraftMethod))
         for method, spelled in names.items():
-            assert normalize_served_method(spelled, names) == method
+            # SGLang's EAGLE is an MTP tail unless its draft path says otherwise, which its client reads.
+            assert normalize_served_method(spelled, names) == ("mtp" if spelled == "EAGLE" else method)
     assert normalize_served_method("qwen3_5_mtp", VLLM_METHOD_NAMES) == "mtp"
     assert normalize_served_method(None, VLLM_METHOD_NAMES) is None
 
@@ -141,6 +143,8 @@ def test_a_family_that_cannot_run_the_draft_is_refused():
     with pytest.raises(ValueError, match="declares none"):
         reject_unservable_draft(DraftRequest("mtp"), GPT_OSS_20B)
     reject_unservable_draft(DraftRequest("mtp"), SimpleNamespace(**vars(DENSE_4B), mtp_num_hidden_layers=1))
+    # A separate MTP checkpoint (Gemma 4's assistant drafts) brings its own layers.
+    reject_unservable_draft(DraftRequest("mtp", model="org/assistant"), GPT_OSS_20B)
     hybrid = SimpleNamespace(**vars(DENSE_4B), layer_types=["linear_attention", "full_attention"])
     with pytest.raises(ValueError, match="linear-attention"):
         reject_unservable_draft(DraftRequest("ngram"), hybrid)

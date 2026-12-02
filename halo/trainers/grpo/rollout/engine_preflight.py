@@ -20,7 +20,7 @@ from halo.env import env_positive_int
 from halo.environments.rollout_config import SAMPLER_FILTERS_OFF, RolloutConfig
 from halo.environments.rollouts.engine_wire import build_payload, capture_generation_tokens, turn_from_chat_completion
 from halo.model_loading.tokenizer_setup import resolve_tokenizer
-from halo.models.draft.engine_config import CHECKPOINT_METHODS, DraftRequest, render_engine_draft_args
+from halo.models.draft.engine_config import DraftRequest, render_engine_draft_args
 from halo.models.fp8_rollout import RolloutWeightPrecision
 from halo.runtime.consensus import refusal_text, store_run_on_rank0_raising_everywhere
 from halo.weight_sync.adapter_versions import ADAPTER_NAME_PREFIX
@@ -195,7 +195,7 @@ def _draft_refusals(
     if served.method == request.method and served.topk is not None and served.topk != request.topk:
         differences.append(f"branches {served.topk} ways per step where the run names {request.topk}")
     if (
-        request.method in CHECKPOINT_METHODS
+        request.model is not None
         and served.method == request.method
         and served.model is not None
         and served.model.rstrip("/") != (request.model or "").rstrip("/")

@@ -1,5 +1,5 @@
 """Hooks that train an EAGLE-3 head from the policy's own forward: a grad-enabled training forward of the backbone
-holds the residual stream entering each tapped layer and the first layer's input embeddings, detached, and once the
+holds the residual stream entering each tapped layer and the token embeddings, detached, and once the
 backbone returns the head's cross-entropy on each row's token ``t+2`` is backpropagated into the head alone. The
 policy's graph, loss and gradients are untouched."""
 
@@ -27,7 +27,7 @@ class DraftStepSums(NamedTuple):
 
 
 class DraftForwardTerm:
-    """Hooks on ``model``'s backbone, its first decoder layer and its tapped ones. Tap ``i`` is the residual stream
+    """Hooks on ``model``'s backbone, its input embedding and its tapped decoder layers. Tap ``i`` is the residual stream
     entering decoder layer ``i``, vLLM's ``eagle_aux_hidden_state_layer_ids`` convention. A forward of a frozen or no-grad pass, or a
     reentrant checkpoint's recompute, leaves the capture unarmed."""
 
@@ -44,7 +44,7 @@ class DraftForwardTerm:
         self._sums: DraftStepSums | None = None
         self._disarm()
         backbone.register_forward_pre_hook(self._arm, with_kwargs=True)
-        layers[0].register_forward_pre_hook(self._capture_embeddings)
+        model.get_input_embeddings().register_forward_hook(self._capture_embeddings)
         for slot, index in enumerate(tap_layers):
             layers[index].register_forward_pre_hook(partial(self._capture_tap, slot))
         backbone.register_forward_hook(self._run_head, with_kwargs=True)
@@ -72,9 +72,11 @@ class DraftForwardTerm:
         self._armed = True
         self._input_ids, self._attention_mask = input_ids, kwargs.get("attention_mask")
 
-    def _capture_embeddings(self, _module, args) -> None:
+    def _capture_embeddings(self, module, _args, output) -> None:
+        """The table's rows as the engine's drafter reads them: it embeds through the shared ``embed_tokens`` table
+        alone, while a scaled embedding (Gemma's ``embed_scale``, sqrt(hidden)) multiplies inside the HF module."""
         if self._armed:
-            self._embeddings = args[0].detach()
+            self._embeddings = (output / getattr(module, "embed_scale", 1.0)).detach()
 
     def _capture_tap(self, slot: int, _module, args) -> None:
         if self._armed:

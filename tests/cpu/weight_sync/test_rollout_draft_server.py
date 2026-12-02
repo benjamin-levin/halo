@@ -71,6 +71,18 @@ def test_an_sglang_server_reports_its_mtp_draft_as_eagle(sglang):
         _verify(sglang, "sglang", DraftRequest("mtp", num_tokens=1, topk=2))
 
 
+def test_an_sglang_eagle_head_is_told_from_an_mtp_tail_by_its_draft_path(sglang):
+    sglang.speculative = {
+        "speculative_algorithm": "EAGLE",
+        "speculative_num_steps": 3,
+        "speculative_eagle_topk": 1,
+        "speculative_draft_model_path": "org/eagle-head",
+    }
+    _verify(sglang, "sglang", DraftRequest("eagle", model="org/eagle-head", num_tokens=3))
+    with pytest.raises(ValueError, match="drafts with eagle where the run names mtp"):
+        _verify(sglang, "sglang", DraftRequest("mtp", num_tokens=3))
+
+
 def test_a_draft_push_opens_the_draft_session_and_returns_to_the_policy(vllm):
     client = VLLMWeightSyncClient(base_url=vllm.url)
     client.select_session_target(True)

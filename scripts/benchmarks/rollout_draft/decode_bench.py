@@ -233,10 +233,9 @@ class _Server:
                 "VLLM_PREFIX_CACHING_FLAG": "--no-enable-prefix-caching",
                 "VLLM_EXTRA_ARGS": shlex.join(_extra_args(config)),
                 "VLLM_TOOL_CALLING_FLAGS": "",
+                # Empty drops the compose file's --speculative-config slot.
+                "VLLM_SPECULATIVE_CONFIG": "" if draft is None else json.dumps(draft, separators=(",", ":")),
             }
-            env.pop("VLLM_SPECULATIVE_CONFIG", None)
-            if draft is not None:
-                env["VLLM_SPECULATIVE_CONFIG"] = json.dumps(draft, separators=(",", ":"))
             self._compose = ["docker", "compose", "-f", str(REPO_ROOT / "docker-compose.vllm.yml")]
             self._env = env
             subprocess.run([*self._compose, "up", "-d", "vllm-server"], check=True, env=env, cwd=REPO_ROOT)

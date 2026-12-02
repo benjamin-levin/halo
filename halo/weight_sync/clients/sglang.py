@@ -65,6 +65,15 @@ def _served_quantization(info: dict) -> str | None:
     return "compressed-tensors" if config.get("compression_config") else ""
 
 
+def _served_draft_method(info: dict) -> str | None:
+    """SGLang serves an MTP tail and an EAGLE-1 head both as EAGLE: the tail drafts from the served model's path."""
+    method = normalize_served_method(info["speculative_algorithm"], SGLANG_METHOD_NAMES)
+    draft_path = info.get("speculative_draft_model_path")
+    if method == "mtp" and draft_path is not None and draft_path != info.get("model_path"):
+        return "eagle"
+    return method
+
+
 class SGLangWeightSyncClient(WeightSyncClientBase):
     BACKEND_KEY = "sglang"
     BACKEND_NAME = "SGLang"
@@ -220,7 +229,7 @@ class SGLangWeightSyncClient(WeightSyncClientBase):
             disaggregation_mode=info.get("disaggregation_mode"),
             draft=(
                 ServedDraft(
-                    method=normalize_served_method(info["speculative_algorithm"], SGLANG_METHOD_NAMES),
+                    method=_served_draft_method(info),
                     num_tokens=info.get("speculative_num_steps"),
                     model=info.get("speculative_draft_model_path"),
                     topk=info.get("speculative_eagle_topk"),

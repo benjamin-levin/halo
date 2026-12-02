@@ -26,7 +26,7 @@ DRAFT_TOP1_KEY = "draft/top1"
 DRAFT_POSITIONS_KEY = "draft/scored_positions"
 
 
-def resolve_rollout_draft(args: RolloutDraftArguments, model_config, *, parallelism_config) -> DraftRequest | None:
+def resolve_rollout_draft(args: RolloutDraftArguments, model_config, parallelism_config) -> DraftRequest | None:
     """The draft ``args`` names for ``model_config``'s servers, refused where the family cannot serve it or the online
     head cannot read the trainer's layout; ``None`` with no draft named."""
     request = args.build_draft_request(model_config)

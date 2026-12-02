@@ -10,17 +10,20 @@ from halo.models.attention.layout import LINEAR_ATTENTION_LAYER_TYPE
 from halo.models.introspection.config_access import text_config
 from halo.models.mtp.spec import declared_tail_fields
 
-DraftMethod = Literal["eagle3", "mtp", "ngram", "draft_model", "dflash"]
+DraftMethod = Literal["eagle3", "eagle", "mtp", "ngram", "draft_model", "dflash"]
 DRAFT_METHODS: tuple[str, ...] = get_args(DraftMethod)
-# The methods that read a draft checkpoint of their own; ``mtp`` drafts with the served base's tail, ``ngram`` with none.
-CHECKPOINT_METHODS = frozenset({"eagle3", "draft_model", "dflash"})
+# The methods that need a draft checkpoint of their own; ``mtp`` takes one optionally (else the served base's tail),
+# ``ngram`` none.
+CHECKPOINT_METHODS = frozenset({"eagle3", "eagle", "draft_model", "dflash"})
 # Methods whose drafter proposes a block in one forward, so it drafts a chain of at most its trained block length.
 CHAIN_LIMITS: dict[str, int] = {"dflash": 15}
 
 # Each engine's spelling of a method on its launch and on /server_info. vLLM reports a family's MTP under its own
-# name (``qwen3_5_mtp``), so any ``*_mtp`` reads as ``mtp``; SGLang drafts an MTP tail as EAGLE or NEXTN.
+# name (``qwen3_5_mtp``), so any ``*_mtp`` reads as ``mtp``; SGLang drafts an MTP tail as EAGLE or NEXTN, and an
+# EAGLE-1 head as EAGLE too, told apart by its draft path (the SGLang client reads it).
 VLLM_METHOD_NAMES: dict[str, str] = {
     "eagle3": "eagle3",
+    "eagle": "eagle",
     "mtp": "mtp",
     "ngram": "ngram",
     "draft_model": "draft_model",
@@ -32,6 +35,7 @@ SGLANG_METHOD_NAMES: dict[str, str] = {
     "ngram": "NGRAM",
     "draft_model": "STANDALONE",
     "dflash": "DFLASH",
+    "eagle": "EAGLE",
 }
 
 
@@ -97,7 +101,7 @@ def build_sglang_speculative_args(request: DraftRequest, served_model: str) -> l
             "num_speculative_tokens_per_batch_size takes. Serve on vLLM, or set rollout_draft_shape: fixed."
         )
     args = ["--speculative-algorithm", SGLANG_METHOD_NAMES[request.method]]
-    draft_path = served_model if request.method == "mtp" else request.model
+    draft_path = served_model if request.method == "mtp" and request.model is None else request.model
     if draft_path is not None:
         args += ["--speculative-draft-model-path", draft_path]
     if request.revision is not None:
@@ -125,7 +129,7 @@ def reject_unservable_draft(request: DraftRequest, config) -> None:
     """Refuses a draft the served family cannot run, before any server is read."""
     text = text_config(config)
     model_type = getattr(config, "model_type", None)
-    if request.method == "mtp" and not declared_tail_fields(config):
+    if request.method == "mtp" and request.model is None and not declared_tail_fields(config):
         raise ValueError(
             f"rollout_draft_method: mtp drafts with the multi-token-prediction tail of the served checkpoint, and the "
             f"{model_type!r} config declares none. Use rollout_draft_method: eagle3 with a draft checkpoint, or ngram."

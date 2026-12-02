@@ -443,7 +443,8 @@ class RolloutDraftArguments(ValidatedConfig):
     rollout_draft_method: DraftMethod | None = field(
         default=None,
         metadata={
-            "help": "The speculative draft every rollout server serves: eagle3 (an EAGLE-3 head, rollout_draft_model), "
+            "help": "The speculative draft every rollout server serves: eagle3 or eagle (an EAGLE-3 or EAGLE-1 head, "
+            "rollout_draft_model), "
             "mtp (the multi-token-prediction tail of the served checkpoint), ngram (prompt lookup), draft_model (a "
             "smaller model of the same tokenizer) or dflash (a block drafter, a chain of at most 15 tokens). The startup preflight refuses a server that drafts otherwise; "
             "unset = no check. Print the launch flags with scripts/inference/rollout_draft_args.py. "
@@ -452,7 +453,10 @@ class RolloutDraftArguments(ValidatedConfig):
     )
     rollout_draft_model: str | None = field(
         default=None,
-        metadata={"help": "Hub id or path of the draft checkpoint; eagle3 and draft_model only."},
+        metadata={
+            "help": "Hub id or path of the draft checkpoint: required by eagle3, eagle, draft_model and dflash; for mtp "
+            "a separate MTP checkpoint (Gemma 4's assistant drafts), unset = the served checkpoint's own tail."
+        },
     )
     rollout_draft_revision: str | None = field(
         default=None, metadata={"help": "Revision of rollout_draft_model; unset = its default branch."}
@@ -525,10 +529,6 @@ class RolloutDraftArguments(ValidatedConfig):
     def _validate_fields(self) -> None:
         super()._validate_fields()
         owner = type(self).__name__
-        method = self.rollout_draft_method
-        if method is None:
-            reject_non_default_args("A run with rollout_draft_method unset", self, *self.DRAFT_TUNABLES)
-            return
         require_int(owner, ge=1, rollout_draft_tokens=self.rollout_draft_tokens)
         require_int(owner, ge=1, rollout_draft_topk=self.rollout_draft_topk)
         require_int(owner, ge=1, rollout_draft_ngram_max=self.rollout_draft_ngram_max)
@@ -547,10 +547,18 @@ class RolloutDraftArguments(ValidatedConfig):
             rollout_draft_first_acceptance=self.rollout_draft_first_acceptance,
             rollout_draft_later_acceptance=self.rollout_draft_later_acceptance,
         )
-        needs_checkpoint = method in CHECKPOINT_METHODS
-        if needs_checkpoint != (self.rollout_draft_model is not None):
-            reads = "drafts with a checkpoint of its own, so it needs" if needs_checkpoint else "takes no"
-            raise ValueError(f"rollout_draft_method: {method} {reads} rollout_draft_model.")
+        method = self.rollout_draft_method
+        if method is None:
+            reject_non_default_args("A run with rollout_draft_method unset", self, *self.DRAFT_TUNABLES)
+            return
+        if method in CHECKPOINT_METHODS and self.rollout_draft_model is None:
+            raise ValueError(
+                f"rollout_draft_method: {method} drafts with a checkpoint of its own: set rollout_draft_model."
+            )
+        if method == "ngram" and self.rollout_draft_model is not None:
+            raise ValueError(
+                "rollout_draft_method: ngram looks tokens up in the prompt and takes no rollout_draft_model."
+            )
         if (limit := CHAIN_LIMITS.get(method)) is not None and (
             self.rollout_draft_tokens > limit
             or self.rollout_draft_topk != 1

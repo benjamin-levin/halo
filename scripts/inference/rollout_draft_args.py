@@ -28,7 +28,9 @@ _DRAFT_KEYS = frozenset(field.name for field in fields(RolloutDraftArguments))
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("config", help="A GRPO config YAML holding rollout_draft_* keys and model_name_or_path.")
-    parser.add_argument("--backend", choices=("vllm", "sglang"), default="vllm")
+    parser.add_argument(
+        "--backend", choices=("vllm", "sglang"), default="vllm", help="The engine whose launch arguments to print."
+    )
     parser.add_argument(
         "--set", action="append", default=[], metavar="KEY=VALUE", help="Override a key, as a CLI override would."
     )

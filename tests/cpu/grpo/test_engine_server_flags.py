@@ -515,6 +515,7 @@ _LAUNCH_FACTS = {
         "pp_size": 1,
         "max_running_requests": 256,
         "attention_backend": "flashinfer",
+        "speculative_algorithm": None,
     },
 }
 

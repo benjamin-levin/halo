@@ -1188,8 +1188,8 @@ JIT-fails on compute capability 10.0.
 `/server_info` (vLLM's `speculative_config`, SGLang's `speculative_*` launch facts) and refuses a server whose method,
 depth, branching or draft checkpoint differ, quoting the launch argument that serves the run's draft.
 `python scripts/inference/rollout_draft_args.py <config.yaml> [--backend sglang]` prints that argument: the
-`VLLM_SPECULATIVE_CONFIG` JSON, or SGLang's flags. Methods: `eagle3` and `draft_model` with `rollout_draft_model`,
-`dflash` (a block drafter, one chain of at most 15 tokens), `mtp` from the served checkpoint's tail, `ngram`.
+`VLLM_SPECULATIVE_CONFIG` JSON, or SGLang's flags. Methods: `eagle3`, `eagle` (EAGLE-1) and `draft_model` with `rollout_draft_model`,
+`dflash` (a block drafter, one chain of at most 15 tokens), `mtp` from the served checkpoint's tail or a separate MTP checkpoint, `ngram`.
 
 On a MoE model each drafted token routes to experts the step would not otherwise load, so verification is not free at
 small batch, and the best depth falls as batch shrinks. `rollout_draft_shape: auto` takes the depth per batch size from
@@ -1202,7 +1202,7 @@ or the compute bound), calibrated on gpt-oss-20b at 8 rollouts on an H100, and t
 
 `rollout_draft_online` trains the `eagle3` head on the policy's own rollouts. Hooks on the backbone hold, detached, the
 residual stream entering each tapped layer (the head's `eagle_aux_hidden_state_layer_ids`, vLLM's convention) and the
-first layer's input embeddings during each grad-enabled training forward; once the backbone returns, the head's
+token embeddings as the drafter's shared table gives them (a scaled embedding's `embed_scale` divided out) during each grad-enabled training forward; once the backbone returns, the head's
 cross-entropy on token t+2 backpropagates into the head alone, so the policy's loss and gradients do not change. The
 sampled tokens are draws from the policy, so this fits the head to the policy's own distribution. Every rank holds a
 replica; after each optimizer step the head's gradients are averaged over the world's scored positions and AdamW steps

@@ -15,8 +15,8 @@ Declared on `RolloutDraftArguments` (`halo/configs/grpo.py`), mixed into `Online
 
 | key | type / default | meaning |
 |---|---|---|
-| `rollout_draft_method` | `eagle3 \| mtp \| ngram \| draft_model`, unset | what the server drafts with |
-| `rollout_draft_model` | str, unset | Hub id or path of the draft checkpoint (eagle3, draft_model only) |
+| `rollout_draft_method` | `eagle3 \| eagle \| mtp \| ngram \| draft_model \| dflash`, unset | what the server drafts with (eagle = EAGLE-1, e.g. Mistral Small 4; dflash: drafter required, chain only, k <= 15) |
+| `rollout_draft_model` | str, unset | Hub id or path of the draft checkpoint: required for eagle3, eagle, draft_model, dflash; optional for mtp (a separate MTP checkpoint such as Gemma 4's `-assistant` drafts; unset = the served checkpoint's own tail); refused for ngram |
 | `rollout_draft_revision` | str, unset | its revision |
 | `rollout_draft_tokens` | int 3 | chain depth k (vLLM `num_speculative_tokens`); the cap under `auto` |
 | `rollout_draft_topk` | int 1 | branches per draft step (SGLang tree; vLLM 0.32 drafts a chain and refuses >1) |
@@ -65,7 +65,11 @@ measure their own acceptance with the decode benchmark and pass it via the two a
   optional `embed_tokens`). Taps = `eagle_config.eagle_aux_hidden_state_layer_ids` (vLLM's convention: the residual
   stream entering layer i), default `(2, L/2, L-3)`.
 - `halo.models.draft.online_term.DraftForwardTerm(model, head, taps)`: hooks on the policy backbone. Only a
-  grad-enabled training forward arms it (no-grad old-policy/ref passes and reentrant recomputes are skipped). Taps and
+  grad-enabled training forward arms it. Token embeddings are read where the engine's drafter reads them: the
+  output of the target's input-embedding module divided by its `embed_scale` where it has one (HF Gemma scales inside
+  the module by sqrt(hidden); vLLM's Gemma 4 scales in `embed_input_ids`, outside the shared `embed_tokens` table, so
+  the drafter sees unscaled rows). Each new family must be checked the same way (its vLLM `embed_input_ids` against
+  its HF embedding module). (no-grad old-policy/ref passes and reentrant recomputes are skipped). Taps and
   input embeddings are held detached; the head's CE on the sampled token t+2 is backpropagated into the head alone
   (`mtp_train_scope: detached` semantics). Hard CE on on-policy samples is an unbiased estimate of the CE to the
   policy's own distribution, so no target logits are needed.
@@ -115,3 +119,16 @@ measure their own acceptance with the decode benchmark and pass it via the two a
    `rollout_draft_first/later_acceptance` and try `rollout_draft_shape: auto`.
 3. For online training, the family's decoder layers must take the residual stream as their first positional argument
    (true for every HF decoder layer Halo trains) and the run must be FSDP2/EP/ETP.
+
+## Sensitive-path changes (need Ben's file-by-file approval; `.github/sensitive-paths`)
+
+| file | change | why | blast radius |
+|---|---|---|---|
+| `halo/weight_sync/clients/base.py` | `ServedDraft`, `ServerFlags.draft` (default `None`), `DRAFT_SESSION_OPEN_ENDPOINT = None`, `select_session_target()`, `open_update_session` picks the draft route when selected | read the served draft; open a draft-model session | every engine client; default path unchanged (flag false, endpoint unused). `draft` joins the single_group flag comparison, so a fleet disagreeing on drafts is now refused |
+| `halo/weight_sync/clients/vllm.py` | parse `speculative_config` into `ServedDraft`; `DRAFT_SESSION_OPEN_ENDPOINT = "/start_draft_weight_update"` | as above | vLLM preflight; no change to the push wire |
+| `halo/weight_sync/clients/sglang.py` | parse `speculative_*` into `ServedDraft` (EAGLE told apart from MTP by draft path) | as above | SGLang preflight only |
+| `halo/weight_sync/group.py`, `halo/weight_sync/pool.py` | `select_session_target()` forwarding to members/clients | draft push through a pool or group | none unless called |
+| `halo/trainers/grpo/rollout/engine_preflight.py` | `ServerRequirements.draft`, `_draft_refusals` | fail loud on a server drafting other than the run names | only runs that set `rollout_draft_method` |
+| `halo/trainers/grpo/rollout/weight_push.py` | one Protocol method (`select_session_target`) on `WeightSyncSender` | type of the draft push | none at runtime; the halo-sync agent also edits this file, so this one-line Protocol addition is the only overlap |
+| `halo/trainers/grpo/rollout/draft_sync.py` (new) | `resolve_rollout_draft`, `OnlineDraft` (step, push, callback) | online draft | only with `rollout_draft_online` |
+| `halo/trainers/grpo/online.py`, `environmental/trainer.py`, `environmental/async_rollouts.py` | pop `online_draft` kwarg, add its callback, push the head right after the policy push | online draft | only with `rollout_draft_online`; `None` otherwise |

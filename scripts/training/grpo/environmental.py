@@ -463,7 +463,7 @@ def main():
 
     if async_config.model_name is None:
         async_config.model_name = model_config.model_name_or_path
-    draft = resolve_rollout_draft(async_config, model.config, parallelism_config=parallelism_config)
+    draft = resolve_rollout_draft(async_config, model.config, parallelism_config)
 
     # All ranks raise together. A single turn (prompt budget, including the env's preamble, plus per-turn generation)
     # has to fit; the multi-turn worst case is advisory.

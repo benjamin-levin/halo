@@ -232,7 +232,7 @@ def main():
         backend=VLLM_BACKEND,
         connection_timeout=grpo_config.vllm_server_timeout,
     )
-    draft = resolve_rollout_draft(args, model.config, parallelism_config=parallelism_config)
+    draft = resolve_rollout_draft(args, model.config, parallelism_config)
     if draft is not None and grpo_config.min_p:
         raise ValueError(
             f"min_p={grpo_config.min_p} beside rollout_draft_method: vLLM rejects every request with min_p > 0 on a "
