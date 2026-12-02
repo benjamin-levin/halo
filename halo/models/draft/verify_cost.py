@@ -1,0 +1,212 @@
+"""The rollout server's verify-cost curve and the draft shape it picks per batch size. One verify step of N tokens
+streams the shared weights once plus every expert the N tokens route to, ``1 - (1 - k/E)^N`` of each layer's bank, or
+is compute-bound past the ridge, so on a MoE model each drafted token is paid for in expert loads at small batch, and
+the deepest chain or widest tree is not the fastest one."""
+
+from __future__ import annotations
+
+import heapq
+from typing import NamedTuple
+
+from halo.models.introspection.config_access import text_config
+
+# Per-step costs the roofline does not see, calibrated on H100 + gpt-oss-20b at 8 rollouts on vLLM 0.32.0: 912 tok/s
+# plain and 1137 with the public EAGLE-3 head at k=3 against 935 and 1193 modelled.
+STEP_OVERHEAD_MS = 0.3
+VERIFY_TOKEN_OVERHEAD_US = 5.0
+DRAFT_STEP_OVERHEAD_MS = 0.2
+# A second..fifth candidate's chance of being right where every higher-ranked one was wrong, for a tree's siblings.
+RANK_COVERAGE = (0.45, 0.25, 0.15, 0.1)
+# The bound on a searched tree's node budget per sequence.
+TREE_NODE_BUDGETS = (2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64)
+# The share of the best speedup a batch-size range's depth may give up before the schedule opens a new range.
+SCHEDULE_TOLERANCE = 0.02
+
+
+class GpuRoofline(NamedTuple):
+    """HBM bandwidth in TB/s, dense bf16 TFLOP/s, and the share of that peak a verify GEMM reaches."""
+
+    mem_tbs: float
+    bf16_tflops: float
+    verify_eta: float = 0.5
+
+
+# Keyed by the manifest's hardware names; B300's figures are vendor estimates.
+GPU_ROOFLINES: dict[str, GpuRoofline] = {
+    "H100": GpuRoofline(3.35, 989.0),
+    "H200": GpuRoofline(4.8, 989.0),
+    "B200": GpuRoofline(8.0, 2250.0),
+    "B300": GpuRoofline(8.0, 2500.0),
+    "RTX 6000 PRO": GpuRoofline(1.792, 500.0),
+}
+
+
+class DraftAcceptance(NamedTuple):
+    """The chance the first drafted token is accepted, and each later one given its parent was."""
+
+    first: float
+    later: float
+
+
+class ModelCost(NamedTuple):
+    """Bytes one verify step streams: the weights every token reads, and each layer's whole expert bank, of ``experts``
+    experts of which a token routes to ``top_k``. ``active_params`` sets the compute, ``draft_bytes`` one draft step."""
+
+    shared_bytes: float
+    expert_bytes: float
+    experts: int
+    top_k: int
+    active_params: float
+    draft_bytes: float
+
+
+class DraftShape(NamedTuple):
+    """A draft of ``depth`` steps and at most ``width`` branches per step, ``nodes`` drafted tokens per sequence, and
+    what it yields: tokens per sequence per round and tokens/s over plain decoding."""
+
+    depth: int
+    width: int
+    nodes: int
+    tokens_per_round: float
+    speedup: float
+
+
+def _attention_params(text) -> int:
+    hidden = text.hidden_size
+    head_dim = getattr(text, "head_dim", None) or hidden // text.num_attention_heads
+    gate = 2 if getattr(text, "attn_output_gate", False) else 1
+    query = text.num_attention_heads * head_dim
+    return hidden * query * gate + 2 * hidden * text.num_key_value_heads * head_dim + query * hidden
+
+
+def build_model_cost(config, *, bytes_per_weight: float = 2.0, draft_vocab: int = 32000) -> ModelCost:
+    """Byte counts of ``config``'s text tower and of a one-layer EAGLE-3 head on it (three taps, ``draft_vocab``
+    outputs). Linear-attention layers are counted as full attention, which only moves the shared bytes."""
+    text = text_config(config)
+    hidden, layers = text.hidden_size, text.num_hidden_layers
+    experts = getattr(text, "num_local_experts", None) or getattr(text, "num_experts", None) or 0
+    top_k = getattr(text, "num_experts_per_tok", None) or getattr(text, "top_k_experts", None) or 0
+    if experts:
+        expert_ffn = getattr(text, "moe_intermediate_size", None) or text.intermediate_size
+        shared_ffn = getattr(text, "shared_expert_intermediate_size", None) or 0
+        per_expert, per_layer_shared = 3 * hidden * expert_ffn, 3 * hidden * shared_ffn
+    else:
+        per_expert, per_layer_shared = 0, 3 * hidden * text.intermediate_size
+    shared = layers * (_attention_params(text) + per_layer_shared) + text.vocab_size * hidden
+    expert_total = layers * experts * per_expert
+    draft = 3 * hidden * hidden + 12 * hidden * hidden + draft_vocab * hidden
+    return ModelCost(
+        shared_bytes=bytes_per_weight * shared,
+        expert_bytes=bytes_per_weight * expert_total,
+        experts=experts,
+        top_k=top_k,
+        active_params=shared + layers * top_k * per_expert,
+        draft_bytes=bytes_per_weight * draft,
+    )
+
+
+def verify_ms(gpu: GpuRoofline, cost: ModelCost, tokens: float) -> float:
+    """One target step over ``tokens`` rows: the bytes it streams or its compute, whichever binds."""
+    loaded = 1.0 - (1.0 - cost.top_k / cost.experts) ** tokens if cost.experts else 0.0
+    streamed = cost.shared_bytes + cost.expert_bytes * loaded
+    memory_ms = streamed / (gpu.mem_tbs * 1e12) * 1e3
+    compute_ms = 2 * cost.active_params * tokens / (gpu.bf16_tflops * 1e12 * gpu.verify_eta) * 1e3
+    return max(memory_ms, compute_ms) + STEP_OVERHEAD_MS + tokens * VERIFY_TOKEN_OVERHEAD_US / 1e3
+
+
+def draft_ms(gpu: GpuRoofline, cost: ModelCost, depth: int) -> float:
+    return depth * (cost.draft_bytes / (gpu.mem_tbs * 1e12) * 1e3 + DRAFT_STEP_OVERHEAD_MS)
+
+
+def _child_probs(depth: int, acceptance: DraftAcceptance, width: int) -> list[float]:
+    accepted = acceptance.first if depth == 0 else acceptance.later
+    probs, missed = [accepted], 1.0 - accepted
+    for coverage in RANK_COVERAGE[: width - 1]:
+        probs.append(missed * coverage)
+        missed *= 1.0 - coverage
+    return probs
+
+
+def tree_tokens(nodes: int, depth: int, width: int, acceptance: DraftAcceptance) -> tuple[float, int]:
+    """Expected tokens per sequence per round of the best tree within the bounds (the top nodes by path probability,
+    EAGLE-2's rule), and the depth it reaches. ``width`` 1 is a chain."""
+    per_depth = [0] * depth
+    heap = [(-p, 0, p) for p in _child_probs(0, acceptance, width)]
+    heapq.heapify(heap)
+    total, used, deepest = 1.0, 0, 0
+    while heap and used < nodes:
+        _, level, p = heapq.heappop(heap)
+        if level >= depth or per_depth[level] >= width:
+            continue
+        per_depth[level] += 1
+        total += p
+        used += 1
+        deepest = max(deepest, level + 1)
+        for q in _child_probs(level + 1, acceptance, width):
+            heapq.heappush(heap, (-(p * q), level + 1, p * q))
+    return total, deepest
+
+
+def plain_tokens_per_s(gpu: GpuRoofline, cost: ModelCost, batch: int) -> float:
+    return batch / verify_ms(gpu, cost, batch) * 1e3
+
+
+def resolve_draft_shape(
+    gpu: GpuRoofline,
+    cost: ModelCost,
+    batch: int,
+    acceptance: DraftAcceptance,
+    *,
+    max_depth: int,
+    max_width: int = 1,
+) -> DraftShape:
+    """The depth, width and node budget per sequence with the most tokens/s at ``batch`` concurrent sequences; depth 0
+    (no draft) where every draft is slower than plain decoding."""
+    plain = plain_tokens_per_s(gpu, cost, batch)
+    best = DraftShape(0, 1, 0, 1.0, 1.0)
+    for width in range(1, max_width + 1):
+        for depth in range(1, max_depth + 1):
+            budgets = {depth, *(n for n in TREE_NODE_BUDGETS if depth <= n <= depth * width)}
+            for nodes in sorted(budgets):
+                tokens, reached = tree_tokens(nodes, depth, width, acceptance)
+                round_ms = verify_ms(gpu, cost, batch * (nodes + 1)) + draft_ms(gpu, cost, reached)
+                speedup = batch * tokens / round_ms * 1e3 / plain
+                if speedup > best.speedup:
+                    best = DraftShape(reached, width, nodes, tokens, speedup)
+    return best
+
+
+def round_speedup(gpu: GpuRoofline, cost: ModelCost, batch: int, acceptance: DraftAcceptance, depth: int) -> float:
+    """Tokens/s of a ``depth`` chain over plain decoding at ``batch``, 1 for no draft."""
+    if depth == 0:
+        return 1.0
+    tokens, _ = tree_tokens(depth, depth, 1, acceptance)
+    round_ms = verify_ms(gpu, cost, batch * (depth + 1)) + draft_ms(gpu, cost, depth)
+    return batch * tokens / round_ms * 1e3 / plain_tokens_per_s(gpu, cost, batch)
+
+
+def resolve_per_batch_tokens(
+    gpu: GpuRoofline, cost: ModelCost, acceptance: DraftAcceptance, *, max_batch: int, max_depth: int
+) -> tuple[tuple[int, int, int], ...]:
+    """vLLM's ``num_speculative_tokens_per_batch_size``: the best chain depth at every batch size from 1 to
+    ``max_batch`` as inclusive ranges, a depth of 0 turning drafting off. A range keeps its depth while that depth stays
+    within ``SCHEDULE_TOLERANCE`` of the best, so estimate noise does not split it."""
+    schedule: list[list[int]] = []
+    for batch in range(1, max_batch + 1):
+        best = resolve_draft_shape(gpu, cost, batch, acceptance, max_depth=max_depth)
+        if schedule and round_speedup(gpu, cost, batch, acceptance, schedule[-1][2]) >= best.speedup * (
+            1 - SCHEDULE_TOLERANCE
+        ):
+            schedule[-1][1] = batch
+        else:
+            schedule.append([batch, batch, best.depth])
+    return tuple((first, last, depth) for first, last, depth in schedule)
+
+
+def require_gpu_roofline(name: str) -> GpuRoofline:
+    if name not in GPU_ROOFLINES:
+        raise ValueError(
+            f"rollout_draft_gpu={name!r} has no roofline; choose one of {sorted(GPU_ROOFLINES)}, the GPU the rollout "
+            f"server runs on."
+        )
+    return GPU_ROOFLINES[name]

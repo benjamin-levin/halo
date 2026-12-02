@@ -14,6 +14,7 @@ import torch
 import torch.distributed as dist
 
 from halo.checkpoint.reading import find_checkpoint_config
+from halo.models.draft.engine_config import SGLANG_METHOD_NAMES, normalize_served_method
 from halo.models.moe.family_specs import MUSE_SPARK, QWEN4_EXP, STEP3P7
 from halo.weight_sync.chunking import describe_chunk
 from halo.weight_sync.clients.base import (
@@ -22,6 +23,7 @@ from halo.weight_sync.clients.base import (
     HTTP_PROBE_TIMEOUT_S,
     RESCORE_TIMEOUT_S,
     ServedBase,
+    ServedDraft,
     ServerFlags,
     WeightSyncClientBase,
     pick_launch_facts,
@@ -216,6 +218,16 @@ class SGLangWeightSyncClient(WeightSyncClientBase):
             patches=frozenset(info["halo_patches"]) if isinstance(info.get("halo_patches"), list) else frozenset(),
             queued_request_cap=info.get("max_queued_requests"),
             disaggregation_mode=info.get("disaggregation_mode"),
+            draft=(
+                ServedDraft(
+                    method=normalize_served_method(info["speculative_algorithm"], SGLANG_METHOD_NAMES),
+                    num_tokens=info.get("speculative_num_steps"),
+                    model=info.get("speculative_draft_model_path"),
+                    topk=info.get("speculative_eagle_topk"),
+                )
+                if "speculative_algorithm" in info
+                else None
+            ),
             extras=pick_launch_facts(info, cls.LAUNCH_FACTS),
         )
 

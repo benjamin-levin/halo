@@ -68,6 +68,16 @@ class GroupMembershipLost(RuntimeError):
     """The engine no longer holds the weight-sync group this client formed (a restart), so the group must re-form."""
 
 
+class ServedDraft(NamedTuple):
+    """The speculative draft a server reports serving: ``method`` in ``DraftMethod`` spelling where it is one, ``None``
+    when it drafts nothing; a field the reply does not carry is ``None``."""
+
+    method: str | None
+    num_tokens: int | None = None
+    model: str | None = None
+    topk: int | None = None
+
+
 class ServerFlags(NamedTuple):
     """What a server reports on ``/server_info``; ``None`` where the reply carries no such field, so a renamed one reads
     as unread, not as wrong."""
@@ -96,6 +106,8 @@ class ServerFlags(NamedTuple):
     disaggregation_mode: str | None = None
     # Whether the engine applies a text tower's llama-4 query scale (``llama_4_scaling_beta``), as the trainer does.
     scales_llama_4_queries: bool | None = None
+    # The speculative draft it serves; ``None`` where the reply carries no such field.
+    draft: ServedDraft | None = None
     # The engine's own launch facts (parallel sizes, batch caps, attention and graph modes), logged and never compared.
     extras: Mapping[str, object] = MappingProxyType({})
 
@@ -164,6 +176,9 @@ class WeightSyncClientBase(UpdateStream, ABC):
     # The open takes the weights away until a close restores them, so a session no close can end leaves no model.
     SESSION_OPEN_UNLOADS_MODEL: bool = False
     SESSION_REQUEST: Mapping[str, object] = {}
+    # The route opening a session that loads into the server's speculative draft model in place of the policy;
+    # ``None`` where the engine takes no draft update.
+    DRAFT_SESSION_OPEN_ENDPOINT: str | None = None
     # The toolkit image every family is served from, ``None`` where the engine's identity names no build, and
     # ``model_type`` → the image of each family that is served from another engine build.
     IMAGE: EngineImage | None = None
@@ -268,6 +283,8 @@ class WeightSyncClientBase(UpdateStream, ABC):
         self._update_session_open = False
         # The engine answered the open.
         self._update_session_confirmed = False
+        # The next sessions load into the speculative draft model, not the policy.
+        self._session_targets_draft = False
         self._transport: Any = None
         # The launch this client's group formed with, ``None`` when unread.
         self._group_instance: str | None = None
@@ -788,11 +805,22 @@ class WeightSyncClientBase(UpdateStream, ABC):
         self._paused = True
         self.request("POST", self.PAUSE_ENDPOINT, retry=True, timeout=POST_TIMEOUT_S, **self.PAUSE_REQUEST)
 
+    def select_session_target(self, draft: bool) -> None:
+        """Point the next update sessions at the server's speculative draft model (``draft``) or at the policy. Raises
+        where the engine takes no draft update, before anything is paused."""
+        if draft and self.DRAFT_SESSION_OPEN_ENDPOINT is None:
+            raise ValueError(
+                f"{self.ENGINE_RELEASE} takes no update of its speculative draft model, so an online draft cannot reach "
+                f"the server. Serve on vLLM, or set rollout_draft_online: false."
+            )
+        self._session_targets_draft = draft
+
     def open_update_session(self) -> None:
-        """Open the engine's update session; flagged first, as the pause is. Single-shot, as a session retry would
-        issue the collective RPC twice."""
+        """Open the engine's update session, into the draft model where :meth:`select_session_target` chose it; flagged
+        first, as the pause is. Single-shot, as a session retry would issue the collective RPC twice."""
+        endpoint = self.DRAFT_SESSION_OPEN_ENDPOINT if self._session_targets_draft else self.SESSION_OPEN_ENDPOINT
         self._update_session_open = True
-        self.request("POST", self.SESSION_OPEN_ENDPOINT, retry=False, timeout=POST_TIMEOUT_S, **self.SESSION_REQUEST)
+        self.request("POST", endpoint, retry=False, timeout=POST_TIMEOUT_S, **self.SESSION_REQUEST)
         self._update_session_confirmed = True
 
     def _end_update_session(self) -> None:

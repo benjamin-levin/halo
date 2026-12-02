@@ -11,6 +11,7 @@ from halo.configs.grpo import (
     PromptDatasetArguments,
     RankBalanceArguments,
     RLRRArguments,
+    RolloutDraftArguments,
     RolloutWeightPrecisionArguments,
 )
 from halo.configs.script_arguments import DEFAULT_ANSWER_FIELD, CommonScriptArguments
@@ -26,6 +27,7 @@ class OnlineGRPOScriptArguments(
     PackedMicrobatchArguments,
     RankBalanceArguments,
     RolloutWeightPrecisionArguments,
+    RolloutDraftArguments,
     PhaseTimerArguments,
     AdvantageShapingArguments,
     GRPOEarlyStopArguments,

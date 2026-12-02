@@ -1,0 +1,170 @@
+"""A trainable EAGLE-3 draft head in the checkpoint layout vLLM's ``Eagle3LlamaForCausalLM`` loads: ``fc`` over the
+target's tapped hidden states, one Llama decoder layer reading ``[embed(token t+1), fc(taps at t)]``, the output norm
+and a draft-vocabulary ``lm_head`` whose ids map to the target's through ``d2t``."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+from huggingface_hub import snapshot_download
+from safetensors.torch import load_file
+
+from halo.kernels.logprobs import LABEL_IGNORE_INDEX
+
+# The checkpoint's draft-to-target id offsets, its target-vocabulary membership mask (the engine skips it) and the input
+# embedding a release may ship in place of the target's. None of them trains.
+_FROZEN_KEYS = ("d2t", "t2d", "embed_tokens.weight")
+_EMBEDDING_KEY = "embed_tokens.weight"
+_WEIGHTS_FILE = "model.safetensors"
+
+
+def default_tap_layers(num_layers: int) -> tuple[int, ...]:
+    """vLLM's default EAGLE-3 taps: the residual stream entering layers 2, L/2 and L-3."""
+    return (2, num_layers // 2, num_layers - 3)
+
+
+class _RMSNorm(nn.Module):
+    def __init__(self, width: int, eps: float):
+        super().__init__()
+        self.weight = nn.Parameter(torch.ones(width))
+        self.eps = eps
+
+    def forward(self, hidden: torch.Tensor) -> torch.Tensor:
+        variance = hidden.float().pow(2).mean(-1, keepdim=True)
+        return (hidden.float() * torch.rsqrt(variance + self.eps)).to(hidden.dtype) * self.weight.to(hidden.dtype)
+
+
+class _DraftAttention(nn.Module):
+    def __init__(self, hidden: int, heads: int, kv_heads: int, head_dim: int, rope_theta: float):
+        super().__init__()
+        self.heads, self.kv_heads, self.head_dim = heads, kv_heads, head_dim
+        self.q_proj = nn.Linear(2 * hidden, heads * head_dim, bias=False)
+        self.k_proj = nn.Linear(2 * hidden, kv_heads * head_dim, bias=False)
+        self.v_proj = nn.Linear(2 * hidden, kv_heads * head_dim, bias=False)
+        self.o_proj = nn.Linear(heads * head_dim, hidden, bias=False)
+        self.register_buffer(
+            "inv_freq", 1.0 / rope_theta ** (torch.arange(0, head_dim, 2).float() / head_dim), persistent=False
+        )
+
+    def _rotate(self, states: torch.Tensor, positions: torch.Tensor) -> torch.Tensor:
+        angles = positions.float().unsqueeze(-1) * self.inv_freq
+        cos, sin = torch.cat([angles, angles], -1).cos(), torch.cat([angles, angles], -1).sin()
+        first, second = states.chunk(2, dim=-1)
+        rotated = torch.cat([-second, first], dim=-1)
+        return (states.float() * cos.unsqueeze(1) + rotated.float() * sin.unsqueeze(1)).to(states.dtype)
+
+    def forward(self, hidden: torch.Tensor, positions: torch.Tensor, mask: torch.Tensor) -> torch.Tensor:
+        batch, length, _ = hidden.shape
+        q = self.q_proj(hidden).view(batch, length, self.heads, self.head_dim).transpose(1, 2)
+        k = self.k_proj(hidden).view(batch, length, self.kv_heads, self.head_dim).transpose(1, 2)
+        v = self.v_proj(hidden).view(batch, length, self.kv_heads, self.head_dim).transpose(1, 2)
+        q, k = self._rotate(q, positions), self._rotate(k, positions)
+        out = F.scaled_dot_product_attention(q, k, v, attn_mask=mask, enable_gqa=self.heads != self.kv_heads)
+        return self.o_proj(out.transpose(1, 2).reshape(batch, length, -1))
+
+
+class _DraftMLP(nn.Module):
+    def __init__(self, hidden: int, intermediate: int):
+        super().__init__()
+        self.gate_proj = nn.Linear(hidden, intermediate, bias=False)
+        self.up_proj = nn.Linear(hidden, intermediate, bias=False)
+        self.down_proj = nn.Linear(intermediate, hidden, bias=False)
+
+    def forward(self, hidden: torch.Tensor) -> torch.Tensor:
+        return self.down_proj(F.silu(self.gate_proj(hidden)) * self.up_proj(hidden))
+
+
+class _DraftLayer(nn.Module):
+    def __init__(self, config: dict):
+        super().__init__()
+        hidden, eps = config["hidden_size"], config["rms_norm_eps"]
+        heads = config["num_attention_heads"]
+        self.input_layernorm = _RMSNorm(hidden, eps)
+        self.hidden_norm = _RMSNorm(hidden, eps)
+        self.self_attn = _DraftAttention(
+            hidden,
+            heads,
+            config.get("num_key_value_heads", heads),
+            config.get("head_dim") or hidden // heads,
+            config.get("rope_theta", 10000.0),
+        )
+        self.post_attention_layernorm = _RMSNorm(hidden, eps)
+        self.mlp = _DraftMLP(hidden, config["intermediate_size"])
+        self.norm_before_residual = bool(config.get("norm_before_residual", False))
+
+
+class Eagle3DraftHead(nn.Module):
+    """``forward(taps, next_embeds, positions, keys_valid)`` returns draft-vocabulary logits: index ``t`` reads the
+    taps at ``t`` and the embedding of token ``t+1`` and predicts token ``t+2``, as the engine's first draft step
+    does. ``keys_valid`` masks the padding a row's attention must not read."""
+
+    def __init__(self, config: dict, target_vocab: int):
+        super().__init__()
+        hidden = config["hidden_size"]
+        layer_ids = (config.get("eagle_config") or {}).get("eagle_aux_hidden_state_layer_ids")
+        self.tap_layers: tuple[int, ...] | None = tuple(layer_ids) if layer_ids else None
+        target_hidden = config.get("target_hidden_size", hidden)
+        self.fc = nn.Linear(3 * target_hidden, hidden, bias=False)
+        self.midlayer = _DraftLayer(config)
+        self.norm = _RMSNorm(hidden, config["rms_norm_eps"])
+        draft_vocab = config.get("draft_vocab_size") or target_vocab
+        self.lm_head = nn.Linear(hidden, draft_vocab, bias=False)
+        self.target_vocab = target_vocab
+        self.register_buffer("d2t", torch.zeros(draft_vocab, dtype=torch.long))
+        # The head's own input embedding where its release ships one, which the engine then drafts with.
+        self.register_buffer("embed_tokens", None)
+
+    def forward(
+        self, taps: torch.Tensor, next_embeds: torch.Tensor, positions: torch.Tensor, keys_valid: torch.Tensor
+    ) -> torch.Tensor:
+        layer = self.midlayer
+        fused = self.fc(taps)
+        normed = layer.hidden_norm(fused)
+        residual = normed if layer.norm_before_residual else fused
+        length = fused.size(1)
+        causal = torch.ones(length, length, dtype=torch.bool, device=fused.device).tril()
+        mask = (causal & keys_valid[:, None, :]).unsqueeze(1)
+        attended = layer.self_attn(torch.cat([layer.input_layernorm(next_embeds), normed], -1), positions, mask)
+        residual = attended + residual
+        residual = layer.mlp(layer.post_attention_layernorm(residual)) + residual
+        return self.lm_head(self.norm(residual))
+
+    def draft_targets(self, target_ids: torch.Tensor) -> torch.Tensor:
+        """Target-vocabulary ids as draft ids, ``LABEL_IGNORE_INDEX`` where the draft vocabulary lacks the token."""
+        draft_ids = torch.arange(self.d2t.numel(), device=self.d2t.device)
+        to_draft = torch.full((self.target_vocab,), LABEL_IGNORE_INDEX, dtype=torch.long, device=self.d2t.device)
+        to_draft[draft_ids + self.d2t] = draft_ids
+        return to_draft[target_ids]
+
+    def named_engine_tensors(self) -> list[tuple[str, torch.Tensor]]:
+        """The trained tensors under the checkpoint's keys, which the engine's draft loader reads, at its bf16."""
+        return [(name, param.detach().to(torch.bfloat16)) for name, param in self.named_parameters()]
+
+
+def load_eagle3_head(source: str, revision: str | None, *, target_vocab: int) -> tuple[Eagle3DraftHead, dict]:
+    """The head stored at ``source`` (a directory or Hub id) in fp32, and its config. Raises on a key the head does not
+    build or one it builds that the checkpoint lacks, as a half-loaded head would draft garbage."""
+    directory = Path(source) if Path(source).is_dir() else Path(snapshot_download(source, revision=revision))
+    config = json.loads((directory / "config.json").read_text())
+    head = Eagle3DraftHead(config, target_vocab)
+    state = load_file(str(directory / _WEIGHTS_FILE))
+    stored = {key: value for key, value in state.items() if key not in _FROZEN_KEYS}
+    built = dict(head.named_parameters())
+    missing, unbuilt = sorted(set(built) - set(stored)), sorted(set(stored) - set(built))
+    if missing or unbuilt:
+        raise ValueError(
+            f"The EAGLE-3 checkpoint {source} does not hold the head this toolkit trains: missing {missing}, unbuilt "
+            f"{unbuilt}. Train a head of the vLLM Eagle3LlamaForCausalLM layout (fc, midlayer.*, norm, lm_head, d2t)."
+        )
+    with torch.no_grad():
+        for name, param in built.items():
+            param.copy_(stored[name].float())
+        if "d2t" in state:
+            head.d2t.copy_(state["d2t"])
+    if _EMBEDDING_KEY in state:
+        head.embed_tokens = state[_EMBEDDING_KEY]
+    return head, config

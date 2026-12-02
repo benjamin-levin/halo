@@ -53,6 +53,7 @@ from halo.rewards.trl_reward_functions import ScorerRewardFunction, build_trl_re
 from halo.runtime.collectives import barrier
 from halo.trainers.distillation.sdpg import DistributedSDPGTrainer
 from halo.trainers.grpo.online import DistributedOnlineGRPOTrainer
+from halo.trainers.grpo.rollout.draft_sync import OnlineDraft, resolve_rollout_draft
 from halo.trainers.grpo.rollout.engine_preflight import (
     ServerRequirements,
     verify_context_window,
@@ -231,6 +232,12 @@ def main():
         backend=VLLM_BACKEND,
         connection_timeout=grpo_config.vllm_server_timeout,
     )
+    draft = resolve_rollout_draft(args, model.config, parallelism_config=parallelism_config)
+    if draft is not None and grpo_config.min_p:
+        raise ValueError(
+            f"min_p={grpo_config.min_p} beside rollout_draft_method: vLLM rejects every request with min_p > 0 on a "
+            f"drafting server. Leave min_p unset, or drop the draft."
+        )
     verify_server_flags(
         [vllm_base_url],
         ServerRequirements(
@@ -238,6 +245,7 @@ def main():
             weight_precision=args.rollout_weight_precision,
             model_types=config_model_types(model.config),
             llama_4_scale_start=llama_4_query_scale_start(model.config),
+            draft=draft,
         ),
         backend=VLLM_BACKEND,
         connection_timeout=grpo_config.vllm_server_timeout,
@@ -299,6 +307,7 @@ def main():
         balance_rank_tokens=args.balance_rank_tokens,
         loss_forward_importance_weights=args.loss_forward_importance_weights,
         save_completions=args.save_completions,
+        online_draft=OnlineDraft(model, args) if args.rollout_draft_online else None,
         **args.build_sdpg_kwargs(),
     )
     trainer.export_processing_class = export_processor

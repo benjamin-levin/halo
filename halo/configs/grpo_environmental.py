@@ -22,6 +22,7 @@ from halo.configs.grpo import (
     PackedMicrobatchArguments,
     PhaseTimerArguments,
     PromptDatasetArguments,
+    RolloutDraftArguments,
     RolloutWeightPrecisionArguments,
     ScoreCenteringArguments,
 )
@@ -224,6 +225,7 @@ class AsyncRolloutConfig(
     PackedMicrobatchArguments,
     PhaseTimerArguments,
     RolloutWeightPrecisionArguments,
+    RolloutDraftArguments,
     ScoreCenteringArguments,
 ):
     """The async GRPO trainer's rollout side: Ray workers, rollout-server connections, weight sync, prefetch and
@@ -617,6 +619,33 @@ class AsyncRolloutConfig(
                 "rollout_max_thinking_tokens is not supported with rollout_backend='sglang': the "
                 "thinking_token_budget request field is vLLM-only and SGLang would silently ignore it, "
                 "leaving reasoning uncapped. Steer with the environment's reasoning_effort instead."
+            )
+        if self.rollout_draft_method is not None:
+            self._reject_draft_conflicts()
+
+    def _reject_draft_conflicts(self) -> None:
+        """What a speculative draft cannot serve beside: the engines refuse a min-p request under speculation, the draft
+        runs without a served adapter, and R3 needs the prefix cache speculation turns off."""
+        if self.rollout_min_p > 0:
+            raise ValueError(
+                f"rollout_min_p={self.rollout_min_p} beside rollout_draft_method: vLLM rejects every request with "
+                f"min_p > 0 on a drafting server. Set rollout_min_p: 0, or drop the draft."
+            )
+        if self.rollout_adapter_sync:
+            raise ValueError(
+                "rollout_adapter_sync beside rollout_draft_method: the draft runs without the served adapter, so it "
+                "drafts for the base. Set rollout_adapter_sync: false, or drop the draft."
+            )
+        if self.routing_replay == "rollout":
+            raise ValueError(
+                "routing_replay: rollout beside rollout_draft_method: R3 needs the prefix cache, which a drafting "
+                "server turns off (a draft can poison an align-mode prefix). Use routing_replay: recompute, or drop "
+                "the draft."
+            )
+        if self.rollout_draft_online and self.rollout_backend == SGLANG_BACKEND:
+            raise ValueError(
+                "rollout_draft_online pushes the head into vLLM's draft model, and SGLang takes no draft update. "
+                "Serve on vLLM, or set rollout_draft_online: false."
             )
 
     def _validate_rollout_servers(self, owner: str) -> None:

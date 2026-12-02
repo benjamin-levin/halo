@@ -124,6 +124,11 @@ class WeightSyncPool:
         for client in self._clients:
             client.scope_co_load_groups(self._co_load_module_names)
 
+    def select_session_target(self, draft: bool) -> None:
+        """Point every client's next update at its server's speculative draft model (``draft``) or at the policy."""
+        for client in self._clients:
+            client.select_session_target(draft)
+
     def mark_servers_restarted(self, urls: Iterable[str]) -> None:
         """Record servers known to have restarted whose clients are not replaced yet: :meth:`reconnect_servers`
         replaces them, and a close releases them without contacting the old peer. A single group re-forms itself at

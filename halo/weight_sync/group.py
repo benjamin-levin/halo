@@ -130,6 +130,10 @@ class WeightSyncGroup(UpdateStream):
     def resume_engine(self) -> None:
         self._run_on_members(lambda member: member.resume_engine())
 
+    def select_session_target(self, draft: bool) -> None:
+        for member in self._members:
+            member.select_session_target(draft)
+
     def require_resumed(self) -> None:
         self._require_all(self._run_on_members(lambda member: member.require_resumed()), "resume")
 

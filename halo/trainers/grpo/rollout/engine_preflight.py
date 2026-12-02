@@ -20,10 +20,11 @@ from halo.env import env_positive_int
 from halo.environments.rollout_config import SAMPLER_FILTERS_OFF, RolloutConfig
 from halo.environments.rollouts.engine_wire import build_payload, capture_generation_tokens, turn_from_chat_completion
 from halo.model_loading.tokenizer_setup import resolve_tokenizer
+from halo.models.draft.engine_config import CHECKPOINT_METHODS, DraftRequest, render_engine_draft_args
 from halo.models.fp8_rollout import RolloutWeightPrecision
 from halo.runtime.consensus import refusal_text, store_run_on_rank0_raising_everywhere
 from halo.weight_sync.adapter_versions import ADAPTER_NAME_PREFIX
-from halo.weight_sync.clients.base import RUNTIME_ADAPTER_ROUTES_FACT, ServerFlags, WeightSyncClientBase
+from halo.weight_sync.clients.base import RUNTIME_ADAPTER_ROUTES_FACT, ServedDraft, ServerFlags, WeightSyncClientBase
 from halo.weight_sync.clients.server_calls import map_concurrently
 from halo.weight_sync.group_eligibility import find_fleet_disagreement, find_unread_server
 from halo.weight_sync.registry import resolve_weight_sync_client
@@ -103,6 +104,8 @@ class ServerRequirements(NamedTuple):
     llama_4_scale_start: int | None = None
     """The first position the trained tower's llama-4 query scale moves
     (:func:`~halo.models.moe.family_specs.llama_4_query_scale_start`); ``None`` for a tower with none."""
+    draft: DraftRequest | None = None
+    """The speculative draft the run expects every server to serve (``rollout_draft_*``); ``None`` checks none."""
 
 
 def _no_tool_parser(client_cls: type[WeightSyncClientBase]) -> str:
@@ -178,6 +181,35 @@ def _llama_4_scale_refusal(
     return f"{why}, so every token from position {parts} on is scored off-policy with no error, and {reach}. {remedy}"
 
 
+def _draft_refusals(
+    client_cls: type[WeightSyncClientBase], served: ServedDraft | None, request: DraftRequest
+) -> list[str]:
+    """Where the server's draft differs from the one the run names; an unreported draft reads as unread."""
+    if served is None:
+        return []
+    differences = []
+    if served.method != request.method:
+        differences.append(f"drafts with {served.method or 'nothing'} where the run names {request.method}")
+    elif served.num_tokens is not None and served.num_tokens != request.most_tokens:
+        differences.append(f"drafts {served.num_tokens} tokens per step where the run names {request.most_tokens}")
+    if served.method == request.method and served.topk is not None and served.topk != request.topk:
+        differences.append(f"branches {served.topk} ways per step where the run names {request.topk}")
+    if (
+        request.method in CHECKPOINT_METHODS
+        and served.method == request.method
+        and served.model is not None
+        and served.model.rstrip("/") != (request.model or "").rstrip("/")
+    ):
+        differences.append(f"drafts with {served.model!r} where the run names {request.model!r}")
+    if not differences:
+        return []
+    launch = render_engine_draft_args(request, client_cls.BACKEND_KEY, "<the served model>")
+    return [
+        f"it {' and '.join(differences)}, so the measured rollout speed and any online draft push would describe "
+        f"another server. Launch it with {launch}, or change rollout_draft_*."
+    ]
+
+
 def _server_flag_refusals(
     client_cls: type[WeightSyncClientBase], flags: ServerFlags, needs: ServerRequirements
 ) -> list[str]:
@@ -234,6 +266,8 @@ def _server_flag_refusals(
             f"keeps a prefill server's chunked request live, and the cache flush after the update then fails. Serve "
             f"without --disaggregation-mode."
         )
+    if needs.draft is not None:
+        refusals.extend(_draft_refusals(client_cls, flags.draft, needs.draft))
     if needs.reasoning_consumers and flags.reasoning_parser == "":
         refusals.append(
             f"it has no reasoning parser and the run reads reasoning ({', '.join(needs.reasoning_consumers)}): a "

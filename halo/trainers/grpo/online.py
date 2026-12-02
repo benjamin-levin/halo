@@ -45,6 +45,7 @@ from halo.trainers.grpo.on_policy import GenerationRoundMixin, OnPolicyGRPOInitM
 from halo.trainers.grpo.online_loss_forward import OnlineLossForwardMixin
 from halo.trainers.grpo.phase_timing import PhaseTimedMixin
 from halo.trainers.grpo.rollout.completions_logging import DecoupledCompletionsLogMixin
+from halo.trainers.grpo.rollout.draft_sync import OnlineDraft
 from halo.trainers.grpo.rollout.push_parity import verify_first_push_parity
 from halo.trainers.grpo.rollout.trl_vllm_client import TrlVLLMClient
 from halo.trainers.grpo.rollout.weight_push import sync_trainer_weights
@@ -88,6 +89,8 @@ class DistributedOnlineGRPOTrainer(
     first_push_verified: bool = False
     # MaxRL advantages; off unless ``_adopt_advantage_hooks`` reads ``use_maxrl``.
     _use_maxrl: bool = False
+    # The head trained from the policy's forward and pushed after each policy push; ``None`` with no online draft.
+    _online_draft: OnlineDraft | None = None
 
     def __init__(self, *args, **kwargs):
         self._use_chunked_grpo_logprobs = kwargs.pop("use_chunked_grpo_logprobs", False)
@@ -96,6 +99,7 @@ class DistributedOnlineGRPOTrainer(
         self._rollout_weight_precision = kwargs.pop("rollout_weight_precision", "bf16")
         self._balances_rank_tokens = kwargs.pop("balance_rank_tokens", False)
         self._requests_loss_forward_weights = kwargs.pop(LOSS_FORWARD_KNOB, False)
+        self._online_draft = kwargs.pop("online_draft", None)
         training_args, kwargs = self._begin_on_policy_init(args, kwargs)
         if self._packed_microbatch_tokens is not None:
             reject_trainer_refusal(type(self), self.PACKED_ROWS_REFUSAL, PACKED_KNOB)
@@ -117,6 +121,8 @@ class DistributedOnlineGRPOTrainer(
             super().__init__(*args, **kwargs)
         if early_stop is not None:
             self.add_callback(early_stop)
+        if self._online_draft is not None:
+            self.add_callback(self._online_draft.build_callback(self._metrics["train"]))
 
         if self._rlrr_config is not None and is_global_main_process():
             logger.info("RLRR relative-reward shaping enabled (mode=%s)", self._rlrr_config.mode)
@@ -221,6 +227,8 @@ class DistributedOnlineGRPOTrainer(
         with self.unbinned_scoring():
             with self._phase_timers.span(Phase.SYNC, "host"):
                 sync_trainer_weights(self, client, precision=self._rollout_weight_precision)
+                if self._online_draft is not None:
+                    self._online_draft.push(client, self.state.global_step)
             verify_first_push_parity(self, client)
 
     def _generate_single_turn(self, *args, **kwargs):

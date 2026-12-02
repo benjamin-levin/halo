@@ -120,6 +120,7 @@ class DistributedAsyncEnvironmentalGRPOTrainer(
 
     def __init__(self, *args, **kwargs):
         self.async_config = kwargs.pop("async_config", None) or AsyncRolloutConfig()
+        self._online_draft = kwargs.pop("online_draft", None)
         self._use_chunked_grpo_logprobs = self.async_config.use_chunked_grpo_logprobs
         self._log_phase_times = self.async_config.log_phase_times
         _, kwargs = self._begin_on_policy_init(args, kwargs)
@@ -137,6 +138,8 @@ class DistributedAsyncEnvironmentalGRPOTrainer(
         kwargs.setdefault("reward_funcs", placeholder_reward_func)
         with self._supplying_kl_reference():
             super().__init__(*args, **kwargs)
+        if self._online_draft is not None:
+            self.add_callback(self._online_draft.build_callback(self._metrics["train"]))
 
         # TRL exposes no self.{pad,eos}_token_id, and a VLM processing_class nests the real tokenizer;
         # TRL's __init__ has already set a missing pad token to eos on it.

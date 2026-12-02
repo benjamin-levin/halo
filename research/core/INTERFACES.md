@@ -1,0 +1,102 @@
+# Rollout-draft core: interfaces for the per-family pipelines
+
+Branch `spec-core` (from `work`). Every per-family pipeline (Muse Glimmer, Mistral Small 4, Nemotron 3.5 Lightning,
+Inkling-2, Qwen3.5/3.8, gpt-oss, Gemma 4) plugs in through the pieces below. Nothing here is family-specific: a family
+pipeline supplies a draft checkpoint (or uses its MTP tail), measured acceptance numbers, and a recipe.
+
+Status legend: **done** = implemented with CPU tests; **GPU-pending** = code done, needs the GPU run named in
+`GPU_REQUESTS.md` to validate.
+
+## 1. Config keys (GRPO online + environmental) — done
+
+Declared on `RolloutDraftArguments` (`halo/configs/grpo.py`), mixed into `OnlineGRPOScriptArguments` and
+`AsyncRolloutConfig`, so any `scripts/training/grpo/{online,environmental}.py` recipe takes them. Unset
+`rollout_draft_method` = no draft and no check (every other key must then stay at its default).
+
+| key | type / default | meaning |
+|---|---|---|
+| `rollout_draft_method` | `eagle3 \| mtp \| ngram \| draft_model`, unset | what the server drafts with |
+| `rollout_draft_model` | str, unset | Hub id or path of the draft checkpoint (eagle3, draft_model only) |
+| `rollout_draft_revision` | str, unset | its revision |
+| `rollout_draft_tokens` | int 3 | chain depth k (vLLM `num_speculative_tokens`); the cap under `auto` |
+| `rollout_draft_topk` | int 1 | branches per draft step (SGLang tree; vLLM 0.32 drafts a chain and refuses >1) |
+| `rollout_draft_tree_tokens` | int, unset | SGLang verify budget per sequence (> k) |
+| `rollout_draft_ngram_max` | int 4 | ngram `prompt_lookup_max` |
+| `rollout_draft_shape` | `fixed \| auto` | `auto`: depth per batch size from the verify-cost model (vLLM `num_speculative_tokens_per_batch_size`) |
+| `rollout_draft_gpu` | `H100 \| H200 \| B200 \| B300 \| RTX 6000 PRO` | GPU of the server, for `auto` |
+| `rollout_draft_first_acceptance` / `rollout_draft_later_acceptance` | 0.59 / 0.65 | acceptance at position 1, and at each later position given its parent, for `auto` (from the decode benchmark) |
+| `rollout_draft_max_batch` | int 256 | largest batch the `auto` schedule covers (server `--max-num-seqs`) |
+| `rollout_draft_online` | bool false | train the eagle3 head during GRPO and push it with the policy (vLLM only) |
+| `rollout_draft_learning_rate` | 1e-5 | AdamW lr of the online head |
+
+Fail-loud validation (config time): method/model pairing, ranges, `auto` needs a GPU and a chain, `online` needs
+eagle3; environmental adds `rollout_min_p > 0`, `rollout_adapter_sync`, `routing_replay: rollout`, online on SGLang.
+Script time (`resolve_rollout_draft`): `mtp` on a config declaring no MTP layers, `ngram` on linear-attention families,
+online under TP/CP/PP; online GRPO also refuses `min_p > 0`.
+
+## 2. Launching the server — done
+
+`python scripts/inference/rollout_draft_args.py <config.yaml> [--backend vllm|sglang] [--set key=value]` prints
+what the server takes (vLLM: the `VLLM_SPECULATIVE_CONFIG` JSON for `docker-compose.vllm.yml`; SGLang: the flags for
+its extra args) and, under `auto`, the chosen depth per batch-size range with the modelled speedup. Library form:
+`halo.models.draft.engine_config` — `DraftRequest`, `build_vllm_speculative_config`, `build_sglang_speculative_args`,
+`render_engine_draft_args`, `reject_unservable_draft`.
+
+## 3. Startup preflight — done
+
+`ServerRequirements.draft` (`halo/trainers/grpo/rollout/engine_preflight.py`): the trainer reads each server's draft
+off `/server_info` (vLLM `vllm_config.speculative_config`; SGLang `speculative_algorithm`, `speculative_num_steps`,
+`speculative_eagle_topk`, `speculative_draft_model_path`) into `ServerFlags.draft: ServedDraft` and refuses a server
+whose method, depth, branching or draft checkpoint differ from the run's, naming the exact launch argument. A
+`single_group` fleet must also agree on the draft (it is a compared flag).
+
+## 4. Verify-cost model and draft shape — done (estimates; calibrated on one H100 point)
+
+`halo.models.draft.verify_cost`: `build_model_cost(hf_config)`, `GPU_ROOFLINES[name]`, `verify_ms`,
+`resolve_draft_shape(gpu, cost, batch, DraftAcceptance(first, later), max_depth, max_width)` → `DraftShape(depth,
+width, nodes, tokens_per_round, speedup)`, `resolve_per_batch_tokens(...)` → vLLM's per-batch schedule. A port of
+`research/roofline/roofline.py` (branch `rollout-draft`) without the L2/overlap strategies. Family pipelines should
+measure their own acceptance with the decode benchmark and pass it via the two acceptance keys.
+
+## 5. Online draft training (method 1) — trainer side done, GPU-pending
+
+- `halo.models.draft.eagle3_head.Eagle3DraftHead` / `load_eagle3_head(source, revision, target_vocab=)`: a trainable
+  EAGLE-3 head in vLLM's `Eagle3LlamaForCausalLM` checkpoint layout (`fc`, `midlayer.*`, `norm`, `lm_head`, `d2t`;
+  optional `embed_tokens`). Taps = `eagle_config.eagle_aux_hidden_state_layer_ids` (vLLM's convention: the residual
+  stream entering layer i), default `(2, L/2, L-3)`.
+- `halo.models.draft.online_term.DraftForwardTerm(model, head, taps)`: hooks on the policy backbone. Only a
+  grad-enabled training forward arms it (no-grad old-policy/ref passes and reentrant recomputes are skipped). Taps and
+  input embeddings are held detached; the head's CE on the sampled token t+2 is backpropagated into the head alone
+  (`mtp_train_scope: detached` semantics). Hard CE on on-policy samples is an unbiased estimate of the CE to the
+  policy's own distribution, so no target logits are needed.
+- `halo.trainers.grpo.rollout.draft_sync.OnlineDraft(model, args)`: one replica per rank; `step()` (COLLECTIVE,
+  from a `TrainerCallback.on_step_end`) all-reduces grads and counts and steps AdamW; logs `draft/ce`,
+  `draft/top1`, `draft/scored_positions`. `push(sender, step)` (COLLECTIVE) runs on the forwarding rank right after
+  the policy push in the same sync span: a draft session via `select_session_target(True)`.
+- Weight sync: `WeightSyncClientBase.DRAFT_SESSION_OPEN_ENDPOINT` (vLLM: `/start_draft_weight_update`, a route vLLM
+  0.32.0 ships: the worker retargets its NCCL transfer engine at the drafter for the session and closes it with the
+  usual `/finish_weight_update`). `select_session_target(draft)` exists on the client, `WeightSyncGroup` and
+  `WeightSyncPool`. SGLang has no draft-update route, so online + SGLang is refused. **No vLLM image patch is needed**;
+  what must be checked on GPU is that the layerwise reload of the drafter keeps its shared target embedding (the
+  first live push, request G2).
+
+## 6. Benchmark — in progress (next commit), GPU-pending numbers
+
+`scripts/benchmarks/rollout_draft/` (new files; the reference kit is untouched):
+
+- `decode_bench.py` (stdlib only): fixed prompts (`prompts/gsm8k_test_64.jsonl`), fixed per-request seeds, the
+  recipe's rollout shape (concurrency, temperature, max tokens, system prompt), 1 warm-up + N timed repeats against a
+  running server; reads vLLM's `/metrics` before/after each repeat for acceptance length and per-position
+  acceptance; writes JSON.
+- `run.sh`: one node, one command; starts the vLLM compose server plain, runs the bench, restarts it with the draft,
+  runs it again (>= 3 repeats each side, sides interleaved per launch), and prints the comparison. `MODE=e2e` runs
+  the reference row's GRPO trainer with `log_phase_times: true` per side instead.
+- `configs/*.yaml`: one per model/shape.
+
+## Contracts for family pipelines
+
+1. Produce an EAGLE-3 checkpoint in the vLLM layout (or rely on a released MTP tail) and name it in the recipe.
+2. Measure plain vs draft with `run.sh` (decode mode first, then e2e) on one GPU; put the per-position acceptance into
+   `rollout_draft_first/later_acceptance` and try `rollout_draft_shape: auto`.
+3. For online training, the family's decoder layers must take the residual stream as their first positional argument
+   (true for every HF decoder layer Halo trains) and the run must be FSDP2/EP/ETP.

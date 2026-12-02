@@ -95,6 +95,7 @@ from halo.model_loading.parallel.frozen_models import (
 )
 from halo.model_loading.parallel.model_source import probe_checkpoint
 from halo.model_loading.parallel.peft_setup import configure_adapter_training
+from halo.models.draft.engine_config import DraftRequest
 from halo.models.introspection.config_access import config_model_types
 from halo.models.introspection.context_window import resolve_model_context_window
 from halo.models.moe.config_fields import has_routed_experts
@@ -108,6 +109,7 @@ from halo.trainers.grpo.environmental.environmental_rules import (
 )
 from halo.trainers.grpo.environmental.trainer import DistributedAsyncEnvironmentalGRPOTrainer
 from halo.trainers.grpo.environmental.trajectory_tokenize import rollout_template_kwargs
+from halo.trainers.grpo.rollout.draft_sync import OnlineDraft, resolve_rollout_draft
 from halo.trainers.grpo.rollout.engine_preflight import (
     ServerRequirements,
     verify_context_window,
@@ -197,7 +199,9 @@ def verify_rollout_template(
         verify_template_reads_preserve_thinking(tokenizer, template_kwargs)
 
 
-def server_requirements(async_config: AsyncRolloutConfig, environment, model) -> ServerRequirements:
+def server_requirements(
+    async_config: AsyncRolloutConfig, environment, model, draft: DraftRequest | None
+) -> ServerRequirements:
     """What this run reads off its servers' launch flags."""
     efforts = efforts_by_level(
         environment,
@@ -227,6 +231,7 @@ def server_requirements(async_config: AsyncRolloutConfig, environment, model) ->
         model_types=config_model_types(model.config),
         patches=frozenset(required_patches[t] for t in config_model_types(model.config) if t in required_patches),
         llama_4_scale_start=llama_4_query_scale_start(model.config),
+        draft=draft,
     )
 
 
@@ -458,6 +463,7 @@ def main():
 
     if async_config.model_name is None:
         async_config.model_name = model_config.model_name_or_path
+    draft = resolve_rollout_draft(async_config, model.config, parallelism_config=parallelism_config)
 
     # All ranks raise together. A single turn (prompt budget, including the env's preamble, plus per-turn generation)
     # has to fit; the multi-turn worst case is advisory.
@@ -482,7 +488,7 @@ def main():
     )
     verify_server_flags(
         async_config.get_server_urls(),
-        server_requirements(async_config, probe_env, model),
+        server_requirements(async_config, probe_env, model, draft),
         backend=async_config.rollout_backend,
         connection_timeout=async_config.rollout_connection_timeout,
     )
@@ -556,6 +562,7 @@ def main():
         async_config=async_config,
         environment_config=env_config,
         save_completions=args.save_completions,
+        online_draft=OnlineDraft(model, async_config) if async_config.rollout_draft_online else None,
         **distributed_trainer_kwargs(args, parallelism_config, dataset_presharded=dataset_presharded),
     )
     trainer.export_processing_class = export_processor

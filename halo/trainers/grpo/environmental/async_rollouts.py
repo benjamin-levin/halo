@@ -46,6 +46,7 @@ from halo.trainers.grpo.rollout.adapter_sync import (
     resolve_adapter_serving,
     resolve_launch_base,
 )
+from halo.trainers.grpo.rollout.draft_sync import OnlineDraft
 from halo.trainers.grpo.rollout.engine_preflight import verify_adapter_servers
 from halo.trainers.grpo.rollout.push_parity import verify_first_push_parity
 from halo.trainers.grpo.rollout.weight_push import base_push_refusal, pushes_base, sync_trainer_weights
@@ -99,6 +100,8 @@ class AsyncRolloutMixin:
     _adapter_versions: AdapterVersions | None = None
     _adapter_routes: AdapterRoutes | None = None
     _adapter_sync: AdapterSync | None = None
+    # The head trained from the policy's forward and pushed after each policy push; ``None`` with no online draft.
+    _online_draft: OnlineDraft | None = None
     # ``False`` for an adapter-synced policy over a base no push carries, which forms no weight-sync group.
     _pushes_base = True
 
@@ -363,6 +366,8 @@ class AsyncRolloutMixin:
         with profiling_context(self, "weight_sync"), self._phase_timers.span(Phase.SYNC, "host"):
             if self._adapter_sync is None:
                 sync_trainer_weights(self, self._weight_sync_client, precision=self._rollout_weight_precision)
+                if self._online_draft is not None:
+                    self._online_draft.push(self._weight_sync_client, self.state.global_step)
             else:
                 self._adapter_sync.sync(self, self._weight_sync_client)
         if self._adapter_sync is None:

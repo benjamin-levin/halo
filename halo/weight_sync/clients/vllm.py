@@ -11,6 +11,7 @@ import requests
 import torch
 
 from halo.env import parse_flag
+from halo.models.draft.engine_config import VLLM_METHOD_NAMES, normalize_served_method
 from halo.models.moe.family_specs import INKLING2, INKLING2_ATTENTION_LINEARS, MUSE_SPARK
 from halo.weight_sync.chunking import describe_chunk
 from halo.weight_sync.clients.base import (
@@ -22,6 +23,7 @@ from halo.weight_sync.clients.base import (
     RUNTIME_ADAPTER_ROUTES_FACT,
     EngineImage,
     ServedBase,
+    ServedDraft,
     ServerFlags,
     WeightSyncClientBase,
     pick_launch_facts,
@@ -50,6 +52,18 @@ _RUNTIME_LORA_KEY = "VLLM_ALLOW_RUNTIME_LORA_UPDATING"
 _TOKEN_ID_PREFIX = "token_id:"
 
 
+def _served_draft(speculative: object) -> ServedDraft:
+    """``speculative_config`` as the engine dumps it: ``null`` when it drafts nothing. vLLM drafts a chain."""
+    if not isinstance(speculative, dict):
+        return ServedDraft(method=None)
+    return ServedDraft(
+        method=normalize_served_method(speculative.get("method"), VLLM_METHOD_NAMES),
+        num_tokens=speculative.get("num_speculative_tokens"),
+        model=speculative.get("model"),
+        topk=1,
+    )
+
+
 class VLLMWeightSyncClient(WeightSyncClientBase):
     BACKEND_KEY = "vllm"
     BACKEND_NAME = "vLLM"
@@ -71,6 +85,8 @@ class VLLMWeightSyncClient(WeightSyncClientBase):
     RESUME_ENDPOINT = "/resume"
     SESSION_OPEN_ENDPOINT = "/start_weight_update"
     SESSION_CLOSE_ENDPOINT = "/finish_weight_update"
+    # Retargets the engine's transfer at the drafter for the session; the close ends it as it ends a policy session.
+    DRAFT_SESSION_OPEN_ENDPOINT = "/start_draft_weight_update"
     # Layerwise reload: a failed chunk also ends the engine's session, so no close can restore the model after it.
     SESSION_OPEN_UNLOADS_MODEL = True
     IMAGE_REMEDY = (
@@ -217,6 +233,7 @@ class VLLMWeightSyncClient(WeightSyncClientBase):
             # The scale is read off config.llama_4_scaling, which only the params.json (Mistral-format) config sets.
             # The reply names the launch flag, not the format ``auto`` resolved to, so only ``mistral`` is known scaled.
             scales_llama_4_queries=model["config_format"] == "mistral" if "config_format" in model else None,
+            draft=_served_draft(config["speculative_config"]) if "speculative_config" in config else None,
             extras={
                 **pick_launch_facts(config, self.LAUNCH_FACTS),
                 "enable_lora": bool(config.get("lora_config")),
