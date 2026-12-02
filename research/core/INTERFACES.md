@@ -76,11 +76,26 @@ measure their own acceptance with the decode benchmark and pass it via the two a
 - Weight sync: `WeightSyncClientBase.DRAFT_SESSION_OPEN_ENDPOINT` (vLLM: `/start_draft_weight_update`, a route vLLM
   0.32.0 ships: the worker retargets its NCCL transfer engine at the drafter for the session and closes it with the
   usual `/finish_weight_update`). `select_session_target(draft)` exists on the client, `WeightSyncGroup` and
-  `WeightSyncPool`. SGLang has no draft-update route, so online + SGLang is refused. **No vLLM image patch is needed**;
-  what must be checked on GPU is that the layerwise reload of the drafter keeps its shared target embedding (the
-  first live push, request G2).
+  `WeightSyncPool`. SGLang has no draft-update route of its own (its policy push already fans out to the draft
+  runner for tensors the draft shares, which does not reach a separate EAGLE-3 head), so online + SGLang is refused.
+- Model Runner V2 check (raised by the Nemotron agent, re-verified against the v0.32.0 tag source, which is what
+  `Dockerfile.vllm` builds from): `GPUModelRunner.get_draft_model()` (`vllm/v1/worker/gpu/model_runner.py`) returns
+  `speculator.model` whenever the speculator is a `DraftModelSpeculator`. `EagleSpeculator` and `MTPSpeculator`
+  (`spec_decode/eagle/speculator.py`, `spec_decode/mtp/speculator.py`) both subclass `TargetDependentARSpeculator`,
+  which subclasses `DraftModelSpeculator`, and `load_model` sets `self.model`. So at v0.32.0 the route resolves a
+  drafter for EAGLE-3 and MTP; it is `None` only for speculators outside that base (ngram, extract_hidden_states, and
+  the DFlash/DSpark families if they do not subclass it). Worker side: `Worker.supports_draft_weight_updates()` also
+  needs `speculative_config.draft_model_config`, which an eagle3 launch sets. **Not yet shown on a GPU**, so the
+  fallback stays specified: if G2 finds the route refusing or the reload corrupting the drafter, add
+  `docker/vllm/patches/vllm_draft_reload_patch.py` (a `sitecustomize` row on `vllm.v1.worker.gpu_worker`) that
+  retargets the NCCL engine at `model_runner.speculator.model` directly, plus a `Dockerfile.vllm` build assertion,
+  which is a sensitive-path change needing Ben's approval and an image rebuild.
+- Open risk for G2: the drafter shares the target's `embed_tokens` module (the head ships none), and the NCCL engine
+  runs a layerwise reload over the drafter, which moves every drafter module, the shared embedding included, to meta
+  and restores those that received nothing at finalize. G2 checks that the target still decodes correctly after a
+  draft push, not only that acceptance moves.
 
-## 6. Benchmark — in progress (next commit), GPU-pending numbers
+## 6. Benchmark — done (CPU-tested parsing), GPU-pending numbers
 
 `scripts/benchmarks/rollout_draft/` (new files; the reference kit is untouched):
 

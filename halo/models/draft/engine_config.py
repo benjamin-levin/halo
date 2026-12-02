@@ -10,19 +10,28 @@ from halo.models.attention.layout import LINEAR_ATTENTION_LAYER_TYPE
 from halo.models.introspection.config_access import text_config
 from halo.models.mtp.spec import declared_tail_fields
 
-DraftMethod = Literal["eagle3", "mtp", "ngram", "draft_model"]
+DraftMethod = Literal["eagle3", "mtp", "ngram", "draft_model", "dflash"]
 DRAFT_METHODS: tuple[str, ...] = get_args(DraftMethod)
 # The methods that read a draft checkpoint of their own; ``mtp`` drafts with the served base's tail, ``ngram`` with none.
-CHECKPOINT_METHODS = frozenset({"eagle3", "draft_model"})
+CHECKPOINT_METHODS = frozenset({"eagle3", "draft_model", "dflash"})
+# Methods whose drafter proposes a block in one forward, so it drafts a chain of at most its trained block length.
+CHAIN_LIMITS: dict[str, int] = {"dflash": 15}
 
 # Each engine's spelling of a method on its launch and on /server_info. vLLM reports a family's MTP under its own
 # name (``qwen3_5_mtp``), so any ``*_mtp`` reads as ``mtp``; SGLang drafts an MTP tail as EAGLE or NEXTN.
-VLLM_METHOD_NAMES: dict[str, str] = {"eagle3": "eagle3", "mtp": "mtp", "ngram": "ngram", "draft_model": "draft_model"}
+VLLM_METHOD_NAMES: dict[str, str] = {
+    "eagle3": "eagle3",
+    "mtp": "mtp",
+    "ngram": "ngram",
+    "draft_model": "draft_model",
+    "dflash": "dflash",
+}
 SGLANG_METHOD_NAMES: dict[str, str] = {
     "eagle3": "EAGLE3",
     "mtp": "EAGLE",
     "ngram": "NGRAM",
     "draft_model": "STANDALONE",
+    "dflash": "DFLASH",
 }
 
 

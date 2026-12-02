@@ -236,6 +236,10 @@ class FakeVLLMServer(FakeEngineServer):
         self.revision: str | None = None
         # The ``model`` each prefill score request named.
         self.score_models: list[str] = []
+        # ``--speculative-config`` as /server_info dumps it, ``None`` (null) when the launch drafts nothing.
+        self.speculative_config: dict | None = None
+        # The session routes the client opened, in order, so a draft session can be told from a policy one.
+        self.session_opens: list[str] = []
 
     def restart(self) -> None:
         """A process restart: the adapter registry is gone."""
@@ -277,6 +281,7 @@ class FakeVLLMServer(FakeEngineServer):
                 "attention_config": {"backend": "FLASH_ATTN"},
                 "compilation_config": {"mode": "VLLM_COMPILE", "cudagraph_mode": "FULL_AND_PIECEWISE"},
                 **({} if self.lora is None else {"lora_config": self.lora}),
+                "speculative_config": self.speculative_config,
             }
             return 200, {"vllm_env": env, "vllm_config": config}
         if (method, path) == ("GET", "/v1/models"):
@@ -313,8 +318,14 @@ class FakeVLLMServer(FakeEngineServer):
         if method == "POST" and path in ("/pause", "/resume"):
             self.paused = path == "/pause"
             return 200, {}
-        if method == "POST" and path in ("/start_weight_update", "/finish_weight_update"):
-            self.update_open = path == "/start_weight_update"
+        if method == "POST" and path in (
+            "/start_weight_update",
+            "/start_draft_weight_update",
+            "/finish_weight_update",
+        ):
+            self.update_open = path != "/finish_weight_update"
+            if self.update_open:
+                self.session_opens.append(path)
             return 200, {}
         if method == "POST" and path == "/update_weights":
             if unknown := set(body["update_info"]) - self.UPDATE_INFO_FIELDS:
@@ -418,6 +429,8 @@ class FakeSGLangServer(FakeEngineServer):
         self.served_model_name = "org/policy"
         self.model_path = "/models/policy"
         self.revision: str | None = None
+        # The speculative launch flags /server_info reports; ``speculative_algorithm`` None when it drafts nothing.
+        self.speculative: dict = {"speculative_algorithm": None}
 
     def restart(self) -> None:
         """A process restart: the registry and the weight-update groups are gone."""
@@ -481,6 +494,7 @@ class FakeSGLangServer(FakeEngineServer):
                 "served_model_name": self.served_model_name,
                 "model_path": self.model_path,
                 "revision": self.revision,
+                **self.speculative,
             }
             if self.toolkit_image:
                 info["halo_patches"] = self.image_patches

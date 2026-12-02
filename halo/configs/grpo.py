@@ -11,7 +11,7 @@ from halo.config_validation import (
     require_finite,
     require_int,
 )
-from halo.models.draft.engine_config import CHECKPOINT_METHODS, DraftMethod, DraftRequest
+from halo.models.draft.engine_config import CHAIN_LIMITS, CHECKPOINT_METHODS, DraftMethod, DraftRequest
 from halo.models.draft.verify_cost import (
     DraftAcceptance,
     build_model_cost,
@@ -444,8 +444,8 @@ class RolloutDraftArguments(ValidatedConfig):
         default=None,
         metadata={
             "help": "The speculative draft every rollout server serves: eagle3 (an EAGLE-3 head, rollout_draft_model), "
-            "mtp (the multi-token-prediction tail of the served checkpoint), ngram (prompt lookup) or draft_model (a "
-            "smaller model of the same tokenizer). The startup preflight refuses a server that drafts otherwise; "
+            "mtp (the multi-token-prediction tail of the served checkpoint), ngram (prompt lookup), draft_model (a "
+            "smaller model of the same tokenizer) or dflash (a block drafter, a chain of at most 15 tokens). The startup preflight refuses a server that drafts otherwise; "
             "unset = no check. Print the launch flags with scripts/inference/rollout_draft_args.py. "
             "See agent-docs/infrastructure/rollout-servers.md#speculative-decoding."
         },
@@ -551,6 +551,16 @@ class RolloutDraftArguments(ValidatedConfig):
         if needs_checkpoint != (self.rollout_draft_model is not None):
             reads = "drafts with a checkpoint of its own, so it needs" if needs_checkpoint else "takes no"
             raise ValueError(f"rollout_draft_method: {method} {reads} rollout_draft_model.")
+        if (limit := CHAIN_LIMITS.get(method)) is not None and (
+            self.rollout_draft_tokens > limit
+            or self.rollout_draft_topk != 1
+            or self.rollout_draft_tree_tokens is not None
+        ):
+            raise ValueError(
+                f"rollout_draft_method: {method} drafts one chain of at most {limit} tokens per forward: set "
+                f"rollout_draft_tokens to {limit} or fewer, rollout_draft_topk: 1 and leave rollout_draft_tree_tokens "
+                f"unset."
+            )
         if self.rollout_draft_shape == "auto" and (
             self.rollout_draft_gpu is None
             or self.rollout_draft_topk != 1

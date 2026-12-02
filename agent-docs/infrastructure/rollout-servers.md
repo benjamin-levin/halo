@@ -1182,6 +1182,35 @@ JIT-fails on compute capability 10.0.
 **Sync cadence.** `sync_weights_every_n_steps: 2–4` for slow environments
 ([Async GRPO](../training-methods/async-grpo/setup.md#weight-synchronization)).
 
+### Speculative decoding
+
+`rollout_draft_method` names the draft every server serves, and the [preflight](#startup-preflight) reads it back off
+`/server_info` (vLLM's `speculative_config`, SGLang's `speculative_*` launch facts) and refuses a server whose method,
+depth, branching or draft checkpoint differ, quoting the launch argument that serves the run's draft.
+`python scripts/inference/rollout_draft_args.py <config.yaml> [--backend sglang]` prints that argument: the
+`VLLM_SPECULATIVE_CONFIG` JSON, or SGLang's flags. Methods: `eagle3` and `draft_model` with `rollout_draft_model`,
+`dflash` (a block drafter, one chain of at most 15 tokens), `mtp` from the served checkpoint's tail, `ngram`.
+
+On a MoE model each drafted token routes to experts the step would not otherwise load, so verification is not free at
+small batch, and the best depth falls as batch shrinks. `rollout_draft_shape: auto` takes the depth per batch size from
+a roofline of the verify step (`halo/models/draft/verify_cost.py`: weights and loaded expert banks over HBM bandwidth,
+or the compute bound), calibrated on gpt-oss-20b at 8 rollouts on an H100, and the draft's acceptance
+(`rollout_draft_first_acceptance`, `rollout_draft_later_acceptance`), and serves it as vLLM's
+`num_speculative_tokens_per_batch_size`.
+
+### Online draft
+
+`rollout_draft_online` trains the `eagle3` head on the policy's own rollouts. Hooks on the backbone hold, detached, the
+residual stream entering each tapped layer (the head's `eagle_aux_hidden_state_layer_ids`, vLLM's convention) and the
+first layer's input embeddings during each grad-enabled training forward; once the backbone returns, the head's
+cross-entropy on token t+2 backpropagates into the head alone, so the policy's loss and gradients do not change. The
+sampled tokens are draws from the policy, so this fits the head to the policy's own distribution. Every rank holds a
+replica; after each optimizer step the head's gradients are averaged over the world's scored positions and AdamW steps
+it (`draft/ce`, `draft/top1`, `draft/scored_positions`). After each policy push the forwarding rank opens a second
+session with `/start_draft_weight_update`, which retargets vLLM's transfer engine at the drafter, and sends the head's
+tensors under its checkpoint keys. SGLang takes no draft update. Tensor, context and pipeline parallelism, which split
+a row's hidden states, are refused, as are packed micro-batches.
+
 ## Coverage
 
 What passed against a live server on Halo 1.2.0, and on 1.3.0rc2 where a row says so, on one node with each server at TP=1 unless a row says otherwise.

@@ -1,0 +1,160 @@
+#!/usr/bin/env python
+"""The online EAGLE-3 head trains from the policy's own forward without touching the policy: the policy's gradients
+are bit-identical with the hooks installed, a no-grad or eval forward trains nothing, padding scores nothing, one step
+moves the head, and a push opens the draft session with the checkpoint's keys and returns to the policy's."""
+
+import copy
+import json
+
+import pytest
+import torch
+from safetensors.torch import load_file, save_file
+from transformers import LlamaConfig, LlamaForCausalLM
+
+from halo.configs.grpo import RolloutDraftArguments
+from halo.models.draft.eagle3_head import Eagle3DraftHead, load_eagle3_head
+from halo.models.draft.online_term import DraftForwardTerm
+from halo.trainers.grpo.rollout.draft_sync import DRAFT_CE_KEY, DRAFT_TOP1_KEY, OnlineDraft
+
+VOCAB, DRAFT_VOCAB, HIDDEN = 64, 32, 32
+HEAD_CONFIG = {
+    "hidden_size": HIDDEN,
+    "num_attention_heads": 4,
+    "num_key_value_heads": 2,
+    "head_dim": 8,
+    "intermediate_size": 64,
+    "rms_norm_eps": 1e-5,
+    "rope_theta": 10000.0,
+    "draft_vocab_size": DRAFT_VOCAB,
+    "eagle_config": {"eagle_aux_hidden_state_layer_ids": [1, 2, 3]},
+}
+
+
+def _policy() -> LlamaForCausalLM:
+    torch.manual_seed(0)
+    config = LlamaConfig(
+        vocab_size=VOCAB,
+        hidden_size=HIDDEN,
+        intermediate_size=64,
+        num_hidden_layers=5,
+        num_attention_heads=4,
+        num_key_value_heads=2,
+    )
+    return LlamaForCausalLM(config).train()
+
+
+@pytest.fixture
+def head_dir(tmp_path):
+    torch.manual_seed(1)
+    head = Eagle3DraftHead(HEAD_CONFIG, VOCAB)
+    state = {name: param.detach().to(torch.bfloat16).contiguous() for name, param in head.named_parameters()}
+    # Draft id i is target id 2i for the first half: tokens outside it are not draftable.
+    state["d2t"] = torch.arange(DRAFT_VOCAB)
+    state["t2d"] = torch.zeros(VOCAB, dtype=torch.bool)
+    save_file(state, str(tmp_path / "model.safetensors"))
+    (tmp_path / "config.json").write_text(json.dumps(HEAD_CONFIG))
+    return tmp_path
+
+
+def _rows() -> tuple[torch.Tensor, torch.Tensor]:
+    torch.manual_seed(2)
+    ids = torch.randint(0, VOCAB, (2, 12))
+    mask = torch.ones_like(ids)
+    mask[1, :4] = 0  # a left-padded prompt
+    return ids, mask
+
+
+def _loss(model, ids, mask) -> torch.Tensor:
+    return model(input_ids=ids, attention_mask=mask, labels=ids).loss
+
+
+def test_the_head_loads_the_checkpoint_layout_and_refuses_another(head_dir):
+    head, _ = load_eagle3_head(str(head_dir), None, target_vocab=VOCAB)
+    assert head.tap_layers == (1, 2, 3)
+    assert head.draft_targets(torch.tensor([0, 2, 3, 30])).tolist() == [0, 1, -100, 15]
+    stored = load_file(str(head_dir / "model.safetensors"))
+    del stored["fc.weight"]
+    save_file(stored, str(head_dir / "model.safetensors"))
+    with pytest.raises(ValueError, match=r"missing \['fc.weight'\]"):
+        load_eagle3_head(str(head_dir), None, target_vocab=VOCAB)
+
+
+def test_the_policys_gradients_are_untouched(head_dir):
+    plain, hooked = _policy(), _policy()
+    head, _ = load_eagle3_head(str(head_dir), None, target_vocab=VOCAB)
+    DraftForwardTerm(hooked, head, head.tap_layers)
+    ids, mask = _rows()
+    _loss(plain, ids, mask).backward()
+    _loss(hooked, ids, mask).backward()
+    for (name, a), (_, b) in zip(plain.named_parameters(), hooked.named_parameters(), strict=True):
+        assert torch.equal(a.grad, b.grad), name
+    assert all(param.grad is not None and param.grad.abs().sum() > 0 for param in head.parameters())
+
+
+def test_only_a_grad_enabled_training_forward_trains_the_head(head_dir):
+    model = _policy()
+    head, _ = load_eagle3_head(str(head_dir), None, target_vocab=VOCAB)
+    term = DraftForwardTerm(model, head, head.tap_layers)
+    ids, mask = _rows()
+    with torch.no_grad():
+        model(input_ids=ids, attention_mask=mask)
+    model.eval()
+    model(input_ids=ids, attention_mask=mask)
+    assert all(param.grad is None for param in head.parameters())
+    assert term.take_sums(torch.device("cpu")).positions.item() == 0
+
+
+def test_padding_and_undraftable_tokens_score_nothing(head_dir):
+    model = _policy()
+    head, _ = load_eagle3_head(str(head_dir), None, target_vocab=VOCAB)
+    term = DraftForwardTerm(model, head, head.tap_layers)
+    ids, mask = _rows()
+    model(input_ids=ids, attention_mask=mask)
+    draftable = head.draft_targets(ids[:, 2:]) != -100
+    # Row 0 scores its 10 targets, row 1 the 6 whose three tokens all sit past the padding.
+    expected = draftable[0].sum() + draftable[1, 4:].sum()
+    assert term.take_sums(torch.device("cpu")).positions.item() == expected.item()
+
+
+def test_a_step_moves_the_head_and_a_push_loads_it_into_the_draft_session(head_dir):
+    model = _policy()
+    args = RolloutDraftArguments(
+        rollout_draft_method="eagle3", rollout_draft_model=str(head_dir), rollout_draft_online=True
+    )
+    draft = OnlineDraft(model, args)
+    before = copy.deepcopy(draft.head.state_dict())
+    ids, mask = _rows()
+    _loss(model, ids, mask).backward()
+    metrics = draft.step()
+    assert set(metrics) >= {DRAFT_CE_KEY, DRAFT_TOP1_KEY} and metrics[DRAFT_CE_KEY] > 0
+    assert not torch.equal(before["fc.weight"], draft.head.fc.weight)
+    assert all(param.grad is None for param in draft.head.parameters())
+
+    calls = []
+
+    class Sender:
+        def select_session_target(self, target):
+            calls.append(("target", target))
+
+        def scope_co_load_groups(self, names):
+            list(names)
+
+        def update_named_param(self, name, tensor, *, owned=False):
+            calls.append(("param", name, tensor.dtype))
+
+        def finish_weight_update(self):
+            calls.append(("finish",))
+
+        def abort_weight_update(self):
+            calls.append(("abort",))
+
+    draft.push(Sender(), step=1)
+    names = [call[1] for call in calls if call[0] == "param"]
+    assert calls[0] == ("target", True) and calls[-2:] == [("finish",), ("target", False)]
+    assert set(names) == {name for name, _ in draft.head.named_parameters()}
+    assert "midlayer.self_attn.q_proj.weight" in names and "d2t" not in names
+    assert all(call[2] == torch.bfloat16 for call in calls if call[0] == "param")
+
+
+if __name__ == "__main__":
+    raise SystemExit(pytest.main([__file__, "-v"]))
