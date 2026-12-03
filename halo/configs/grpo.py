@@ -438,6 +438,8 @@ class RolloutDraftArguments(ValidatedConfig):
         "rollout_draft_max_batch",
         "rollout_draft_online",
         "rollout_draft_learning_rate",
+        "rollout_draft_ttt_steps",
+        "rollout_draft_anchor",
     )
 
     rollout_draft_method: DraftMethod | None = field(
@@ -525,6 +527,21 @@ class RolloutDraftArguments(ValidatedConfig):
     rollout_draft_learning_rate: float = field(
         default=1e-5, metadata={"help": "AdamW learning rate of the online draft head."}
     )
+    rollout_draft_ttt_steps: int = field(
+        default=3,
+        metadata={
+            "help": "Draft steps of the online head's test-time-training chain loss: each step reads the previous "
+            "step's own residual, as the engine drafts, weighted 0.8^j. Match rollout_draft_tokens; 1 fits the first "
+            "drafted token alone, which erodes the later positions a released head was trained for."
+        },
+    )
+    rollout_draft_anchor: float = field(
+        default=0.0,
+        metadata={
+            "help": "Pull of the online head toward its starting weights after each step, decoupled from AdamW: each "
+            "weight moves rollout_draft_learning_rate x anchor of the way back; 0 = off."
+        },
+    )
 
     def _validate_fields(self) -> None:
         super()._validate_fields()
@@ -540,6 +557,8 @@ class RolloutDraftArguments(ValidatedConfig):
             **present(rollout_draft_tree_tokens=self.rollout_draft_tree_tokens),
         )
         require_finite(owner, gt=0, rollout_draft_learning_rate=self.rollout_draft_learning_rate)
+        require_int(owner, ge=1, rollout_draft_ttt_steps=self.rollout_draft_ttt_steps)
+        require_finite(owner, ge=0, rollout_draft_anchor=self.rollout_draft_anchor)
         require_finite(
             owner,
             ge=0,

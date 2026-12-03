@@ -56,13 +56,17 @@ class OnlineDraft:
         device = next(model.parameters()).device
         self.head.to(device)
         taps = self.head.tap_layers or default_tap_layers(text.num_hidden_layers)
-        self.term = DraftForwardTerm(model, self.head, taps)
+        self.term = DraftForwardTerm(model, self.head, taps, chain_steps=args.rollout_draft_ttt_steps)
         self.optimizer = torch.optim.AdamW(self.head.parameters(), lr=args.rollout_draft_learning_rate)
+        # Decoupled pull toward the starting head, a share ``lr * anchor`` of the way per step; none at anchor 0.
+        self._anchor_share = args.rollout_draft_learning_rate * args.rollout_draft_anchor
+        self._anchor = [param.detach().clone() for param in self.head.parameters()] if self._anchor_share else None
         self._device = device
 
     def step(self) -> dict[str, float]:
-        """COLLECTIVE. Averages the head's gradients over every scored position of the world, steps it, and returns
-        the step's cross-entropy and top-1 agreement with the sampled tokens."""
+        """COLLECTIVE. Averages the head's gradients over every position the chain's first step scored in the world,
+        steps it, and returns the chain's weighted cross-entropy per position and the first step's top-1 agreement
+        with the sampled tokens."""
         sums = torch.stack(self.term.take_sums(self._device))
         grads = [param.grad if param.grad is not None else torch.zeros_like(param) for param in self.head.parameters()]
         flat = torch.cat([grad.reshape(-1) for grad in grads])
@@ -79,6 +83,10 @@ class OnlineDraft:
             offset += grad.numel()
         self.optimizer.step()
         self.optimizer.zero_grad(set_to_none=True)
+        if self._anchor is not None:
+            with torch.no_grad():
+                for param, start in zip(self.head.parameters(), self._anchor, strict=True):
+                    param.lerp_(start, self._anchor_share)
         return {
             DRAFT_CE_KEY: loss_sum / positions,
             DRAFT_TOP1_KEY: top1_sum / positions,

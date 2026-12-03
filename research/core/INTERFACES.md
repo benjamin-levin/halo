@@ -152,3 +152,13 @@ measure their own acceptance with the decode benchmark and pass it via the two a
   until it closes. The push runs inside the policy sync's pause, which keeps it so.
 - The head reads `rope_theta` and `partial_rotary_factor` at the top level or under `rope_parameters`, rotating only the
   first `head_dim * factor` channels (Qwen3.5 heads: theta 1e7, a quarter of 160).
+
+## Online draft objective (after the 2-GPU proof)
+
+The 2-GPU run passed every mechanical check, but the one-step objective at lr 1e-4 lowered acceptance at positions 2-3
+(length 2.24 vs the frozen head's 2.45). The head now trains on EAGLE-3's test-time-training chain loss
+(`draft_chain_loss`, `rollout_draft_ttt_steps`, default 3, weights 0.8^j, positions advancing by j, attention causal
+over step 0 and diagonal over later steps, as `~/fast/draft_ft.py` and SpecForge do). The target is the policy's soft
+distribution over the draft vocabulary where the forward computes logits, the sampled token elsewhere. New keys:
+`rollout_draft_ttt_steps` (3) and `rollout_draft_anchor` (0 = off; a decoupled pull toward the starting head). The
+default learning rate stays 1e-5.

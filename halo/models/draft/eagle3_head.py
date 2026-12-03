@@ -67,13 +67,18 @@ class _DraftAttention(nn.Module):
         rotary = (rotary.float() * cos.unsqueeze(1) + turned.float() * sin.unsqueeze(1)).to(states.dtype)
         return torch.cat([rotary, passed], dim=-1)
 
-    def forward(self, hidden: torch.Tensor, positions: torch.Tensor, mask: torch.Tensor) -> torch.Tensor:
+    def forward(
+        self, hidden: torch.Tensor, positions: torch.Tensor, mask: torch.Tensor, cache: list[tuple[torch.Tensor, ...]]
+    ) -> torch.Tensor:
+        """Appends this step's keys and values to ``cache`` and attends over every step's, as ``mask`` allows."""
         batch, length, _ = hidden.shape
         q = self.q_proj(hidden).view(batch, length, self.heads, self.head_dim).transpose(1, 2)
         k = self.k_proj(hidden).view(batch, length, self.kv_heads, self.head_dim).transpose(1, 2)
         v = self.v_proj(hidden).view(batch, length, self.kv_heads, self.head_dim).transpose(1, 2)
         q, k = self._rotate(q, positions), self._rotate(k, positions)
-        out = F.scaled_dot_product_attention(q, k, v, attn_mask=mask, enable_gqa=self.heads != self.kv_heads)
+        cache.append((k, v))
+        keys, values = torch.cat([kv[0] for kv in cache], 2), torch.cat([kv[1] for kv in cache], 2)
+        out = F.scaled_dot_product_attention(q, keys, values, attn_mask=mask, enable_gqa=self.heads != self.kv_heads)
         return self.o_proj(out.transpose(1, 2).reshape(batch, length, -1))
 
 
@@ -110,9 +115,10 @@ class _DraftLayer(nn.Module):
 
 
 class Eagle3DraftHead(nn.Module):
-    """``forward(taps, next_embeds, positions, keys_valid)`` returns draft-vocabulary logits: index ``t`` reads the
-    taps at ``t`` and the embedding of token ``t+1`` and predicts token ``t+2``, as the engine's first draft step
-    does. ``keys_valid`` masks the padding a row's attention must not read."""
+    """``forward(taps, next_embeds, positions, keys_valid)`` returns the first draft step's draft-vocabulary logits:
+    index ``t`` reads the taps at ``t`` and the embedding of token ``t+1`` and predicts token ``t+2``, as the engine
+    does. ``keys_valid`` masks the padding a row's attention must not read. ``step`` and ``logits`` run the later
+    steps, each reading the previous step's residual in place of the taps."""
 
     def __init__(self, config: dict, target_vocab: int):
         super().__init__()
@@ -130,26 +136,43 @@ class Eagle3DraftHead(nn.Module):
         # The head's own input embedding where its release ships one, which the engine then drafts with.
         self.register_buffer("embed_tokens", None)
 
+    def step(
+        self,
+        embeds: torch.Tensor,
+        hidden: torch.Tensor,
+        positions: torch.Tensor,
+        mask: torch.Tensor,
+        cache: list[tuple[torch.Tensor, ...]],
+    ) -> torch.Tensor:
+        """One draft step over ``[embeds, hidden]``: the residual stream it ends with, before the output norm, which the
+        next step reads as ``hidden`` (the first step reads ``fc(taps)``)."""
+        layer = self.midlayer
+        normed = layer.hidden_norm(hidden)
+        residual = normed if layer.norm_before_residual else hidden
+        attended = layer.self_attn(torch.cat([layer.input_layernorm(embeds), normed], -1), positions, mask, cache)
+        residual = attended + residual
+        return layer.mlp(layer.post_attention_layernorm(residual)) + residual
+
+    def logits(self, prenorm: torch.Tensor) -> torch.Tensor:
+        return self.lm_head(self.norm(prenorm))
+
     def forward(
         self, taps: torch.Tensor, next_embeds: torch.Tensor, positions: torch.Tensor, keys_valid: torch.Tensor
     ) -> torch.Tensor:
-        layer = self.midlayer
-        fused = self.fc(taps)
-        normed = layer.hidden_norm(fused)
-        residual = normed if layer.norm_before_residual else fused
-        length = fused.size(1)
-        causal = torch.ones(length, length, dtype=torch.bool, device=fused.device).tril()
+        length = taps.size(1)
+        causal = torch.ones(length, length, dtype=torch.bool, device=taps.device).tril()
         mask = (causal & keys_valid[:, None, :]).unsqueeze(1)
-        attended = layer.self_attn(torch.cat([layer.input_layernorm(next_embeds), normed], -1), positions, mask)
-        residual = attended + residual
-        residual = layer.mlp(layer.post_attention_layernorm(residual)) + residual
-        return self.lm_head(self.norm(residual))
+        return self.logits(self.step(next_embeds, self.fc(taps), positions, mask, []))
+
+    def draft_target_ids(self) -> torch.Tensor:
+        """The target-vocabulary id of each draft id."""
+        return torch.arange(self.d2t.numel(), device=self.d2t.device) + self.d2t
 
     def draft_targets(self, target_ids: torch.Tensor) -> torch.Tensor:
         """Target-vocabulary ids as draft ids, ``LABEL_IGNORE_INDEX`` where the draft vocabulary lacks the token."""
         draft_ids = torch.arange(self.d2t.numel(), device=self.d2t.device)
         to_draft = torch.full((self.target_vocab,), LABEL_IGNORE_INDEX, dtype=torch.long, device=self.d2t.device)
-        to_draft[draft_ids + self.d2t] = draft_ids
+        to_draft[self.draft_target_ids()] = draft_ids
         return to_draft[target_ids]
 
     def named_engine_tensors(self) -> list[tuple[str, torch.Tensor]]:

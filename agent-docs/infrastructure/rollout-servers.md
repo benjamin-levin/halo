@@ -1200,16 +1200,21 @@ or the compute bound), calibrated on gpt-oss-20b at 8 rollouts on an H100, and t
 
 ### Online draft
 
-`rollout_draft_online` trains the `eagle3` head on the policy's own rollouts. Hooks on the backbone hold, detached, the
-residual stream entering each tapped layer (the head's `eagle_aux_hidden_state_layer_ids`, vLLM's convention) and the
-token embeddings as the drafter's shared table gives them (a scaled embedding's `embed_scale` divided out) during each grad-enabled training forward; once the backbone returns, the head's
-cross-entropy on token t+2 backpropagates into the head alone, so the policy's loss and gradients do not change. The
-sampled tokens are draws from the policy, so this fits the head to the policy's own distribution. Every rank holds a
-replica; after each optimizer step the head's gradients are averaged over the world's scored positions and AdamW steps
-it (`draft/ce`, `draft/top1`, `draft/scored_positions`). After each policy push the forwarding rank opens a second
-session with `/start_draft_weight_update`, which retargets vLLM's transfer engine at the drafter, and sends the head's
-tensors under its checkpoint keys. SGLang takes no draft update. Tensor, context and pipeline parallelism, which split
-a row's hidden states, are refused, as are packed micro-batches.
+`rollout_draft_online` trains the `eagle3` head on the policy's own rollouts. Hooks hold, detached, the residual stream
+entering each tapped layer (the head's `eagle_aux_hidden_state_layer_ids`, vLLM's convention) and the token embeddings
+as the drafter's shared table gives them (a scaled embedding's `embed_scale` divided out) during each grad-enabled
+training forward. The head's test-time-training chain loss then backpropagates into the head alone, so the policy's
+loss and gradients do not change: `rollout_draft_ttt_steps` steps, each fed the previous step's own residual at the
+next position, as the engine drafts, weighted 0.8^j. Its target is the policy's distribution over the draft
+vocabulary where the forward computes logits (the completion rows), and the sampled token elsewhere, whose expected
+cross-entropy is the same objective. A one-step loss (`rollout_draft_ttt_steps: 1`) lowered the later positions'
+acceptance of a released head on gpt-oss-20b. Every rank holds a replica; after each optimizer step the head's
+gradients are averaged over the world's scored positions and AdamW steps it, optionally pulled back toward its start
+(`rollout_draft_anchor`) (`draft/ce`, `draft/top1`, `draft/scored_positions`). After each policy push the forwarding
+rank opens a second session with `/start_draft_weight_update`, which retargets vLLM's transfer engine at the drafter,
+and sends the head's tensors under its checkpoint keys; the policy sync's pause covers it, as the shared embedding
+sits on meta until the session closes. SGLang takes no draft update. Tensor, context and pipeline parallelism, which
+split a row's hidden states, are refused, as are packed micro-batches.
 
 ## Coverage
 

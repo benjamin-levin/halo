@@ -12,8 +12,9 @@ from safetensors.torch import load_file, save_file
 from transformers import LlamaConfig, LlamaForCausalLM
 
 from halo.configs.grpo import RolloutDraftArguments
+from halo.kernels.logprobs import LABEL_IGNORE_INDEX
 from halo.models.draft.eagle3_head import Eagle3DraftHead, load_eagle3_head
-from halo.models.draft.online_term import DraftForwardTerm
+from halo.models.draft.online_term import CHAIN_STEP_DECAY, DraftForwardTerm, draft_chain_loss
 from halo.trainers.grpo.rollout.draft_sync import DRAFT_CE_KEY, DRAFT_TOP1_KEY, OnlineDraft
 
 VOCAB, DRAFT_VOCAB, HIDDEN = 64, 32, 32
@@ -99,10 +100,67 @@ def test_partial_rotary_heads_rotate_only_their_share_at_the_releases_theta():
     assert not torch.allclose(turned[:, :, 1, :40], states[:, :, 1, :40])
 
 
+def _chain_inputs(head):
+    torch.manual_seed(3)
+    ids, mask = _rows()
+    taps = torch.randn(*ids.shape, 3 * HIDDEN)
+    embeddings = torch.randn(*ids.shape, HIDDEN)
+    return taps, embeddings, ids, mask.bool()
+
+
+def test_the_chain_loss_is_the_one_step_loss_at_one_step(head_dir):
+    head, _ = load_eagle3_head(str(head_dir), None, target_vocab=VOCAB)
+    taps, embeddings, ids, valid = _chain_inputs(head)
+    loss, sums = draft_chain_loss(head, taps, embeddings, ids, valid, steps=1)
+    next_embeds = torch.cat([embeddings[:, 1:], embeddings[:, -1:]], dim=1)
+    positions = (valid.long().cumsum(-1) - 1).clamp_min(0)
+    logits = head(taps, next_embeds, positions, valid)[:, :-2]
+    scored = valid[:, :-2] & valid[:, 1:-1] & valid[:, 2:]
+    targets = head.draft_targets(ids[:, 2:]).masked_fill(~scored, LABEL_IGNORE_INDEX)
+    expected = torch.nn.functional.cross_entropy(
+        logits.reshape(-1, DRAFT_VOCAB), targets.reshape(-1), ignore_index=LABEL_IGNORE_INDEX, reduction="sum"
+    )
+    assert torch.allclose(loss, expected, rtol=1e-5)
+    assert sums.positions.item() == (targets != LABEL_IGNORE_INDEX).sum().item()
+
+
+def test_each_chain_step_adds_its_decayed_term_and_reads_the_previous_steps_residual(head_dir):
+    head, _ = load_eagle3_head(str(head_dir), None, target_vocab=VOCAB)
+    taps, embeddings, ids, valid = _chain_inputs(head)
+    one, _ = draft_chain_loss(head, taps, embeddings, ids, valid, steps=1)
+    two, _ = draft_chain_loss(head, taps, embeddings, ids, valid, steps=2)
+    assert two > one
+    # Step 1 trains fc and the layer through step 0's residual: zeroing taps' later rows moves step 1's term.
+    second = (two - one) / CHAIN_STEP_DECAY
+    other_taps = taps.clone()
+    other_taps[:, :, :] *= 2
+    moved_two, _ = draft_chain_loss(head, other_taps, embeddings, ids, valid, steps=2)
+    moved_one, _ = draft_chain_loss(head, other_taps, embeddings, ids, valid, steps=1)
+    assert not torch.allclose(second, (moved_two - moved_one) / CHAIN_STEP_DECAY)
+
+
+def test_soft_targets_replace_the_sampled_token_where_the_forward_has_logits(head_dir):
+    head, _ = load_eagle3_head(str(head_dir), None, target_vocab=VOCAB)
+    taps, embeddings, ids, valid = _chain_inputs(head)
+    hard, _ = draft_chain_loss(head, taps, embeddings, ids, valid, steps=2)
+    # Logits that put all mass on each row's sampled next token reproduce the hard loss over those rows.
+    one_hot = torch.full((ids.size(0), ids.size(1), VOCAB), -1e4)
+    one_hot.scatter_(-1, torch.cat([ids[:, 1:], ids[:, -1:]], 1).unsqueeze(-1), 1e4)
+    # Undraftable next tokens have no draft-vocabulary target in either form; drop them from the comparison.
+    draftable = head.draft_targets(ids) != LABEL_IGNORE_INDEX
+    drafted_ids = ids.masked_fill(~draftable, 0)
+    hard_all, _ = draft_chain_loss(head, taps, embeddings, drafted_ids, valid, steps=2)
+    one_hot = torch.full((ids.size(0), ids.size(1), VOCAB), -1e4)
+    one_hot.scatter_(-1, torch.cat([drafted_ids[:, 1:], drafted_ids[:, -1:]], 1).unsqueeze(-1), 1e4)
+    soft, _ = draft_chain_loss(head, taps, embeddings, drafted_ids, valid, steps=2, target_logits=one_hot)
+    assert torch.allclose(soft, hard_all, rtol=1e-4)
+    assert not torch.allclose(hard, hard_all)
+
+
 def test_the_policys_gradients_are_untouched(head_dir):
     plain, hooked = _policy(), _policy()
     head, _ = load_eagle3_head(str(head_dir), None, target_vocab=VOCAB)
-    DraftForwardTerm(hooked, head, head.tap_layers)
+    DraftForwardTerm(hooked, head, head.tap_layers, chain_steps=3)
     ids, mask = _rows()
     _loss(plain, ids, mask).backward()
     _loss(hooked, ids, mask).backward()
@@ -129,7 +187,7 @@ def test_padding_and_undraftable_tokens_score_nothing(head_dir):
     head, _ = load_eagle3_head(str(head_dir), None, target_vocab=VOCAB)
     term = DraftForwardTerm(model, head, head.tap_layers)
     ids, mask = _rows()
-    model(input_ids=ids, attention_mask=mask)
+    model.model(input_ids=ids, attention_mask=mask)  # the backbone alone: no logits, so sampled targets
     draftable = head.draft_targets(ids[:, 2:]) != -100
     # Row 0 scores its 10 targets, row 1 the 6 whose three tokens all sit past the padding.
     expected = draftable[0].sum() + draftable[1, 4:].sum()
@@ -139,7 +197,10 @@ def test_padding_and_undraftable_tokens_score_nothing(head_dir):
 def test_a_step_moves_the_head_and_a_push_loads_it_into_the_draft_session(head_dir):
     model = _policy()
     args = RolloutDraftArguments(
-        rollout_draft_method="eagle3", rollout_draft_model=str(head_dir), rollout_draft_online=True
+        rollout_draft_method="eagle3",
+        rollout_draft_model=str(head_dir),
+        rollout_draft_online=True,
+        rollout_draft_anchor=1000.0,
     )
     draft = OnlineDraft(model, args)
     before = copy.deepcopy(draft.head.state_dict())
@@ -148,6 +209,8 @@ def test_a_step_moves_the_head_and_a_push_loads_it_into_the_draft_session(head_d
     metrics = draft.step()
     assert set(metrics) >= {DRAFT_CE_KEY, DRAFT_TOP1_KEY} and metrics[DRAFT_CE_KEY] > 0
     assert not torch.equal(before["fc.weight"], draft.head.fc.weight)
+    # The anchor pulled 1% of the way back toward the start: the step is shorter than AdamW's alone.
+    assert (draft.head.fc.weight - before["fc.weight"]).abs().max() < 1e-5
     assert all(param.grad is None for param in draft.head.parameters())
 
     calls = []

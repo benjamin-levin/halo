@@ -1,7 +1,8 @@
-"""Hooks that train an EAGLE-3 head from the policy's own forward: a grad-enabled training forward of the backbone
-holds the residual stream entering each tapped layer and the token embeddings, detached, and once the
-backbone returns the head's cross-entropy on each row's token ``t+2`` is backpropagated into the head alone. The
-policy's graph, loss and gradients are untouched."""
+"""Hooks that train an EAGLE-3 head from the policy's own forward: a grad-enabled training forward holds the residual
+stream entering each tapped layer and the token embeddings, detached, and the head's test-time-training chain loss
+(each step fed the previous step's own residual, as the engine drafts) is backpropagated into the head alone, against
+the policy's distribution where the forward computed its logits. The policy's graph, loss and gradients are
+untouched."""
 
 from __future__ import annotations
 
@@ -16,14 +17,77 @@ from halo.kernels.logprobs import LABEL_IGNORE_INDEX
 from halo.models.draft.eagle3_head import Eagle3DraftHead
 from halo.models.introspection.module_tree import backbone_with_layers, decoder_layers
 
+# EAGLE-3's weight on chain step j, 0.8^j, as its training recipe sets it.
+CHAIN_STEP_DECAY = 0.8
+
 
 class DraftStepSums(NamedTuple):
-    """This rank's sums since the last optimizer step: the head's cross-entropy, the drafts naming the sampled token
-    and the positions scored."""
+    """This rank's sums since the last optimizer step: the chain's weighted cross-entropy, the first step's drafts naming
+    the sampled token, and the positions the first step scored, which normalize both."""
 
     loss_sum: torch.Tensor
     top1_sum: torch.Tensor
     positions: torch.Tensor
+
+
+def _shifted(values: torch.Tensor, by: int) -> torch.Tensor:
+    """``values`` moved ``by`` positions left along the sequence, zero-padded at the end."""
+    return F.pad(values[:, by:], (0, 0) * (values.dim() - 2) + (0, by))
+
+
+def draft_chain_loss(
+    head: Eagle3DraftHead,
+    taps: torch.Tensor,
+    embeddings: torch.Tensor,
+    ids: torch.Tensor,
+    valid: torch.Tensor,
+    *,
+    steps: int,
+    target_logits: torch.Tensor | None = None,
+) -> tuple[torch.Tensor, DraftStepSums]:
+    """The test-time-training chain loss over ``steps`` draft steps, with its graph, and its detached sums. Step ``j``
+    at index ``t`` reads token ``t+1+j``'s embedding and step ``j-1``'s residual at ``t`` (the taps' ``fc`` at step 0),
+    at position ``t+j``, attending causally over step 0's keys and to its own index in every later step, and predicts
+    token ``t+2+j`` with weight ``CHAIN_STEP_DECAY ** j``. ``target_logits`` are the policy's logits over the last rows
+    of each sequence, where a row's distribution (restricted to the draft vocabulary) is the target; elsewhere the
+    sampled token is, whose expected cross-entropy is the same objective's."""
+    batch, length = ids.shape
+    positions = (valid.long().cumsum(-1) - 1).clamp_min(0)
+    causal = torch.ones(length, length, dtype=torch.bool, device=ids.device).tril()
+    first_keys = causal & valid[:, None, :]
+    own_index = torch.eye(length, dtype=torch.bool, device=ids.device).expand(batch, -1, -1)
+    soft = None
+    if target_logits is not None:
+        soft = torch.softmax(target_logits[..., head.draft_target_ids()].float(), dim=-1)
+        soft_start = length - soft.size(1)
+    hidden, cache = head.fc(taps), []
+    total = taps.new_zeros((), dtype=torch.float32)
+    top1 = scored_count = None
+    for step in range(steps):
+        queries = length - 2 - step
+        if queries <= 0:
+            break
+        mask = torch.cat([first_keys, *[own_index] * step], dim=-1).unsqueeze(1)
+        hidden = head.step(_shifted(embeddings, 1 + step), hidden, positions + step, mask, cache)
+        log_probs = torch.log_softmax(head.logits(hidden)[:, :queries].float(), dim=-1)
+        sampled = head.draft_targets(ids[:, 2 + step :])
+        scored = valid[:, :queries] & valid[:, 1 + step : length - 1] & valid[:, 2 + step :]
+        losses = -log_probs.gather(-1, sampled.clamp_min(0).unsqueeze(-1)).squeeze(-1)
+        keep = scored & (sampled != LABEL_IGNORE_INDEX)
+        if soft is not None:
+            # Index t's target is the distribution of position t+1+step.
+            first = max(0, soft_start - 1 - step)
+            targets = soft[:, first + 1 + step - soft_start : length - 1 - soft_start]
+            losses[:, first:] = -(targets * log_probs[:, first:]).sum(-1)
+            keep[:, first:] = scored[:, first:]
+        total = total + CHAIN_STEP_DECAY**step * (losses * keep).sum()
+        if step == 0:
+            top1 = ((log_probs.detach().argmax(-1) == sampled) & keep).sum()
+            scored_count = keep.sum()
+    if top1 is None:
+        zero = total.new_zeros(())
+        return total, DraftStepSums(zero, zero, zero)
+    return total, DraftStepSums(total.detach(), top1, scored_count)
 
 
 class DraftForwardTerm:
@@ -31,7 +95,7 @@ class DraftForwardTerm:
     entering decoder layer ``i``, vLLM's ``eagle_aux_hidden_state_layer_ids`` convention. A forward of a frozen or no-grad pass, or a
     reentrant checkpoint's recompute, leaves the capture unarmed."""
 
-    def __init__(self, model: nn.Module, head: Eagle3DraftHead, tap_layers: tuple[int, ...]):
+    def __init__(self, model: nn.Module, head: Eagle3DraftHead, tap_layers: tuple[int, ...], *, chain_steps: int = 1):
         backbone = backbone_with_layers(model)
         layers = decoder_layers(backbone)
         if len(tap_layers) != 3 or not all(0 < index < len(layers) for index in tap_layers):
@@ -41,13 +105,17 @@ class DraftForwardTerm:
             )
         self._head = head
         self._tap_layers = tap_layers
+        self._chain_steps = chain_steps
         self._sums: DraftStepSums | None = None
+        # A finished forward's capture, waiting for the logits the output embedding may compute next.
+        self._pending: tuple[torch.Tensor, ...] | None = None
         self._disarm()
         backbone.register_forward_pre_hook(self._arm, with_kwargs=True)
         model.get_input_embeddings().register_forward_hook(self._capture_embeddings)
         for slot, index in enumerate(tap_layers):
             layers[index].register_forward_pre_hook(partial(self._capture_tap, slot))
-        backbone.register_forward_hook(self._run_head, with_kwargs=True)
+        backbone.register_forward_hook(self._hold_capture, with_kwargs=True)
+        model.get_output_embeddings().register_forward_hook(self._run_on_logits)
 
     def _disarm(self) -> None:
         self._armed = False
@@ -55,6 +123,7 @@ class DraftForwardTerm:
         self._taps: list[torch.Tensor | None] = [None] * len(self._tap_layers)
 
     def _arm(self, module: nn.Module, args, kwargs) -> None:
+        self._flush(None)
         self._disarm()
         if not (module.training and torch.is_grad_enabled()):
             return
@@ -82,35 +151,39 @@ class DraftForwardTerm:
         if self._armed:
             self._taps[slot] = args[0].detach()
 
-    def _run_head(self, _module, _args, _kwargs, output):
-        if not self._armed:
-            return output
-        ids, mask, embeddings, taps = self._input_ids, self._attention_mask, self._embeddings, self._taps
+    def _hold_capture(self, _module, _args, _kwargs, output):
+        if self._armed:
+            mask = self._attention_mask
+            ids = self._input_ids
+            valid = torch.ones_like(ids, dtype=torch.bool) if mask is None else mask.bool()
+            self._pending = (ids, valid, self._embeddings, torch.cat(self._taps, dim=-1))
         self._disarm()
-        valid = torch.ones_like(ids, dtype=torch.bool) if mask is None else mask.bool()
-        self._accumulate(self._loss(ids, valid, embeddings, torch.cat(taps, dim=-1)))
         return output
 
-    def _loss(
-        self, ids: torch.Tensor, valid: torch.Tensor, embeddings: torch.Tensor, taps: torch.Tensor
-    ) -> DraftStepSums:
-        """Index ``t`` reads token ``t+1``'s embedding and predicts token ``t+2``; the row's last two index nothing."""
+    def _run_on_logits(self, _module, _args, output):
+        """The policy's logits over a forward's last rows, ``[batch, rows, vocab]``, are its distribution to fit; a
+        call of another shape (a chunked head) leaves the sampled tokens as the target."""
+        pending = self._pending
+        if pending is not None and output.dim() == 3 and output.shape[:1] == pending[0].shape[:1]:
+            self._flush(output.detach())
+        return output
+
+    def _flush(self, target_logits: torch.Tensor | None) -> None:
+        """Run the held capture's chain loss into the head, against ``target_logits`` where given."""
+        if self._pending is None:
+            return
+        ids, valid, embeddings, taps = self._pending
+        self._pending = None
         head = self._head
         if head.embed_tokens is not None:
             embeddings = F.embedding(ids, head.embed_tokens.to(taps.device, taps.dtype))
-        next_embeds = torch.cat([embeddings[:, 1:], embeddings[:, -1:]], dim=1)
-        positions = (valid.long().cumsum(-1) - 1).clamp_min(0)
         with torch.enable_grad(), torch.autocast(taps.device.type, dtype=torch.bfloat16):
-            logits = head(taps, next_embeds, positions, valid)
-        scored = valid[:, :-2] & valid[:, 1:-1] & valid[:, 2:]
-        targets = head.draft_targets(ids[:, 2:]).masked_fill(~scored, LABEL_IGNORE_INDEX)
-        flat_logits = logits[:, :-2].reshape(-1, logits.size(-1)).float()
-        flat_targets = targets.reshape(-1)
-        loss_sum = F.cross_entropy(flat_logits, flat_targets, ignore_index=LABEL_IGNORE_INDEX, reduction="sum")
-        loss_sum.backward()
-        kept = flat_targets != LABEL_IGNORE_INDEX
-        top1 = (flat_logits.detach().argmax(-1) == flat_targets) & kept
-        return DraftStepSums(loss_sum.detach(), top1.sum(), kept.sum())
+            loss, sums = draft_chain_loss(
+                head, taps, embeddings, ids, valid, steps=self._chain_steps, target_logits=target_logits
+            )
+        if sums.positions.item():
+            loss.backward()
+        self._accumulate(sums)
 
     def _accumulate(self, sums: DraftStepSums) -> None:
         self._sums = (
@@ -118,7 +191,9 @@ class DraftForwardTerm:
         )
 
     def take_sums(self, device: torch.device) -> DraftStepSums:
-        """The sums since the last call, zeros on a rank that scored nothing, and starts the next window."""
+        """The sums since the last call, zeros on a rank that scored nothing, and starts the next window. A capture no
+        logits followed is run first, against its sampled tokens."""
+        self._flush(None)
         sums, self._sums = self._sums, None
         if sums is None:
             zero = torch.zeros((), device=device)
