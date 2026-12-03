@@ -18,23 +18,27 @@ TREE_NODE_BUDGETS = (2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64)
 SCHEDULE_TOLERANCE = 0.02
 
 
-class ServingOverhead(NamedTuple):
-    """Per-step costs the roofline does not see: a fixed cost per target step, a cost per verified row, and a fixed
-    cost per draft step (launches, the scheduler, sampling and rejection bookkeeping)."""
+class ServingProfile(NamedTuple):
+    """What a serving stack adds to the roofline: a fixed cost per target step, a cost per verified row, a fixed cost per
+    draft step (its launches and sampling), the share of HBM bandwidth a step reaches, and the share of a sequence's
+    extra verify rows that route to experts its first row already loaded."""
 
     step_ms: float
     verify_token_us: float
     draft_step_ms: float
+    memory_eta: float = 1.0
+    routing_locality: float = 0.0
 
 
-# Fitted on H100 + gpt-oss-20b at 8 rollouts, vLLM 0.32.0, with the public EAGLE-3 head. OFFLINE_ENGINE: vLLM's offline
-# LLM API, 912 tok/s plain and 1137 at k=3 (935 and 1193 modelled). ROLLOUT_SERVER: the OpenAI server the rollouts
-# use, through scripts/benchmarks/rollout_draft (G1, 3 repeats per side), 680 tok/s plain (which sets the step cost)
-# and 1.129x at k=3 (acceptance length 1.93) and 1.066x at k=5 (2.03), which set the draft step cost; those two
-# points cannot also separate a per-row cost, so it is 0. Server draft steps cost about six times the offline ones,
-# which is why it wants shallower chains.
-OFFLINE_ENGINE = ServingOverhead(step_ms=0.3, verify_token_us=5.0, draft_step_ms=0.2)
-ROLLOUT_SERVER = ServingOverhead(step_ms=3.55, verify_token_us=0.0, draft_step_ms=1.35)
+# H100 + gpt-oss-20b, vLLM 0.32.0, public EAGLE-3 head. OFFLINE_ENGINE: vLLM's offline LLM API at 8 rollouts, 912 tok/s
+# plain and 1137 at k=3 (935 and 1193 modelled). ROLLOUT_SERVER: Halo's vLLM server profiled at 8 active sequences
+# (GPU 98.6% busy): a plain step of 7.6 ms, a k=3 verify step of 10.2 ms (fused MoE 5.4 to 7.5 ms, the 32 rows loading
+# more experts) and 0.47 ms per draft step, draft and sampling together. Its efficiency and locality are solved from
+# the two step times with a small fixed cost.
+OFFLINE_ENGINE = ServingProfile(step_ms=0.3, verify_token_us=5.0, draft_step_ms=0.2)
+ROLLOUT_SERVER = ServingProfile(
+    step_ms=0.1, verify_token_us=0.0, draft_step_ms=0.35, memory_eta=1.095, routing_locality=0.595
+)
 
 
 class GpuRoofline(NamedTuple):
@@ -119,17 +123,21 @@ def build_model_cost(config, *, bytes_per_weight: float = 2.0, draft_vocab: int 
     )
 
 
-def verify_ms(gpu: GpuRoofline, cost: ModelCost, tokens: float, overhead: ServingOverhead = ROLLOUT_SERVER) -> float:
-    """One target step over ``tokens`` rows: the bytes it streams or its compute, whichever binds."""
-    loaded = 1.0 - (1.0 - cost.top_k / cost.experts) ** tokens if cost.experts else 0.0
+def verify_ms(
+    gpu: GpuRoofline, cost: ModelCost, batch: int, tokens: float, profile: ServingProfile = ROLLOUT_SERVER
+) -> float:
+    """One target step over ``tokens`` rows of ``batch`` sequences: the bytes it streams or its compute, whichever
+    binds. A sequence's rows past its first route partly to experts already loaded (``routing_locality``)."""
+    routed = batch + (tokens - batch) * (1.0 - profile.routing_locality)
+    loaded = 1.0 - (1.0 - cost.top_k / cost.experts) ** routed if cost.experts else 0.0
     streamed = cost.shared_bytes + cost.expert_bytes * loaded
-    memory_ms = streamed / (gpu.mem_tbs * 1e12) * 1e3
+    memory_ms = streamed / (gpu.mem_tbs * 1e12 * profile.memory_eta) * 1e3
     compute_ms = 2 * cost.active_params * tokens / (gpu.bf16_tflops * 1e12 * gpu.verify_eta) * 1e3
-    return max(memory_ms, compute_ms) + overhead.step_ms + tokens * overhead.verify_token_us / 1e3
+    return max(memory_ms, compute_ms) + profile.step_ms + tokens * profile.verify_token_us / 1e3
 
 
-def draft_ms(gpu: GpuRoofline, cost: ModelCost, depth: int, overhead: ServingOverhead = ROLLOUT_SERVER) -> float:
-    return depth * (cost.draft_bytes / (gpu.mem_tbs * 1e12) * 1e3 + overhead.draft_step_ms)
+def draft_ms(gpu: GpuRoofline, cost: ModelCost, depth: int, profile: ServingProfile = ROLLOUT_SERVER) -> float:
+    return depth * (cost.draft_bytes / (gpu.mem_tbs * 1e12 * profile.memory_eta) * 1e3 + profile.draft_step_ms)
 
 
 def _child_probs(depth: int, acceptance: DraftAcceptance, width: int) -> list[float]:
@@ -162,9 +170,9 @@ def tree_tokens(nodes: int, depth: int, width: int, acceptance: DraftAcceptance)
 
 
 def plain_tokens_per_s(
-    gpu: GpuRoofline, cost: ModelCost, batch: int, overhead: ServingOverhead = ROLLOUT_SERVER
+    gpu: GpuRoofline, cost: ModelCost, batch: int, profile: ServingProfile = ROLLOUT_SERVER
 ) -> float:
-    return batch / verify_ms(gpu, cost, batch, overhead) * 1e3
+    return batch / verify_ms(gpu, cost, batch, batch, profile) * 1e3
 
 
 def resolve_draft_shape(
@@ -175,18 +183,20 @@ def resolve_draft_shape(
     *,
     max_depth: int,
     max_width: int = 1,
-    overhead: ServingOverhead = ROLLOUT_SERVER,
+    profile: ServingProfile = ROLLOUT_SERVER,
 ) -> DraftShape:
     """The depth, width and node budget per sequence with the most tokens/s at ``batch`` concurrent sequences; depth 0
     (no draft) where every draft is slower than plain decoding."""
-    plain = plain_tokens_per_s(gpu, cost, batch, overhead)
+    plain = plain_tokens_per_s(gpu, cost, batch, profile)
     best = DraftShape(0, 1, 0, 1.0, 1.0)
     for width in range(1, max_width + 1):
         for depth in range(1, max_depth + 1):
             budgets = {depth, *(n for n in TREE_NODE_BUDGETS if depth <= n <= depth * width)}
             for nodes in sorted(budgets):
                 tokens, reached = tree_tokens(nodes, depth, width, acceptance)
-                round_ms = verify_ms(gpu, cost, batch * (nodes + 1), overhead) + draft_ms(gpu, cost, reached, overhead)
+                round_ms = verify_ms(gpu, cost, batch, batch * (nodes + 1), profile) + draft_ms(
+                    gpu, cost, reached, profile
+                )
                 speedup = batch * tokens / round_ms * 1e3 / plain
                 if speedup > best.speedup:
                     best = DraftShape(reached, width, nodes, tokens, speedup)
@@ -199,14 +209,14 @@ def round_speedup(
     batch: int,
     acceptance: DraftAcceptance,
     depth: int,
-    overhead: ServingOverhead = ROLLOUT_SERVER,
+    profile: ServingProfile = ROLLOUT_SERVER,
 ) -> float:
     """Tokens/s of a ``depth`` chain over plain decoding at ``batch``, 1 for no draft."""
     if depth == 0:
         return 1.0
     tokens, _ = tree_tokens(depth, depth, 1, acceptance)
-    round_ms = verify_ms(gpu, cost, batch * (depth + 1), overhead) + draft_ms(gpu, cost, depth, overhead)
-    return batch * tokens / round_ms * 1e3 / plain_tokens_per_s(gpu, cost, batch, overhead)
+    round_ms = verify_ms(gpu, cost, batch, batch * (depth + 1), profile) + draft_ms(gpu, cost, depth, profile)
+    return batch * tokens / round_ms * 1e3 / plain_tokens_per_s(gpu, cost, batch, profile)
 
 
 def resolve_per_batch_tokens(
@@ -225,6 +235,34 @@ def resolve_per_batch_tokens(
         else:
             schedule.append([batch, batch, best.depth])
     return tuple((first, last, depth) for first, last, depth in schedule)
+
+
+def drained_round_speedup(
+    gpu: GpuRoofline,
+    cost: ModelCost,
+    acceptance: DraftAcceptance,
+    schedule: tuple[tuple[int, int, int], ...],
+    lengths: list[int],
+    profile: ServingProfile = ROLLOUT_SERVER,
+) -> float:
+    """One on-policy round's speedup: every sequence starts together and the round lasts until the longest ends, so the
+    active batch drains and each step drafts the depth ``schedule`` gives the batch still running (as vLLM's
+    per-batch-size schedule does). Expected tokens per step stand in for sampled acceptance."""
+
+    def round_ms(depth_of) -> float:
+        remaining, elapsed = sorted(float(n) for n in lengths), 0.0
+        while remaining:
+            batch = len(remaining)
+            depth = depth_of(batch)
+            tokens = tree_tokens(depth, depth, 1, acceptance)[0] if depth else 1.0
+            elapsed += verify_ms(gpu, cost, batch, batch * (depth + 1), profile) + draft_ms(gpu, cost, depth, profile)
+            remaining = [n - tokens for n in remaining if n > tokens]
+        return elapsed
+
+    def scheduled(batch: int) -> int:
+        return next(depth for first, last, depth in schedule if first <= batch <= last)
+
+    return round_ms(lambda _batch: 0) / round_ms(scheduled)
 
 
 def require_gpu_roofline(name: str) -> GpuRoofline:

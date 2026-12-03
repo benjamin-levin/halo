@@ -50,9 +50,15 @@ off `/server_info` (vLLM `vllm_config.speculative_config`; SGLang `speculative_a
 whose method, depth, branching or draft checkpoint differ from the run's, naming the exact launch argument. A
 `single_group` fleet must also agree on the draft (it is a compared flag).
 
-## 4. Verify-cost model and draft shape — done (estimates; calibrated on one H100 point)
+## 4. Verify-cost model and draft shape — done (calibrated on H100 + gpt-oss-20b: offline point and server profile)
 
-`halo.models.draft.verify_cost`: `build_model_cost(hf_config)`, `GPU_ROOFLINES[name]`, `verify_ms`,
+Serving profiles (`ServingProfile`): `OFFLINE_ENGINE` (vLLM LLM API) and `ROLLOUT_SERVER` (Halo's vLLM server, the
+default): 0.1 ms fixed per step, effective bandwidth 1.095x the byte count's, routing locality 0.595 (a sequence's
+extra verify rows mostly reuse its experts), 0.47 ms per draft step; fitted to 7.6 ms plain and 10.2 ms verify at 8
+active sequences. The schedule is by current active batch (vLLM's per-batch-size lookup), which matters because an
+on-policy round drains to its longest completions; `drained_round_speedup(...)` models a round over given lengths.
+
+`halo.models.draft.verify_cost`: `build_model_cost(hf_config)`, `GPU_ROOFLINES[name]`, `verify_ms(gpu, cost, batch, tokens)`,
 `resolve_draft_shape(gpu, cost, batch, DraftAcceptance(first, later), max_depth, max_width)` → `DraftShape(depth,
 width, nodes, tokens_per_round, speedup)`, `resolve_per_batch_tokens(...)` → vLLM's per-batch schedule. A port of
 `research/roofline/roofline.py` (branch `rollout-draft`) without the L2/overlap strategies. Family pipelines should

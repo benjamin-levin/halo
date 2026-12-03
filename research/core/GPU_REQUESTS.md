@@ -25,12 +25,12 @@ measurement we already have one point for.
 - Time / cost: about 2 x 20 min = 40 min, about $3.
 - Result (coordinator's run, stock vllm-openai v0.32.0 + Halo's source patch, V2 runner; Volume
   `hf-cache:/core_g1/20261203-004501/`): plain 671/689/680 tok/s; k=3 1.129x (95% band 1.103-1.156), acceptance length
-  1.93, per position 0.494/0.273/0.162; the old auto pick (k=5) 1.066x (1.031-1.102). `verify_cost.py` is refitted to
-  these points (`ROLLOUT_SERVER`: 3.55 ms per target step, 1.35 ms per draft step); its schedule now picks k=2 at batch
-  8 for the public head and k=3 for the default matched acceptance, and the auto config holds the new schedule.
-- Expected: plain about 900 tok/s with under 3% spread across repeats; k=3 about 1.2-1.25x with acceptance length
-  about 2.0 and per-position about 0.52 / 0.30 / 0.17 (run1); auto (k=5 at batch 8 by the model) within a few percent
-  of k=3. Mean completion length is reported per side, since a draft changes the sampled text.
+  1.93, per position 0.494/0.273/0.162; the old auto pick (k=5) 1.066x (1.031-1.102). These are round numbers: a
+  GSM8K round drains to 1-3 active sequences while its longest completion finishes. The coordinator's server profile
+  (`~/fast/server_profile_result.json`, GPU 98.6% busy, offline and server alike) gave the per-step costs the model is
+  now fitted to (`ROLLOUT_SERVER`): 7.6 ms plain at 8 active, 10.2 ms to verify 32 rows, 0.47 ms per draft step. The
+  auto schedule is per current batch and the auto config holds the new one; the bench now also reports the server's
+  ITL and decode ms per token, the steady state round tok/s hides.
 - Then: the same with the fine-tuned head from `~/fast/draft_ft.py` when it lands (swap `draft.model`), which is what
   the auto schedule's acceptance defaults (0.59 / 0.65) describe.
 

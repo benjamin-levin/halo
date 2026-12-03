@@ -36,6 +36,12 @@ _DRAFT_TOKENS = "vllm:spec_decode_num_draft_tokens_total"
 _ACCEPTED = "vllm:spec_decode_num_accepted_tokens_total"
 _ACCEPTED_PER_POS = "vllm:spec_decode_num_accepted_tokens_per_pos_total"
 _GENERATED = "vllm:generation_tokens_total"
+# Per-sequence latency histograms (``_sum`` and ``_count``): the interval between a request's output steps, and each
+# request's whole decode phase. Round tok/s hides the steady state, as a round drains to its longest completions.
+_ITL = "vllm:inter_token_latency_seconds"
+_DECODE_TIME = "vllm:request_decode_time_seconds"
+_FINISHED = "vllm:request_success_total"
+_HISTOGRAMS = tuple(f"{name}_{part}" for name in (_ITL, _DECODE_TIME) for part in ("sum", "count"))
 # Defaults of the config's ``request_timeout_s`` and ``ready_timeout_s``: a drafter that hangs the engine (one did, at
 # k=8) fails the run by name instead of holding the GPU.
 _REQUEST_TIMEOUT_S = 900
@@ -65,12 +71,27 @@ def read_spec_counters(url: str) -> dict[str, float]:
         if match is None or line.startswith("#"):
             continue
         name = match["name"]
-        if name not in (_DRAFTS, _DRAFT_TOKENS, _ACCEPTED, _ACCEPTED_PER_POS, _GENERATED):
+        if name not in (_DRAFTS, _DRAFT_TOKENS, _ACCEPTED, _ACCEPTED_PER_POS, _GENERATED, _FINISHED, *_HISTOGRAMS):
             continue
         labels = dict(_LABEL.findall(match["labels"] or ""))
         key = f"{name}/{labels['position']}" if name == _ACCEPTED_PER_POS else name
         counters[key] = counters.get(key, 0.0) + float(match["value"])
     return counters
+
+
+def latency_from(before: dict[str, float], after: dict[str, float]) -> dict:
+    """The server's own per-sequence view of one window: mean inter-token latency (an output step, which carries the
+    accepted draft too) and decode milliseconds per generated token, each ``None`` where the server reports none."""
+
+    def delta(key: str) -> float:
+        return after.get(key, 0.0) - before.get(key, 0.0)
+
+    itl = delta(f"{_ITL}_sum") / delta(f"{_ITL}_count") * 1e3 if delta(f"{_ITL}_count") > 0 else None
+    decoded = delta(_GENERATED) - delta(_FINISHED)
+    per_token = (
+        delta(f"{_DECODE_TIME}_sum") / decoded * 1e3 if decoded > 0 and delta(f"{_DECODE_TIME}_count") else None
+    )
+    return {"server_itl_ms": itl, "decode_ms_per_token": per_token}
 
 
 def acceptance_from(before: dict[str, float], after: dict[str, float]) -> dict:
@@ -162,6 +183,7 @@ def measure(config: dict, url: str, label: str) -> dict:
             "seconds": seconds,
             "tok_s": tokens / seconds,
             "mean_completion_tokens": statistics.fmean(lengths),
+            **latency_from(before, after),
             **acceptance_from(before, after),
         }
         repeats.append(row)
@@ -379,6 +401,16 @@ def summarize(plain: list[dict], draft: list[dict]) -> str:
         depth = min(len(row["per_position"]) for row in accepted)
         per_position = [statistics.fmean(row["per_position"][p] for row in accepted) for p in range(depth)]
         lines.append(f"acceptance length {length:.3f}; per position {', '.join(f'{p:.3f}' for p in per_position)}")
+    for side, runs in (("plain", plain), ("draft", draft)):
+        per_token = [
+            row["decode_ms_per_token"] for run in runs for row in run["repeats"] if row.get("decode_ms_per_token")
+        ]
+        itl = [row["server_itl_ms"] for run in runs for row in run["repeats"] if row.get("server_itl_ms")]
+        if per_token:
+            lines.append(
+                f"{side} steady state: {statistics.fmean(per_token):.2f} ms per token per sequence"
+                + (f", server ITL {statistics.fmean(itl):.2f} ms" if itl else "")
+            )
     lengths = [statistics.fmean(row["mean_completion_tokens"] for row in run["repeats"]) for run in plain + draft]
     lines.append(f"mean completion tokens per launch (plain..., draft...): {', '.join(f'{x:.0f}' for x in lengths)}")
     return "\n".join(lines)
