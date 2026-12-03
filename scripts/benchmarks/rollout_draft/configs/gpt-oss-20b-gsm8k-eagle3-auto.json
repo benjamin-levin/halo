@@ -9,37 +9,27 @@
   ],
   "draft": {
     "method": "eagle3",
-    "num_speculative_tokens": 6,
+    "num_speculative_tokens": 3,
     "model": "zhuyksir/EAGLE3-gpt-oss-20b-bf16",
     "revision": "0f48def8c7b633b5459745c4b11581bcdd8a4b51",
     "num_speculative_tokens_per_batch_size": [
       [
         1,
-        3,
-        0
-      ],
-      [
         4,
+        1
+      ],
+      [
         5,
+        7,
+        2
+      ],
+      [
+        8,
+        230,
         3
       ],
       [
-        6,
-        139,
-        5
-      ],
-      [
-        140,
-        172,
-        4
-      ],
-      [
-        173,
-        225,
-        3
-      ],
-      [
-        226,
+        231,
         256,
         2
       ]

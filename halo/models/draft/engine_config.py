@@ -56,8 +56,9 @@ class DraftRequest(NamedTuple):
 
     @property
     def most_tokens(self) -> int:
-        """The deepest chain the server drafts at any batch size."""
-        return max([self.num_tokens, *(k for _, _, k in self.per_batch_tokens)])
+        """The deepest chain the server drafts at any batch size: the schedule's deepest where one is set, since
+        ``num_tokens`` only caps it."""
+        return max(k for _, _, k in self.per_batch_tokens) if self.per_batch_tokens else self.num_tokens
 
 
 def normalize_served_method(name: str | None, names: dict[str, str]) -> str | None:

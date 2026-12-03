@@ -5,7 +5,7 @@ about $4/GPU-hour (check the current price before approving); times include mode
 
 All commands run from a clean checkout of `spec-core` and write outside the tree.
 
-## G1: decode A/B of the public EAGLE-3 head, fixed k=3 vs auto schedule (1x H100, Modal)
+## G1 (ran 2026-12-03, $1.81): decode A/B of the public EAGLE-3 head, fixed k=3 vs auto schedule (1x H100, Modal)
 
 Validates the benchmark itself (noise across 3 repeats, counter reading) and the verify-cost depth choice, on the
 measurement we already have one point for.
@@ -23,6 +23,11 @@ measurement we already have one point for.
   Each `ab` = 2 server launches (plain, draft), 2 warm-up rounds + 3 repeats x 8 rounds of 8 concurrent sequences
   (2 GSM8K test prompts x 4 samples, temperature 1, 1024 max tokens).
 - Time / cost: about 2 x 20 min = 40 min, about $3.
+- Result (coordinator's run, stock vllm-openai v0.32.0 + Halo's source patch, V2 runner; Volume
+  `hf-cache:/core_g1/20261203-004501/`): plain 671/689/680 tok/s; k=3 1.129x (95% band 1.103-1.156), acceptance length
+  1.93, per position 0.494/0.273/0.162; the old auto pick (k=5) 1.066x (1.031-1.102). `verify_cost.py` is refitted to
+  these points (`ROLLOUT_SERVER`: 3.55 ms per target step, 1.35 ms per draft step); its schedule now picks k=2 at batch
+  8 for the public head and k=3 for the default matched acceptance, and the auto config holds the new schedule.
 - Expected: plain about 900 tok/s with under 3% spread across repeats; k=3 about 1.2-1.25x with acceptance length
   about 2.0 and per-position about 0.52 / 0.30 / 0.17 (run1); auto (k=5 at batch 8 by the model) within a few percent
   of k=3. Mean completion length is reported per side, since a draft changes the sampled text.

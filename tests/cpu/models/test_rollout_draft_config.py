@@ -21,6 +21,7 @@ from halo.models.draft.engine_config import (
 )
 from halo.models.draft.verify_cost import (
     GPU_ROOFLINES,
+    OFFLINE_ENGINE,
     DraftAcceptance,
     build_model_cost,
     plain_tokens_per_s,
@@ -103,9 +104,9 @@ def test_vllm_takes_the_draft_as_one_speculative_config():
         "model": "org/head",
         "revision": "abc",
     }
-    schedule = DraftRequest("mtp", num_tokens=4, per_batch_tokens=((1, 3, 0), (4, 64, 5)))
+    schedule = DraftRequest("mtp", num_tokens=6, per_batch_tokens=((1, 3, 0), (4, 64, 5)))
     config = build_vllm_speculative_config(schedule)
-    assert config["num_speculative_tokens"] == 5  # the deepest the schedule reaches
+    assert config["num_speculative_tokens"] == 5  # the deepest the schedule reaches, under the cap
     assert config["num_speculative_tokens_per_batch_size"] == [[1, 3, 0], [4, 64, 5]]
     with pytest.raises(ValueError, match="drafts a chain"):
         build_vllm_speculative_config(DraftRequest("eagle3", model="org/head", topk=4))
@@ -151,18 +152,36 @@ def test_a_family_that_cannot_run_the_draft_is_refused():
 
 
 def test_the_cost_model_keeps_its_h100_calibration():
-    """Measured on one H100 at 8 rollouts: 912 tok/s plain, 1137 with the public EAGLE-3 head at k=3 (acceptance
-    length 2.0). The model sits within 3% and 5% of them; a change to the physics that moves it fails here."""
+    """Both measured H100 points at 8 rollouts with the public EAGLE-3 head. Offline LLM API: 912 tok/s plain, 1137 at
+    k=3 (acceptance length 2.0). The rollout server through decode_bench.py (G1): 680 tok/s plain, 1.129x at k=3 and
+    1.066x at k=5, at the per-position acceptance it measured. A change to the physics that moves either fails here."""
     gpu, cost = GPU_ROOFLINES["H100"], build_model_cost(GPT_OSS_20B)
-    plain = plain_tokens_per_s(gpu, cost, 8)
+    plain = plain_tokens_per_s(gpu, cost, 8, OFFLINE_ENGINE)
     assert plain == pytest.approx(912, rel=0.03)
-    assert plain * round_speedup(gpu, cost, 8, DraftAcceptance(0.52, 0.58), 3) == pytest.approx(1137, rel=0.05)
+    offline_k3 = round_speedup(gpu, cost, 8, DraftAcceptance(0.52, 0.58), 3, OFFLINE_ENGINE)
+    assert plain * offline_k3 == pytest.approx(1137, rel=0.05)
+    assert plain_tokens_per_s(gpu, cost, 8) == pytest.approx(680, rel=0.02)
+    # G1's per-position acceptance 0.494 / 0.273 / 0.162 is a first acceptance of 0.494 and later ones of about 0.57.
+    measured = DraftAcceptance(0.494, 0.57)
+    assert round_speedup(gpu, cost, 8, measured, 3) == pytest.approx(1.129, abs=0.025)
+    assert round_speedup(gpu, cost, 8, measured, 5) == pytest.approx(1.066, abs=0.025)
+
+
+def test_the_server_schedule_drafts_no_deeper_than_g1_found_best():
+    """G1 measured k=5 slower than k=3 at batch 8; with the public head's acceptance, and with the default matched
+    acceptance the auto shape assumes, the schedule must not choose deeper than 3 there."""
+    gpu, cost = GPU_ROOFLINES["H100"], build_model_cost(GPT_OSS_20B)
+    for acceptance in (DraftAcceptance(0.494, 0.57), DraftAcceptance(0.59, 0.65)):
+        schedule = resolve_per_batch_tokens(gpu, cost, acceptance, max_batch=16, max_depth=6)
+        depth_at_8 = next(depth for first, last, depth in schedule if first <= 8 <= last)
+        assert 1 <= depth_at_8 <= 3, schedule
 
 
 def test_moe_verification_costs_drafts_at_small_batch_and_dense_does_not():
     gpu, acceptance = GPU_ROOFLINES["H100"], DraftAcceptance(0.59, 0.65)
-    moe = resolve_draft_shape(gpu, build_model_cost(GPT_OSS_20B), 1, acceptance, max_depth=8)
-    dense = resolve_draft_shape(gpu, build_model_cost(DENSE_4B), 1, acceptance, max_depth=8)
+    # Pure weight-streaming physics: the offline engine's small fixed costs hide nothing.
+    moe = resolve_draft_shape(gpu, build_model_cost(GPT_OSS_20B), 1, acceptance, max_depth=8, overhead=OFFLINE_ENGINE)
+    dense = resolve_draft_shape(gpu, build_model_cost(DENSE_4B), 1, acceptance, max_depth=8, overhead=OFFLINE_ENGINE)
     assert moe.depth == 0 and dense.depth >= 2
 
 

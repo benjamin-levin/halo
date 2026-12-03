@@ -10,17 +10,31 @@ from typing import NamedTuple
 
 from halo.models.introspection.config_access import text_config
 
-# Per-step costs the roofline does not see, calibrated on H100 + gpt-oss-20b at 8 rollouts on vLLM 0.32.0: 912 tok/s
-# plain and 1137 with the public EAGLE-3 head at k=3 against 935 and 1193 modelled.
-STEP_OVERHEAD_MS = 0.3
-VERIFY_TOKEN_OVERHEAD_US = 5.0
-DRAFT_STEP_OVERHEAD_MS = 0.2
 # A second..fifth candidate's chance of being right where every higher-ranked one was wrong, for a tree's siblings.
 RANK_COVERAGE = (0.45, 0.25, 0.15, 0.1)
 # The bound on a searched tree's node budget per sequence.
 TREE_NODE_BUDGETS = (2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64)
 # The share of the best speedup a batch-size range's depth may give up before the schedule opens a new range.
 SCHEDULE_TOLERANCE = 0.02
+
+
+class ServingOverhead(NamedTuple):
+    """Per-step costs the roofline does not see: a fixed cost per target step, a cost per verified row, and a fixed
+    cost per draft step (launches, the scheduler, sampling and rejection bookkeeping)."""
+
+    step_ms: float
+    verify_token_us: float
+    draft_step_ms: float
+
+
+# Fitted on H100 + gpt-oss-20b at 8 rollouts, vLLM 0.32.0, with the public EAGLE-3 head. OFFLINE_ENGINE: vLLM's offline
+# LLM API, 912 tok/s plain and 1137 at k=3 (935 and 1193 modelled). ROLLOUT_SERVER: the OpenAI server the rollouts
+# use, through scripts/benchmarks/rollout_draft (G1, 3 repeats per side), 680 tok/s plain (which sets the step cost)
+# and 1.129x at k=3 (acceptance length 1.93) and 1.066x at k=5 (2.03), which set the draft step cost; those two
+# points cannot also separate a per-row cost, so it is 0. Server draft steps cost about six times the offline ones,
+# which is why it wants shallower chains.
+OFFLINE_ENGINE = ServingOverhead(step_ms=0.3, verify_token_us=5.0, draft_step_ms=0.2)
+ROLLOUT_SERVER = ServingOverhead(step_ms=3.55, verify_token_us=0.0, draft_step_ms=1.35)
 
 
 class GpuRoofline(NamedTuple):
@@ -105,17 +119,17 @@ def build_model_cost(config, *, bytes_per_weight: float = 2.0, draft_vocab: int 
     )
 
 
-def verify_ms(gpu: GpuRoofline, cost: ModelCost, tokens: float) -> float:
+def verify_ms(gpu: GpuRoofline, cost: ModelCost, tokens: float, overhead: ServingOverhead = ROLLOUT_SERVER) -> float:
     """One target step over ``tokens`` rows: the bytes it streams or its compute, whichever binds."""
     loaded = 1.0 - (1.0 - cost.top_k / cost.experts) ** tokens if cost.experts else 0.0
     streamed = cost.shared_bytes + cost.expert_bytes * loaded
     memory_ms = streamed / (gpu.mem_tbs * 1e12) * 1e3
     compute_ms = 2 * cost.active_params * tokens / (gpu.bf16_tflops * 1e12 * gpu.verify_eta) * 1e3
-    return max(memory_ms, compute_ms) + STEP_OVERHEAD_MS + tokens * VERIFY_TOKEN_OVERHEAD_US / 1e3
+    return max(memory_ms, compute_ms) + overhead.step_ms + tokens * overhead.verify_token_us / 1e3
 
 
-def draft_ms(gpu: GpuRoofline, cost: ModelCost, depth: int) -> float:
-    return depth * (cost.draft_bytes / (gpu.mem_tbs * 1e12) * 1e3 + DRAFT_STEP_OVERHEAD_MS)
+def draft_ms(gpu: GpuRoofline, cost: ModelCost, depth: int, overhead: ServingOverhead = ROLLOUT_SERVER) -> float:
+    return depth * (cost.draft_bytes / (gpu.mem_tbs * 1e12) * 1e3 + overhead.draft_step_ms)
 
 
 def _child_probs(depth: int, acceptance: DraftAcceptance, width: int) -> list[float]:
@@ -147,8 +161,10 @@ def tree_tokens(nodes: int, depth: int, width: int, acceptance: DraftAcceptance)
     return total, deepest
 
 
-def plain_tokens_per_s(gpu: GpuRoofline, cost: ModelCost, batch: int) -> float:
-    return batch / verify_ms(gpu, cost, batch) * 1e3
+def plain_tokens_per_s(
+    gpu: GpuRoofline, cost: ModelCost, batch: int, overhead: ServingOverhead = ROLLOUT_SERVER
+) -> float:
+    return batch / verify_ms(gpu, cost, batch, overhead) * 1e3
 
 
 def resolve_draft_shape(
@@ -159,30 +175,38 @@ def resolve_draft_shape(
     *,
     max_depth: int,
     max_width: int = 1,
+    overhead: ServingOverhead = ROLLOUT_SERVER,
 ) -> DraftShape:
     """The depth, width and node budget per sequence with the most tokens/s at ``batch`` concurrent sequences; depth 0
     (no draft) where every draft is slower than plain decoding."""
-    plain = plain_tokens_per_s(gpu, cost, batch)
+    plain = plain_tokens_per_s(gpu, cost, batch, overhead)
     best = DraftShape(0, 1, 0, 1.0, 1.0)
     for width in range(1, max_width + 1):
         for depth in range(1, max_depth + 1):
             budgets = {depth, *(n for n in TREE_NODE_BUDGETS if depth <= n <= depth * width)}
             for nodes in sorted(budgets):
                 tokens, reached = tree_tokens(nodes, depth, width, acceptance)
-                round_ms = verify_ms(gpu, cost, batch * (nodes + 1)) + draft_ms(gpu, cost, reached)
+                round_ms = verify_ms(gpu, cost, batch * (nodes + 1), overhead) + draft_ms(gpu, cost, reached, overhead)
                 speedup = batch * tokens / round_ms * 1e3 / plain
                 if speedup > best.speedup:
                     best = DraftShape(reached, width, nodes, tokens, speedup)
     return best
 
 
-def round_speedup(gpu: GpuRoofline, cost: ModelCost, batch: int, acceptance: DraftAcceptance, depth: int) -> float:
+def round_speedup(
+    gpu: GpuRoofline,
+    cost: ModelCost,
+    batch: int,
+    acceptance: DraftAcceptance,
+    depth: int,
+    overhead: ServingOverhead = ROLLOUT_SERVER,
+) -> float:
     """Tokens/s of a ``depth`` chain over plain decoding at ``batch``, 1 for no draft."""
     if depth == 0:
         return 1.0
     tokens, _ = tree_tokens(depth, depth, 1, acceptance)
-    round_ms = verify_ms(gpu, cost, batch * (depth + 1)) + draft_ms(gpu, cost, depth)
-    return batch * tokens / round_ms * 1e3 / plain_tokens_per_s(gpu, cost, batch)
+    round_ms = verify_ms(gpu, cost, batch * (depth + 1), overhead) + draft_ms(gpu, cost, depth, overhead)
+    return batch * tokens / round_ms * 1e3 / plain_tokens_per_s(gpu, cost, batch, overhead)
 
 
 def resolve_per_batch_tokens(
