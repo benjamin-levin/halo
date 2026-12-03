@@ -53,9 +53,11 @@ whose method, depth, branching or draft checkpoint differ from the run's, naming
 ## 4. Verify-cost model and draft shape — done (calibrated on H100 + gpt-oss-20b: offline point and server profile)
 
 Serving profiles (`ServingProfile`): `OFFLINE_ENGINE` (vLLM LLM API) and `ROLLOUT_SERVER` (Halo's vLLM server, the
-default): 0.1 ms fixed per step, effective bandwidth 1.095x the byte count's, routing locality 0.595 (a sequence's
-extra verify rows mostly reuse its experts), 0.47 ms per draft step; fitted to 7.6 ms plain and 10.2 ms verify at 8
-active sequences. The schedule is by current active batch (vLLM's per-batch-size lookup), which matters because an
+default): 0.1 ms fixed per step, effective bandwidth 1.095x the byte count's, routing locality 0.75 (a sequence's
+extra verify rows mostly reuse its experts), about 0.44 ms per draft step; fitted to 7.6 ms plain and 10.8 ms per k=3
+step at 8 active sequences.
+Note: the fit uses unprofiled step times only: 7.6 ms is the server ITL, and the k=3 step is the profiled 11.5 ms scaled
+by the profiler's plain ratio 7.6/8.1 (the torch profiler adds about 0.5 ms per step); never pair 7.6 with 11.5. The schedule is by current active batch (vLLM's per-batch-size lookup), which matters because an
 on-policy round drains to its longest completions; `drained_round_speedup(...)` models a round over given lengths.
 
 `halo.models.draft.verify_cost`: `build_model_cost(hf_config)`, `GPU_ROOFLINES[name]`, `verify_ms(gpu, cost, batch, tokens)`,

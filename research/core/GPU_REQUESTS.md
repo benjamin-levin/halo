@@ -28,7 +28,7 @@ measurement we already have one point for.
   1.93, per position 0.494/0.273/0.162; the old auto pick (k=5) 1.066x (1.031-1.102). These are round numbers: a
   GSM8K round drains to 1-3 active sequences while its longest completion finishes. The coordinator's server profile
   (`~/fast/server_profile_result.json`, GPU 98.6% busy, offline and server alike) gave the per-step costs the model is
-  now fitted to (`ROLLOUT_SERVER`): 7.6 ms plain at 8 active, 10.2 ms to verify 32 rows, 0.47 ms per draft step. The
+  now fitted to (`ROLLOUT_SERVER`), unprofiled: 7.6 ms plain and 10.8 ms per k=3 step at 8 active sequences. The
   auto schedule is per current batch and the auto config holds the new one; the bench now also reports the server's
   ITL and decode ms per token, the steady state round tok/s hides.
 - Then: the same with the fine-tuned head from `~/fast/draft_ft.py` when it lands (swap `draft.model`), which is what

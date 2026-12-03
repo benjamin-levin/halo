@@ -31,13 +31,14 @@ class ServingProfile(NamedTuple):
 
 
 # H100 + gpt-oss-20b, vLLM 0.32.0, public EAGLE-3 head. OFFLINE_ENGINE: vLLM's offline LLM API at 8 rollouts, 912 tok/s
-# plain and 1137 at k=3 (935 and 1193 modelled). ROLLOUT_SERVER: Halo's vLLM server profiled at 8 active sequences
-# (GPU 98.6% busy): a plain step of 7.6 ms, a k=3 verify step of 10.2 ms (fused MoE 5.4 to 7.5 ms, the 32 rows loading
-# more experts) and 0.47 ms per draft step, draft and sampling together. Its efficiency and locality are solved from
-# the two step times with a small fixed cost.
+# plain and 1137 at k=3 (935 and 1193 modelled). ROLLOUT_SERVER: Halo's vLLM server at 8 active sequences (GPU 98.6%
+# busy), unprofiled: a plain step of 7.6 ms (server ITL) and a k=3 step of 10.8 ms, the profiled k=3 step (11.5 ms:
+# verify 10.2, draft and sampling 0.47 per draft step) scaled by the profiler's plain ratio 7.6/8.1. The verify step's
+# extra time is expert loading (fused MoE 5.4 to 7.5 ms profiled); efficiency and locality are solved from the two step
+# times with a small fixed cost.
 OFFLINE_ENGINE = ServingProfile(step_ms=0.3, verify_token_us=5.0, draft_step_ms=0.2)
 ROLLOUT_SERVER = ServingProfile(
-    step_ms=0.1, verify_token_us=0.0, draft_step_ms=0.35, memory_eta=1.095, routing_locality=0.595
+    step_ms=0.1, verify_token_us=0.0, draft_step_ms=0.32, memory_eta=1.095, routing_locality=0.75
 )
 
 
