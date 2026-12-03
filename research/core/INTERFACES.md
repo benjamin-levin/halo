@@ -140,3 +140,15 @@ measure their own acceptance with the decode benchmark and pass it via the two a
 | `halo/trainers/grpo/rollout/weight_push.py` | one Protocol method (`select_session_target`) on `WeightSyncSender` | type of the draft push | none at runtime; the halo-sync agent also edits this file, so this one-line Protocol addition is the only overlap |
 | `halo/trainers/grpo/rollout/draft_sync.py` (new) | `resolve_rollout_draft`, `OnlineDraft` (step, push, callback) | online draft | only with `rollout_draft_online` |
 | `halo/trainers/grpo/online.py`, `environmental/trainer.py`, `environmental/async_rollouts.py` | pop `online_draft` kwarg, add its callback, push the head right after the policy push | online draft | only with `rollout_draft_online`; `None` otherwise |
+
+## Online draft: what the 1x H100 check established, and two rules for G2
+
+- Checked live (coordinator, `~/fast/online_check_out/`): under Model Runner V2 `get_draft_model()` returns the
+  `Eagle3LlamaForCausalLM`; a perturb-then-restore draft push leaves the target byte-identical and restores acceptance
+  exactly; `named_engine_tensors()` maps completely; online training leaves the policy's gradients bit-identical.
+- G2's parity check compares prompt log-probs or weight checksums, never decoded tokens: verify numerics move with the
+  acceptance pattern, so greedy text diverges even over an identical target.
+- No decoding may run during a draft push: the drafter shares the target's embedding, which the session holds on meta
+  until it closes. The push runs inside the policy sync's pause, which keeps it so.
+- The head reads `rope_theta` and `partial_rotary_factor` at the top level or under `rope_parameters`, rotating only the
+  first `head_dim * factor` channels (Qwen3.5 heads: theta 1e7, a quarter of 160).

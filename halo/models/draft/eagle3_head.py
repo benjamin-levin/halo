@@ -38,24 +38,34 @@ class _RMSNorm(nn.Module):
         return (hidden.float() * torch.rsqrt(variance + self.eps)).to(hidden.dtype) * self.weight.to(hidden.dtype)
 
 
+def _rope_field(config: dict, name: str, default: float) -> float:
+    """A RoPE field off the config's top level or its ``rope_parameters`` (transformers 5's home for them)."""
+    return config.get(name) or (config.get("rope_parameters") or {}).get(name) or default
+
+
 class _DraftAttention(nn.Module):
-    def __init__(self, hidden: int, heads: int, kv_heads: int, head_dim: int, rope_theta: float):
+    """Llama attention over ``[embedding, hidden]``. RoPE rotates the first ``rotary_dim`` channels of each head
+    (``partial_rotary_factor``, as Qwen3.5 heads rotate a quarter) and passes the rest through."""
+
+    def __init__(self, hidden: int, heads: int, kv_heads: int, head_dim: int, rope_theta: float, rotary_dim: int):
         super().__init__()
-        self.heads, self.kv_heads, self.head_dim = heads, kv_heads, head_dim
+        self.heads, self.kv_heads, self.head_dim, self.rotary_dim = heads, kv_heads, head_dim, rotary_dim
         self.q_proj = nn.Linear(2 * hidden, heads * head_dim, bias=False)
         self.k_proj = nn.Linear(2 * hidden, kv_heads * head_dim, bias=False)
         self.v_proj = nn.Linear(2 * hidden, kv_heads * head_dim, bias=False)
         self.o_proj = nn.Linear(heads * head_dim, hidden, bias=False)
         self.register_buffer(
-            "inv_freq", 1.0 / rope_theta ** (torch.arange(0, head_dim, 2).float() / head_dim), persistent=False
+            "inv_freq", 1.0 / rope_theta ** (torch.arange(0, rotary_dim, 2).float() / rotary_dim), persistent=False
         )
 
     def _rotate(self, states: torch.Tensor, positions: torch.Tensor) -> torch.Tensor:
         angles = positions.float().unsqueeze(-1) * self.inv_freq
         cos, sin = torch.cat([angles, angles], -1).cos(), torch.cat([angles, angles], -1).sin()
-        first, second = states.chunk(2, dim=-1)
-        rotated = torch.cat([-second, first], dim=-1)
-        return (states.float() * cos.unsqueeze(1) + rotated.float() * sin.unsqueeze(1)).to(states.dtype)
+        rotary, passed = states[..., : self.rotary_dim], states[..., self.rotary_dim :]
+        first, second = rotary.chunk(2, dim=-1)
+        turned = torch.cat([-second, first], dim=-1)
+        rotary = (rotary.float() * cos.unsqueeze(1) + turned.float() * sin.unsqueeze(1)).to(states.dtype)
+        return torch.cat([rotary, passed], dim=-1)
 
     def forward(self, hidden: torch.Tensor, positions: torch.Tensor, mask: torch.Tensor) -> torch.Tensor:
         batch, length, _ = hidden.shape
@@ -85,12 +95,14 @@ class _DraftLayer(nn.Module):
         heads = config["num_attention_heads"]
         self.input_layernorm = _RMSNorm(hidden, eps)
         self.hidden_norm = _RMSNorm(hidden, eps)
+        head_dim = config.get("head_dim") or hidden // heads
         self.self_attn = _DraftAttention(
             hidden,
             heads,
             config.get("num_key_value_heads", heads),
-            config.get("head_dim") or hidden // heads,
-            config.get("rope_theta", 10000.0),
+            head_dim,
+            _rope_field(config, "rope_theta", 10000.0),
+            int(head_dim * _rope_field(config, "partial_rotary_factor", 1.0)),
         )
         self.post_attention_layernorm = _RMSNorm(hidden, eps)
         self.mlp = _DraftMLP(hidden, config["intermediate_size"])

@@ -79,6 +79,26 @@ def test_the_head_loads_the_checkpoint_layout_and_refuses_another(head_dir):
         load_eagle3_head(str(head_dir), None, target_vocab=VOCAB)
 
 
+def test_partial_rotary_heads_rotate_only_their_share_at_the_releases_theta():
+    """yuyijiong/Qwen3.5-4B-Eagle3's attention: theta 1e7 under rope_parameters, a quarter of each 160-wide head rotated.
+    The unrotated channels must pass through untouched, and the rotated ones must turn at that theta."""
+    config = {
+        **{key: value for key, value in HEAD_CONFIG.items() if key != "rope_theta"},
+        "head_dim": 160,
+        "rope_parameters": {"rope_theta": 1e7, "partial_rotary_factor": 0.25},
+    }
+    attention = Eagle3DraftHead(config, VOCAB).midlayer.self_attn
+    assert attention.rotary_dim == 40
+    expected = 1.0 / 1e7 ** (torch.arange(0, 40, 2).float() / 40)
+    assert torch.allclose(attention.inv_freq, expected)
+    states = torch.randn(1, 4, 3, 160)
+    positions = torch.tensor([[0, 5, 9]])
+    turned = attention._rotate(states, positions)
+    assert torch.equal(turned[..., 40:], states[..., 40:])
+    assert torch.equal(turned[:, :, 0], states[:, :, 0])  # position 0 does not turn
+    assert not torch.allclose(turned[:, :, 1, :40], states[:, :, 1, :40])
+
+
 def test_the_policys_gradients_are_untouched(head_dir):
     plain, hooked = _policy(), _policy()
     head, _ = load_eagle3_head(str(head_dir), None, target_vocab=VOCAB)

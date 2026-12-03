@@ -14,7 +14,6 @@ from halo.models.draft.eagle3_head import default_tap_layers, load_eagle3_head
 from halo.models.draft.engine_config import DraftRequest, reject_unservable_draft
 from halo.models.draft.online_term import DraftForwardTerm
 from halo.models.introspection.config_access import text_config
-from halo.runtime.collectives import collective_device
 from halo.runtime.consensus import barrier_on_exit
 from halo.trainers.grpo.rollout.weight_push import WeightSyncSender
 
@@ -53,7 +52,8 @@ class OnlineDraft:
         self.head, _ = load_eagle3_head(
             args.rollout_draft_model, args.rollout_draft_revision, target_vocab=text.vocab_size
         )
-        device = collective_device()
+        # The policy's own device: the taps live there, and NCCL reduces the head's gradients on it.
+        device = next(model.parameters()).device
         self.head.to(device)
         taps = self.head.tap_layers or default_tap_layers(text.num_hidden_layers)
         self.term = DraftForwardTerm(model, self.head, taps)
