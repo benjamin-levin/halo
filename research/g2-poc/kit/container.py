@@ -17,7 +17,7 @@ import time
 
 from analyze import analyze, render  # noqa: F401  (render: the driver prints with it)
 from e2e_common import (
-    HEADS, MODEL, MODEL_REV, PORT, VLLM_ENV, WORKSPACE, arm_minutes, server_cmd, setting_config_text,
+    KIT, HEADS, MODEL, MODEL_REV, PORT, VLLM_ENV, WORKSPACE, arm_minutes, server_cmd, setting_config_text,
     trainer_cmd,
 )
 from e2e_common import decode_bench as _decode_bench
@@ -132,9 +132,17 @@ def run_arm(arm: str, tag: str, plan: dict, out: pathlib.Path, deadline: float, 
         res["server_ready_s"] = round(time.monotonic() - t0, 1)
         poller = Poller(f"http://127.0.0.1:{PORT}", server_log, db)
         poller.start()
-        trainer = subprocess.Popen(trainer_cmd(arm, plan["head"], plan["draft_lr"], str(run_dir), config),
-                                   stdout=trainer_log.open("w"), stderr=subprocess.STDOUT, cwd=WORKSPACE,
-                                   env=_env(CUDA_VISIBLE_DEVICES="1", PYTHONPATH=WORKSPACE, **_NCCL),
+        tcmd, snap_env = trainer_cmd(arm, plan["head"], plan["draft_lr"], str(run_dir), config), {}
+        if plan.get("snapshot_steps") and arm != "plain":
+            # The replay's training pass: the same trainer under kit/snapshot_train.py, which saves the online head
+            # pushed with each snapshotted policy step.
+            tcmd = [KIT + "/snapshot_train.py" if c == "scripts/training/grpo/online.py" else c for c in tcmd]
+            head_model, head_rev = HEADS[plan["head"]]
+            snap_env = {"G2_SNAP_STEPS": ",".join(str(x) for x in plan["snapshot_steps"]),
+                        "G2_SNAP_DIR": str(arm_dir / "heads"), "G2_HEAD": head_model, "G2_HEAD_REV": head_rev}
+        res["trainer_cmd"] = shlex.join(tcmd)
+        trainer = subprocess.Popen(tcmd, stdout=trainer_log.open("w"), stderr=subprocess.STDOUT, cwd=WORKSPACE,
+                                   env=_env(CUDA_VISIBLE_DEVICES="1", PYTHONPATH=WORKSPACE, **_NCCL, **snap_env),
                                    start_new_session=True)
         try:
             res["trainer_rc"] = trainer.wait(timeout=max(60, deadline - time.monotonic() - 120))
@@ -251,6 +259,31 @@ def verdict(runs: dict, steps: int) -> dict:
     return v
 
 
+def replay_snapshots(plan: dict, out: pathlib.Path, tag: str) -> dict[int, dict]:
+    """Step -> {model, head}: step 0 is the release (with the frozen head as its online head), each later step the
+    trainer's checkpoint-<step> and the head saved at that step's push. Steps whose files are missing are left out."""
+    snaps: dict[int, dict] = {0: {"model": MODEL}}
+    run_dir, heads = out / tag / "run", out / tag / "heads"
+    for step in plan["snapshot_steps"]:
+        ckpt, head = run_dir / f"checkpoint-{step}", heads / f"head-{step}"
+        if (ckpt / "config.json").exists() and (head / "model.safetensors").exists():
+            snaps[step] = {"model": str(ckpt), "head": str(head),
+                           "plain": step in plan.get("replay_plain_steps", plan["snapshot_steps"])}
+    return snaps
+
+
+def _replay(plan: dict, out: pathlib.Path, ran: dict, deadline: float) -> dict:
+    import replay  # noqa: PLC0415
+
+    tag = next((t for t in ran if t.startswith("online")), None)
+    if tag is None:
+        return {"error": "no online run to replay"}
+    snaps = replay_snapshots(plan, out, tag)
+    max_tokens = int(plan["data"].get("max_completion_length", 512))
+    print(f"=== replay of {tag}: snapshots {sorted(snaps)} ({deadline - time.monotonic():.0f}s left)", flush=True)
+    return {"snapshots": snaps, **replay.run(snaps, plan["head"], out / "replay", max_tokens, deadline)}
+
+
 def run_setting(plan: dict, budget_s: float, commit=lambda: None, root: str = "/cache/g2_poc") -> dict:
     """Every arm of ``plan`` in order inside one container, each server + trainer launch bounded by ``budget_s``;
     ``commit`` persists the output volume after each arm."""
@@ -287,6 +320,10 @@ def run_setting(plan: dict, budget_s: float, commit=lambda: None, root: str = "/
         (out / "result.json").write_text(json.dumps(result, indent=1, default=str))
         commit()
     ran = {t: a for t, a in result["runs"].items() if "skipped" not in a}
+    if plan.get("snapshot_steps"):
+        result["replay"] = _replay(plan, out, ran, deadline)
+        (out / "result.json").write_text(json.dumps(result, indent=1, default=str))
+        commit()
     result["summary"] = summary(ran)
     result["verdict"] = verdict(ran, plan["steps"])
     result["elapsed_s"] = round(time.monotonic() - t_start, 1)

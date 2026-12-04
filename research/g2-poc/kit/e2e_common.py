@@ -76,6 +76,13 @@ SETTINGS = {
     # x3 each, rotated, so the rates and the logprob-gap check have three runs a side.
     "gsm_stable": {"policy_lr": 5e-6, "steps": 30, "rounds": 3, "arms": ("plain", "frozen", "online"),
                    "data": GSM8K_384, "step_s": 3.0, "cap_min": 60},
+    # "go replay" (Ben, 2026-12-04): online vs frozen decode speed on fixed policy snapshots. One online training pass
+    # as gsm_stable's (policy checkpoints and online-head snapshots at steps 15 and 30), then, in the same container,
+    # each snapshot served on one H100 with no draft / the frozen head / the online head over the same fixed GSM8K
+    # test prompts (kit/replay.py). No-draft baselines at steps 0 and 30 only, to keep the worst case under $5.
+    "replay": {"policy_lr": 5e-6, "steps": 30, "rounds": 1, "arms": ("online",), "sequence": (("online", 1),),
+               "data": {**GSM8K_384, "save_strategy": "steps", "save_steps": 15, "save_only_model": "true"},
+               "snapshot_steps": (15, 30), "replay_plain_steps": (0, 30), "step_s": 3.0, "cap_min": 30},
     "combo_fill": {"policy_lr": 1e-5, "steps": 20, "rounds": 1, "arms": ("online", "frozen"),
                    "sequence": (("online", 4), ("online", 5), ("frozen", 4), ("online", 6)),
                    "data": DAPO, "step_s": 3.0, "cap_min": 30},  # combo arms took 3.1-5.2 min
@@ -105,7 +112,13 @@ def arm_minutes(setting: dict) -> float:
 
 
 def est_minutes(setting: dict) -> float:
-    return COLD_MIN + len(setting_sequence(setting)) * arm_minutes(setting)
+    """Container start, the arms, and for a replay setting the checkpoint saves (~1 min each) plus the busier GPU's
+    replay launches (~2.4 min each: server ready, 2 warm-up + 16 measured rounds)."""
+    replay = 0.0
+    if setting.get("snapshot_steps"):
+        launches = 2 + 2 * len(setting["snapshot_steps"]) + (len(setting.get("replay_plain_steps", ())) - 1)
+        replay = len(setting["snapshot_steps"]) + -(-launches // 2) * 2.4
+    return COLD_MIN + len(setting_sequence(setting)) * arm_minutes(setting) + replay
 
 
 def timeout_s(setting: dict) -> int:
@@ -252,6 +265,9 @@ def probe_report(head: str, draft_lr: float) -> str:
         add(f"setting {name}: config per arm + data", sh(["python3", f"{KIT}/probe_halo.py", path, json.dumps(sarms),
                                                           head_model, head_rev, "--no-head"], 600, cwd=WORKSPACE,
                                                          env=env_with(PYTHONPATH=WORKSPACE, CUDA_VISIBLE_DEVICES="")))
+    add("replay test: head snapshot, trainer wrapper, snapshot discovery, launches, summary",
+        sh(["python3", f"{KIT}/probe_replay.py", head_model, head_rev], 600, cwd=WORKSPACE,
+           env=env_with(PYTHONPATH=WORKSPACE, CUDA_VISIBLE_DEVICES="")))
     # The in-container driver side at its container paths: imports, launch commands, the analysis on a saved result.
     add("container.py imports + analysis of a saved result", sh(
         f"cd {KIT} && python3 -c 'import container, analyze, glob, json; "
