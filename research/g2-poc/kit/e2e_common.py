@@ -47,6 +47,7 @@ STEPS = 10  # the base yaml's max_steps; a setting overrides it (setting_config_
 #          of plain / frozen / online (overlap): drift and repeats in one job, worst case under $10
 GSM8K = {}
 GSM8K_256 = {"max_completion_length": 256}
+GSM8K_384 = {"max_completion_length": 384}
 # DAPO prompts run longer than GSM8K's: 512 prompt tokens (left-truncated past that), 512 completion as before.
 DAPO = {"dataset": "open-r1/DAPO-Math-17k-Processed:en", "prompt_field": "prompt", "answer_field": "solution",
         "max_prompt_length": 512}
@@ -70,6 +71,11 @@ SETTINGS = {
                   "sequence": (("frozen", 1), ("online", 1), ("plain", 1), ("online", 2), ("frozen", 2),
                                ("frozen", 3), ("online", 3)),
                   "data": GSM8K_256, "step_s": 2.5, "cap_min": 50},
+    # "go g2 stable" (Ben, 2026-12-04): gsm_combo was unstable at lr 1e-5 / 256 tokens (runs collapsed into clipped
+    # output), so: lr 5e-6, completions capped at 384, 30 steps; plain, frozen and online (overlap, push every step)
+    # x3 each, rotated, so the rates and the logprob-gap check have three runs a side.
+    "gsm_stable": {"policy_lr": 5e-6, "steps": 30, "rounds": 3, "arms": ("plain", "frozen", "online"),
+                   "data": GSM8K_384, "step_s": 3.0, "cap_min": 60},
     "combo_fill": {"policy_lr": 1e-5, "steps": 20, "rounds": 1, "arms": ("online", "frozen"),
                    "sequence": (("online", 4), ("online", 5), ("frozen", 4), ("online", 6)),
                    "data": DAPO, "step_s": 3.0, "cap_min": 30},  # combo arms took 3.1-5.2 min
