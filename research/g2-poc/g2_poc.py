@@ -36,7 +36,7 @@ from fastmodal_multi import cost_meter_gpus, cpu_function, h100x2_function, hour
 # What runs
 # ---------------------------------------------------------------------------------------------------------------
 HERE = pathlib.Path(__file__).resolve().parent
-CORE = str(HERE.parents[1]) if (HERE.parents[1] / "halo").is_dir() else "/workspace"  # this checkout (branch g2-poc)
+CORE = str(HERE.parents[1]) if len(HERE.parents) > 1 and (HERE.parents[1] / "halo").is_dir() else "/workspace"  # this checkout (branch g2-poc); in the container the file is /root/g2_poc.py
 LOCAL_KIT = HERE / "kit"
 # The shared definitions live beside the driver: ./kit locally, /opt/online_e2e in the container.
 for _kit in (str(LOCAL_KIT), "/opt/online_e2e"):
