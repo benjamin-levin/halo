@@ -64,28 +64,82 @@ GSM8K, policy lr 1e-5, 30 steps, one run per arm; the online arm trained the hea
 
 ## Head training off the critical path (`rollout_draft_overlap`, `rollout_draft_push_every`)
 
-- Under `rollout_draft_overlap: true` the loss forward only holds the taps. Their target logits are cut to the draft
-  vocabulary as they are held (`DraftForwardTerm(deferred=True)`).
-- `OnlineDraft.launch()` runs when the next rollouts are requested (`_generate_single_turn`). It trains the head on
-  them and reduces its gradients on a side CUDA stream, with no host sync, while the trainer's GPU waits on the
-  server. The next `on_step_end` applies the update with `finish()`, and a push applies any pending update first.
+- Under `rollout_draft_overlap: true` the loss forward only holds the taps. Their target logits are cut to the
+  draft vocabulary as they are held (`DraftForwardTerm(deferred=True)`).
+- `OnlineDraft.launch()` runs at the end of the weight sync (`_distributed_sync_weights`, after the policy and
+  draft pushes), just before TRL's blocking rollout request. It queues the head's training on the held taps, and
+  the gradient reduction, on the trainer's own stream, with no host sync. The GPU runs it while the trainer waits
+  on vLLM.
+- `finish()` runs as the rollouts return. It applies the update and frees the gradients before the loss forward.
   The served head is one policy step staler.
 - `rollout_draft_push_every: N` pushes the head after every Nth policy push.
-- The environmental (async) trainer refuses overlap: its GPU is not idle during rollouts.
-- CPU tests (`tests/cpu/models/test_online_draft.py`): one launch later, overlap gives the same update and metrics
-  as inline. Push-every skips the right steps, and the keys need an online head. 120/120 draft and config tests
-  pass, plus the docs and config convention tests.
-- CPU bench (small Llama, 8x384 tokens). With no head, a training step's forward and backward took 0.77 s. Inline
-  training raised it to 1.00 s (+0.23 s, +30%). Overlap measured 0.72 s, the same as no head within noise. The
-  0.22 s of head work moves into `launch()`.
-- On the H100 numbers above this should take ~0.14 s per step off online. With `push_every: 2` it also halves the
-  0.05 s push. That should put online at or above frozen's step time with the higher acceptance.
+- The environmental (async) trainer refuses overlap.
+- The chain loss runs over row chunks of 4096 tokens (`DraftForwardTerm(chunk_tokens=)`), backward per chunk, in
+  both modes.
+
+### The combo OOM (2026-12-04, `results/g2_poc_combo_result_20261204-144834.json`) and its fix
+
+Every online arm died at step 19/20: "Tried to allocate 5.36 GiB; 62.45 GiB allocated, 10.79 GiB reserved but
+unallocated". The old overlap path had three faults:
+
+1. It ran the head's chain loss for the whole batch on a side CUDA stream. Memory a stream frees stays cached for
+   that stream, so the loss forward could not reuse it. That is the 10.79 GiB.
+2. It kept the update's gradients and their flat all-reduce copy alive through the next loss forward.
+3. It launched before TRL's weight sync. The draft push then waited for the head work, which put it back on the
+   critical path: sync was 0.47 s per step against frozen's 0.25 s.
+
+The fix (sensitive files: `draft_sync.py`, `online.py`; `online_term.py` is not on the list):
+
+- Use one stream.
+- Run the chain loss in row chunks.
+- Launch after the pushes, finish as the rollouts return.
+- Skip the flat gradient copy on a single rank.
+
+`memory_check.py` measures the real head (218.2M params, 2560 hidden, 32000 draft vocabulary) on CPU at the OOM
+shape: rows of 1024 tokens, 512 of them completion, batch 16.
+
+| | old path | new path |
+|---|---|---|
+| chain loss peak | 0.87 GiB per row; 14.6 GiB for the batch, cached for a side stream (GPU showed 10.79) | 5.4 GiB for 4-row chunks, in the pool the loss forward reuses |
+| head memory live in the loss forward | 17.5 GiB | 1.3 GiB (held taps and draft-vocabulary logits) |
+
+New CPU tests:
+
+- Row chunks give the batch's loss sums, and its gradients to bf16 precision.
+- Memory accounting: after the forward the term holds exactly one capture of the expected size, the launch
+  releases it, and the finish frees the gradients.
+
+In the combo run, overlap had already done its job: online's loss forward was 0.166 s per step, the same as
+frozen's 0.164.
+
+The analysis now reads runs that stopped early over the steps they logged and marks them PARTIAL. It also merges
+result files by tag.
+
+### What the combo showed (DAPO-Math, plain and frozen x3 complete, online x3 to step 18)
+
+| | plain | frozen | online (partial) |
+|---|---|---|---|
+| rollout ms per decode step | 5.05 [4.98, 5.11] | 3.17 [3.08, 3.25] | 2.94 [2.81, 3.07] |
+| samples/s/GPU | 2.155 [2.11, 2.20] | 2.937 [2.88, 2.99] | (needs complete runs) |
+| acceptance slope per version | - | -0.0055 [-0.0107, -0.0003] | +0.0058 [-0.0014, +0.0130] |
+
+The online-minus-frozen slope is +0.0113 [+0.0024, +0.0203], which excludes 0. Frozen's head decays as the
+policy moves and online's does not.
+
+Caveat: DAPO at 512 completion tokens is nearly degenerate for a 4B model. Reward is 0.02-0.05, 96-98% of
+completions are clipped, and most groups carry no gradient. The drift came from the few groups that did. The
+evidence is real, but a mid-difficulty task would be a cleaner drift source. GSM8K with a 256-token cap is the
+cheap candidate: about half its completions would clip, so reward variance is high and generations are short. It
+is not built until needed.
 
 ## Settings
 
 - `ref`: GSM8K, lr 1e-6, 20 steps, 3 rotated rounds of plain / frozen / online_inline.
 - `drift`: GSM8K, lr 1e-5, 30 steps, 1 round (above).
-- `combo` (next): DAPO-Math-17k (reward well below 1, so most groups carry a gradient and the policy moves), lr
+- `combo_fill`: only the combo's missing evidence. Three online arms on the fixed path, plus one frozen arm as
+  this container's speed control against the earlier job's frozen arms. Rounds 4-6, so `analyze.py <combo>
+  <combo_fill>` merges them.
+- `combo` (ran 2026-12-04): DAPO-Math-17k (reward well below 1, so most groups carry a gradient and the policy moves), lr
   1e-5, 20 steps, 3 rotated rounds of plain / frozen / online (overlap). It gives drift and repeats in one job.
 - Every `phase_time/*` and `completions/*` series is kept. `kit/analyze.py` reports per arm: samples/s, trained
   tokens/s, step ms per generated token, rollout ms per decode step, and acceptance slope over versions, each with a
@@ -99,20 +153,25 @@ GSM8K, policy lr 1e-5, 30 steps, one run per arm; the online arm trained the hea
 From this directory, with `~/fast/.venv`:
 
 ```bash
-python g2_poc.py --setting combo                 # free: plan + cost
-python g2_poc.py --probe-local                   # free: CPU checks in local Docker
-modal run g2_poc.py::main --setting combo --go   # ~50 min, ~$8.3, hard cap 60 min = $9.92
+python g2_poc.py --setting combo_fill               # free: plan + cost
+python g2_poc.py --probe-local                      # free: CPU checks in local Docker
+modal run g2_poc.py::main --setting combo_fill --go # ~22 min, ~$3.7, hard cap 30 min = $4.96
+python3 kit/analyze.py results/g2_poc_combo_result_20261204-144834.json g2_poc_combo_fill_result_*.json
 ```
 
-Every run uses 2 GPUs and needs Ben's approval. If arms run slower than the estimate, the inner budget skips
-the last arms rather than overrun the cap. The rotation means every arm still gets at least two rounds.
+Every run uses 2 GPUs and needs Ben's approval. The combo arms took 3.1-5.2 minutes each (the first two run cold).
 
 ## Pass criteria
 
 - Every arm finishes all steps, the parity probe matches plain's, and the kit's `check_logprob_gap` passes.
 - Every draft session finishes: `/start_draft_weight_update` count equals the policy push count, all 200.
-- combo: the online-frozen acceptance slope difference excludes 0. Online's rollout ms per decode step is no worse
-  than frozen's, and online's step time is within frozen's band.
+- combo + combo_fill, merged:
+  - All three online arms finish 20 steps.
+  - The online-frozen slope difference still excludes 0.
+  - Online's sync per step is within ~0.06 s of frozen's (the draft push only).
+  - Online's loss forward equals frozen's.
+  - Online's samples/s and rollout ms per decode step are no worse than frozen-r4's. That is the same-container
+    control, and it is checked against frozen r1-r3 for host drift.
 
 ## Next
 

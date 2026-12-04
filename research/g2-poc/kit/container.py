@@ -174,6 +174,9 @@ def run_arm(arm: str, tag: str, plan: dict, out: pathlib.Path, deadline: float, 
         keys = {"draft/ce", "draft/top1", "draft/scored_positions", "sampling/sampling_logp_difference/mean", "reward"} | {
             k for s in steps for k in log.scalars[s] if k.startswith(("phase_time/", "completions/"))}
         res["series"] = {key: [log.scalars[s].get(key) for s in steps] for key in sorted(keys)}
+        # The event clock per step, so a run that stopped early still yields step walls (rl_metrics refuses it).
+        res["step_log_times"] = [log.log_times.get(s) for s in steps]
+        res["samples_per_step"] = _samples_per_step(config)
     except Exception as e:  # noqa: BLE001
         res["series_error"] = f"{type(e).__name__}: {e}"
     res["wall_s"] = round(time.monotonic() - t0, 1)
@@ -183,6 +186,16 @@ def run_arm(arm: str, tag: str, plan: dict, out: pathlib.Path, deadline: float, 
 def _mean(xs):
     xs = [x for x in xs if x is not None]
     return sum(xs) / len(xs) if xs else None
+
+
+def _samples_per_step(config: str) -> int | None:
+    """per_device_train_batch_size x gradient_accumulation_steps of the (single-rank) config."""
+    keys = {}
+    for line in pathlib.Path(config).read_text().splitlines():
+        key, _, value = line.partition(":")
+        if key in ("per_device_train_batch_size", "gradient_accumulation_steps"):
+            keys[key] = int(value.split("#")[0].strip())
+    return keys.get("per_device_train_batch_size", 0) * keys.get("gradient_accumulation_steps", 1) or None
 
 
 def _gap(a: dict):

@@ -56,6 +56,12 @@ SETTINGS = {
               "data": GSM8K, "step_s": 3.0, "cap_min": 30},
     "combo": {"policy_lr": 1e-5, "steps": 20, "rounds": 3, "arms": ("plain", "frozen", "online"),
               "data": DAPO, "step_s": 5.0, "cap_min": 60},
+    # The combo's missing evidence only (2026-12-04 combo: plain x3 and frozen x3 complete, online x3 stopped at step
+    # 19 by an OOM in the old overlap path): online x3 on the fixed path, and one frozen launch as this container's
+    # speed control against the earlier job's frozen arms. Rounds 4-6 so the tags merge with the earlier result.
+    "combo_fill": {"policy_lr": 1e-5, "steps": 20, "rounds": 1, "arms": ("online", "frozen"),
+                   "sequence": (("online", 4), ("online", 5), ("frozen", 4), ("online", 6)),
+                   "data": DAPO, "step_s": 3.0, "cap_min": 30},  # combo arms took 3.1-5.2 min
 }
 COLD_MIN = 5  # container start, image from cache, model + head prefetch
 
@@ -69,13 +75,20 @@ def arm_sequence(rounds: int, arms: tuple[str, ...] = ARM_ORDER) -> list[tuple[s
     return seq
 
 
+def setting_sequence(setting: dict) -> list[tuple[str, int]]:
+    """The setting's explicit launch order, or its arms rotated over its rounds."""
+    if setting.get("sequence"):
+        return [tuple(x) for x in setting["sequence"]]
+    return arm_sequence(setting["rounds"], tuple(setting["arms"]))
+
+
 def arm_minutes(setting: dict) -> float:
     """One arm: server ready ~135 s, trainer start ~45 s, the steps, ~20 s of scoring and teardown (2026-12-04)."""
     return (135 + 45 + setting["step_s"] * setting["steps"] + 20) / 60
 
 
 def est_minutes(setting: dict) -> float:
-    return COLD_MIN + len(arm_sequence(setting["rounds"], tuple(setting["arms"]))) * arm_minutes(setting)
+    return COLD_MIN + len(setting_sequence(setting)) * arm_minutes(setting)
 
 
 def timeout_s(setting: dict) -> int:

@@ -41,8 +41,9 @@ for _kit in (str(LOCAL_KIT), "/opt/online_e2e"):
         sys.path.insert(0, _kit)
 from e2e_common import (  # noqa: E402
     HALO_IMAGE, HEADS, KIT, MODEL, MODEL_REV, NCCL_COMPAT_STEP, PATCHES, SETTINGS, VENV_STEPS, VLLM_ENV, WORKSPACE,
-    arm_sequence, draft_spec, est_minutes, probe_report, server_cmd, timeout_s, trainer_cmd,
+    draft_spec, est_minutes, probe_report, server_cmd, timeout_s, trainer_cmd,
 )
+from e2e_common import setting_sequence  # noqa: E402
 import container  # noqa: E402  (the in-container side: kit/container.py, /opt/online_e2e/container.py in Modal)
 
 # Container sizing (cost meter and the function spec agree).
@@ -107,6 +108,11 @@ def e2e_combo(plan: dict) -> dict:
     return container.run_setting(plan, _T["combo"] - 150, hf_cache.commit)
 
 
+@h100x2_function(app, timeout=_T["combo_fill"], **_SPEC)
+def e2e_combo_fill(plan: dict) -> dict:
+    return container.run_setting(plan, _T["combo_fill"] - 150, hf_cache.commit)
+
+
 # ---------------------------------------------------------------------------------------------------------------
 # CPU-only probe: the image builds, both stacks import, NCCL pins agree, configs parse, commands parse
 # ---------------------------------------------------------------------------------------------------------------
@@ -124,7 +130,7 @@ def _plan(setting: str, head: str, draft_lr: float) -> dict:
     if setting not in SETTINGS or head not in HEADS:
         raise SystemExit(f"setting from {sorted(SETTINGS)}, head from {sorted(HEADS)}")
     st = SETTINGS[setting]
-    return {"setting": setting, **st, "sequence": arm_sequence(st["rounds"], tuple(st["arms"])), "head": head,
+    return {"setting": setting, **st, "sequence": setting_sequence(st), "head": head,
             "draft_lr": draft_lr,
             "model": MODEL, "model_rev": MODEL_REV, "draft": draft_spec(head)}
 
@@ -149,7 +155,7 @@ def main(go: bool = False, setting: str = "ref", head: str = "taobao", draft_lr:
     if not go:
         print("dry run only: add --go to launch (2x H100, paid; needs Ben's OK)")
         return
-    fn = {"ref": e2e_ref, "drift": e2e_drift, "combo": e2e_combo}[setting]
+    fn = {"ref": e2e_ref, "drift": e2e_drift, "combo": e2e_combo, "combo_fill": e2e_combo_fill}[setting]
     with cost_meter_gpus(f"g2-poc {setting} head={head} lr={draft_lr:g}", gpus=2, cpu=CPU, mem_gib=MEM_GIB):
         res = fn.remote(plan)
     path = HERE / f"g2_poc_{setting}_result_{time.strftime('%Y%m%d-%H%M%S')}.json"

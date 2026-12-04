@@ -2,7 +2,7 @@
 policies drift apart generate different lengths, so samples/s alone confounds speed with length), the logprob gap and
 reward, and the draft's acceptance length against policy version with a least-squares slope and its 95% band.
 
-    python3 analyze.py <g2_poc_*_result.json>          # prints the table and writes <result>.analysis.json
+    python3 analyze.py <result.json> [more results...]   # merged by run tag; writes <last result>.analysis.json
 """
 
 from __future__ import annotations
@@ -66,23 +66,36 @@ def slope_difference(a: dict, b: dict) -> dict:
 
 
 def _window(run: dict) -> tuple[int, int, list[int]]:
+    """The measured window's indices into the logged steps (from measured_from_step on, over the steps a run logged,
+    so a run that stopped early is read over what it finished), and the samples each step trains."""
     m = run.get("rl_metrics") or {}
     steps = run.get("steps_logged") or []
     first = m.get("measured_from_step", 3)
-    return first, m.get("samples_per_step") or 0, [i for i, s in enumerate(steps) if s >= first]
+    per_step = m.get("samples_per_step") or run.get("samples_per_step") or 0
+    return first, per_step, [i for i, s in enumerate(steps) if s >= first]
+
+
+def _step_walls(run: dict) -> list:
+    """rl_metrics' step walls, or the event clock's differences for a run rl_metrics refused (it stopped early)."""
+    walls = (run.get("rl_metrics") or {}).get("step_wall_s")
+    if walls:
+        return walls
+    times = run.get("step_log_times") or []
+    return [None] + [b - a if None not in (a, b) else None for a, b in zip(times, times[1:])]
 
 
 def arm_rates(run: dict) -> dict:
     """Rates over the kit's measured window (steps from measured_from_step on). Tokens generated per step = samples
     per step x mean completion length. ``rollout_ms_per_decode_step`` divides the rollout phase by the longest
-    completion, which bounds a round's decode steps: the rate a draft changes, free of the length mix."""
+    completion, which bounds a round's decode steps: the rate a draft changes, free of the length mix. A run that
+    stopped early is read over the steps it logged and marked ``complete: false``."""
     first, per_step, idx = _window(run)
     s = run.get("series") or {}
     m = run.get("rl_metrics") or {}
-    walls = m.get("step_wall_s") or []
+    walls = _step_walls(run)
     mean_len, max_len = s.get("completions/mean_length") or [], s.get("completions/max_length") or []
     rollout = s.get("phase_time/rollout_s") or []
-    out: dict = {"measured_from_step": first}
+    out: dict = {"measured_from_step": first, "measured_steps": len(idx), "complete": bool(m)}
 
     def total(xs):
         vals = [xs[i] for i in idx if i < len(xs) and xs[i] is not None]
@@ -91,6 +104,8 @@ def arm_rates(run: dict) -> dict:
     tokens = total([None if x is None else x * per_step for x in mean_len]) if per_step else None
     wall, roll = total(walls), total(rollout)
     gpus = m.get("gpus") or 2
+    if per_step and wall:
+        out["samples_per_second_per_gpu"] = m.get("samples_per_second_per_gpu") or per_step * len(idx) / wall / gpus
     if tokens and wall:
         out["generated_tokens"] = tokens
         out["trained_tokens_per_s_per_gpu"] = tokens / wall / gpus
@@ -105,6 +120,10 @@ def arm_rates(run: dict) -> dict:
         v = total(s.get(key) or [])
         if v is not None:
             out[key.split("/")[1].removesuffix("_s") + "_per_step"] = v / len(idx)
+    for key in ("reward", "sampling/sampling_logp_difference/mean", "completions/clipped_ratio"):
+        v = total(s.get(key) or [])
+        if v is not None:
+            out[key.split("/")[-1] + "_window_mean"] = v / len(idx)
     return out
 
 
@@ -127,10 +146,15 @@ def analyze(result: dict) -> dict:
         km = [(r.get("rl_metrics") or {}) for _, r in rs]
         out["arms"][arm] = {
             "runs": [t for t, _ in rs],
-            "samples_per_second_per_gpu": band([m.get("samples_per_second_per_gpu") for m in km]),
+            "complete": [x["complete"] for x in rates],
+            "measured_steps": [x["measured_steps"] for x in rates],
+            "samples_per_second_per_gpu": band([x.get("samples_per_second_per_gpu") for x in rates]),
             "generation_length_window_mean": band([m.get("generation_length_window_mean") for m in km]),
-            "reward_window_mean": band([m.get("reward_window_mean") for m in km]),
-            "logprob_gap_window_mean": band([m.get("logprob_gap_window_mean") for m in km]),
+            "reward_window_mean": band([m.get("reward_window_mean", x.get("reward_window_mean"))
+                                        for m, x in zip(km, rates)]),
+            "logprob_gap_window_mean": band([m.get("logprob_gap_window_mean", x.get("mean_window_mean"))
+                                             for m, x in zip(km, rates)]),
+            "clipped_ratio_window_mean": band([x.get("clipped_ratio_window_mean") for x in rates]),
             **{k: band([x.get(k) for x in rates]) for k in metric_keys},
             "acceptance_slope_per_version": slope(points),
             "acceptance_slope_per_run": {t: slope(acceptance_points(r)).get("slope") for t, r in rs},
@@ -161,9 +185,11 @@ def render(a: dict) -> str:
     lines = []
     rows = ("samples_per_second_per_gpu", "trained_tokens_per_s_per_gpu", "step_ms_per_generated_token",
             "rollout_ms_per_decode_step", "rollout_ms_per_generated_token", "generation_length_window_mean",
+            "clipped_ratio_window_mean",
             "loss_forward_per_step", "sync_per_step", "logprob_gap_window_mean", "reward_window_mean")
     for arm, v in a["arms"].items():
-        lines.append(f"== {arm} ({', '.join(v['runs'])})")
+        partial = [t for t, c in zip(v["runs"], v.get("complete", [])) if not c]
+        lines.append(f"== {arm} ({', '.join(v['runs'])})" + (f"  PARTIAL (stopped early): {', '.join(partial)}" if partial else ""))
         for k in rows:
             lines.append(f"  {k:32s} {_fmt(v.get(k))}")
         s = v["acceptance_slope_per_version"]
@@ -176,13 +202,21 @@ def render(a: dict) -> str:
     return "\n".join(lines)
 
 
+def merge(paths: list[str]) -> dict:
+    """Runs of several result files under one roof, a tag seen twice keeping the later file's run."""
+    runs: dict = {}
+    for path in paths:
+        res = json.load(open(path))
+        if "runs" not in res and "arms" in res:  # the 2026-12-02 online_e2e layout: one run per arm
+            res = {"runs": {f"{k}-r1": v for k, v in res["arms"].items()}}
+        runs.update(res["runs"])
+    return {"runs": runs}
+
+
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
+    if len(sys.argv) < 2:
         sys.exit(__doc__)
-    res = json.load(open(sys.argv[1]))
-    if "runs" not in res and "arms" in res:  # the 2026-12-02 online_e2e layout: one run per arm
-        res = {"runs": {f"{k}-r1": v for k, v in res["arms"].items()}}
-    a = analyze(res)
+    a = analyze(merge(sys.argv[1:]))
     print(render(a))
-    with open(sys.argv[1].removesuffix(".json") + ".analysis.json", "w") as f:
+    with open(sys.argv[-1].removesuffix(".json") + ".analysis.json", "w") as f:
         json.dump(a, f, indent=1)
