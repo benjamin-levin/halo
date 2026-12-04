@@ -132,11 +132,45 @@ evidence is real, but a mid-difficulty task would be a cleaner drift source. GSM
 cheap candidate: about half its completions would clip, so reward variance is high and generations are short. It
 is not built until needed.
 
+## gsm_combo (2026-12-04, Ben-approved, 22.8 min, $3.76; `results/g2_poc_gsm_combo_result_20261204-155402.json`)
+
+GSM8K with completions capped at 256 tokens, lr 1e-5, 30 steps, one container. Arms in rotated order: plain x1,
+frozen x3, online (overlap, with the OOM fix) x3. All 7 arms finished all 30 steps; there was no OOM.
+
+| | plain (1) | frozen (3) | online (3) |
+|---|---|---|---|
+| loss forward s/step | 0.108 | 0.0945 | 0.0953 |
+| sync s/step | 0.189 | 0.191 | 0.235 |
+| acceptance length, mean | - | 2.37 | 2.71 |
+| acceptance slope per version | - | -0.0001 [-0.0070, +0.0068] | +0.0209 [+0.0087, +0.0332] |
+| samples/s/GPU | 4.37 | 5.67 [4.52, 6.82] | 5.35 [4.51, 6.20] |
+| rollout ms per decode step | 4.61 | 2.91 [2.22, 3.59] | 3.12 [1.89, 4.36] |
+| logprob gap | 0.0059 | 0.0095 | 0.0067 |
+| reward (window mean) | 0.63 | 0.70 | 0.67 |
+
+**Verdict:**
+- Overlap took the head's training entirely off the critical path: online's loss forward equals frozen's. The
+  only cost left is the draft push, +0.044 s per step. `push_every` can thin it.
+- The online head tracks the moving policy. The online-minus-frozen slope difference is +0.021 per version
+  [+0.007, +0.035], which excludes 0, and online's mean acceptance is 14% above frozen's.
+- The parity probe passes and every draft session finishes. `draft/ce` falls and `draft/top1` rises.
+- The kit's logprob-gap check fails: online 0.0067 [0.0029, 0.0105] against a single plain run at 0.0059. Frozen,
+  which pushes nothing, is higher still at 0.0095. The gap follows each run's own trajectory, not the draft, and
+  one plain run is too few for that check.
+
+**Caveat: the trajectories are unstable at lr 1e-5 with a 256-token cap.** Some runs drifted into always-clipped
+output, and their reward fell (online-r2 dropped to 0 for its last 8 steps; frozen-r3 dipped to 0.12). Sampling
+alone makes the runs diverge, so rate bands are wide. The rate difference between online and frozen is not
+resolved; both beat plain by about 1.5x per decode step. To resolve the rates, use a stabler setting: lr 5e-6, or
+a 384-token cap. It needs no new code.
+
 ## Settings
 
 - `ref`: GSM8K, lr 1e-6, 20 steps, 3 rotated rounds of plain / frozen / online_inline.
 - `drift`: GSM8K, lr 1e-5, 30 steps, 1 round (above).
-- `combo_fill`: only the combo's missing evidence. Three online arms on the fixed path, plus one frozen arm as
+- `gsm_combo` (ran, above): GSM8K capped at 256 completion tokens, lr 1e-5, 30 steps. One container with plain x1,
+  frozen x3 and online (overlap) x3, rotated.
+- `combo_fill` (not run; superseded by gsm_combo): only the DAPO combo's missing evidence. Three online arms on the fixed path, plus one frozen arm as
   this container's speed control against the earlier job's frozen arms. Rounds 4-6, so `analyze.py <combo>
   <combo_fill>` merges them.
 - `combo` (ran 2026-12-04): DAPO-Math-17k (reward well below 1, so most groups carry a gradient and the policy moves), lr
