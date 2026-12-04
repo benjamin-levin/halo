@@ -1,0 +1,49 @@
+# The measured run of the Qwen3-4B online GRPO entry: examples/grpo/online/qwen3/online-grpo-qwen3-4b-smoke.yaml on one
+# trainer GPU beside one vLLM server GPU, with the RL protocol block of the kit's rl configs so rl_metrics.py reads it.
+# Every key exists at the base commit, so the base runs this file unchanged; the head adds its draft only through
+# HALO_ROLLOUT_DRAFT=scripts/benchmarks/rollout_draft/configs/qwen3-4b-online-draft.yaml.
+# 16 completions a step capped at 384 tokens: nearly every step holds a clipped completion, so the rollout's length is
+# set by the cap, not by what was sampled, and the policy's lr keeps the launches' lengths together.
+model_name_or_path: Qwen/Qwen3-4B-Instruct-2507
+model_revision: cdbee75f17c01a7cc42f958dc650907174af0554
+attn_implementation: flash_attention_2
+dataset: openai/gsm8k:main@train
+test_size: 0.01
+prompt_field: question
+system_prompt: "Solve the problem step by step and put your final numeric answer in \\boxed{}."
+rewards:
+  - source: accuracy
+beta: 0.0
+num_iterations: 1
+epsilon: 0.15
+scale_rewards: group
+num_generations: 4
+temperature: 1.0
+loss_type: grpo
+per_device_train_batch_size: 16
+per_device_eval_batch_size: 4
+gradient_accumulation_steps: 1
+gradient_checkpointing: true
+gradient_checkpointing_kwargs:
+  use_reentrant: false
+learning_rate: 1.0e-06
+max_prompt_length: 256
+max_completion_length: 384
+use_vllm: true
+vllm_mode: server
+vllm_server_host: 127.0.0.1
+use_peft: false
+
+# --- RL protocol, as in the kit's rl configs ---
+max_steps: 20
+lr_scheduler_type: constant
+warmup_steps: 0
+seed: 42
+data_seed: 42
+eval_strategy: "no"
+save_strategy: "no"
+logging_steps: 1
+logging_first_step: true
+report_to: [tensorboard]
+log_phase_times: true
+vllm_importance_sampling_correction: true

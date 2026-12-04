@@ -14,6 +14,11 @@ from ruamel.yaml import YAML
 from transformers import HfArgumentParser
 
 from halo.config_validation import is_retired_choice
+from halo.env import env_str
+
+# A YAML file of rollout_draft_* keys merged into the config, so one launch line drafts here and runs unchanged on a
+# Halo without those keys, which ignores the variable.
+ROLLOUT_DRAFT_ENV = "HALO_ROLLOUT_DRAFT"
 
 # Name -> (value, guard): applies only to a field the config leaves unset, and only when the guard holds over the rest.
 _TOOLKIT_DEFAULTS = {
@@ -171,6 +176,22 @@ def _cast_to_field_type(name: str, raw: str, annotation, field_type) -> Any:
     return raw
 
 
+def _env_draft_values(values: dict[str, Any], declared: set[str]) -> dict[str, Any]:
+    """The rollout_draft_* keys of the file :data:`ROLLOUT_DRAFT_ENV` names; refused for a script that serves no draft,
+    for another key, or for a key the config sets too."""
+    path = env_str(ROLLOUT_DRAFT_ENV)
+    if not path:
+        return {}
+    draft = _load_yaml(os.path.abspath(path)) or {}
+    if "rollout_draft_method" not in declared:
+        raise ValueError(f"{ROLLOUT_DRAFT_ENV}={path} names a rollout draft, and this script serves none: unset it.")
+    if wrong := sorted(key for key in draft if not key.startswith("rollout_draft_") or key in values):
+        raise ValueError(
+            f"{ROLLOUT_DRAFT_ENV}={path} sets {wrong}: only rollout_draft_* keys the config leaves unset."
+        )
+    return draft
+
+
 class HaloArgumentParser(HfArgumentParser):
     def __init__(self, *args, **kwargs):
         kwargs.setdefault("conflict_handler", "resolve")
@@ -186,6 +207,7 @@ class HaloArgumentParser(HfArgumentParser):
         else:
             values = self._flag_values(argv)
         declared = self._declared_field_names()
+        values = {**values, **_env_draft_values(values, declared)}
         defaults = {
             name: default
             for name, (default, guard) in _TOOLKIT_DEFAULTS.items()

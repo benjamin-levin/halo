@@ -1,0 +1,12 @@
+# The draft of the Qwen3-4B online GRPO entry, read through HALO_ROLLOUT_DRAFT (halo/configs/parser.py): the public
+# EAGLE-3 head of the served checkpoint, served 3 tokens deep, trained on the trainer's own rollouts off the step's
+# critical path and pushed after every policy push. The server drafts with the same head:
+#   --speculative-config '{"method": "eagle3", "model": "taobao-mnn/Qwen3-4B-Instruct-2507-Eagle3",
+#     "revision": "75313dfbc1b77b356c9315e6533d5b05a523dc34", "num_speculative_tokens": 3}'
+rollout_draft_method: eagle3
+rollout_draft_model: taobao-mnn/Qwen3-4B-Instruct-2507-Eagle3
+rollout_draft_revision: 75313dfbc1b77b356c9315e6533d5b05a523dc34
+rollout_draft_tokens: 3
+rollout_draft_online: true
+rollout_draft_learning_rate: 1.0e-5
+rollout_draft_overlap: true

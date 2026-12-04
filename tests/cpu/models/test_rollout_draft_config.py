@@ -2,6 +2,7 @@
 """The rollout draft a GRPO run names: the config refuses a draft it cannot describe, each engine gets the launch
 arguments that serve it, a family that cannot run it is refused, and the verify-cost model keeps its calibration."""
 
+from pathlib import Path
 from types import SimpleNamespace
 from typing import get_args
 
@@ -9,6 +10,8 @@ import pytest
 
 from halo.configs.grpo import RolloutDraftArguments
 from halo.configs.grpo_environmental import AsyncRolloutConfig
+from halo.configs.parser import ROLLOUT_DRAFT_ENV, HaloArgumentParser
+from halo.configs.script_arguments import ModelArguments
 from halo.models.draft.engine_config import (
     SGLANG_METHOD_NAMES,
     VLLM_METHOD_NAMES,
@@ -216,3 +219,45 @@ def test_auto_shape_resolves_the_schedule_into_the_request():
 
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-v"]))
+
+
+ENTRY_DRAFT = str(
+    Path(__file__).resolve().parents[3] / "scripts/benchmarks/rollout_draft/configs/qwen3-4b-online-draft.yaml"
+)
+
+
+def _parse_with_env_draft(monkeypatch, tmp_path, config: str, draft: str | None, *dataclass_types):
+    """Parse ``config`` with HALO_ROLLOUT_DRAFT naming ``draft`` (unset for None)."""
+    if draft is None:
+        monkeypatch.delenv(ROLLOUT_DRAFT_ENV, raising=False)
+    else:
+        monkeypatch.setenv(ROLLOUT_DRAFT_ENV, draft)
+    path = tmp_path / "config.yaml"
+    path.write_text(config)
+    parser = HaloArgumentParser(dataclass_types or (RolloutDraftArguments,))
+    return parser.parse_dict(parser.load_values([str(path)]))[0]
+
+
+def test_the_env_draft_switches_the_entry_draft_on_and_unset_leaves_none(monkeypatch, tmp_path):
+    parsed = _parse_with_env_draft(monkeypatch, tmp_path, "{}\n", ENTRY_DRAFT)
+    assert parsed.rollout_draft_method == "eagle3" and parsed.rollout_draft_online and parsed.rollout_draft_overlap
+    assert _parse_with_env_draft(monkeypatch, tmp_path, "{}\n", None).rollout_draft_method is None
+
+
+@pytest.mark.parametrize(
+    "config, draft, match",
+    [
+        ("rollout_draft_tokens: 2\n", "rollout_draft_method: ngram\nrollout_draft_tokens: 3\n", "leaves unset"),
+        ("{}\n", "rollout_draft_method: ngram\nlearning_rate: 1.0\n", "leaves unset"),
+    ],
+)
+def test_the_env_draft_takes_only_draft_keys_the_config_leaves_unset(monkeypatch, tmp_path, config, draft, match):
+    draft_path = tmp_path / "draft.yaml"
+    draft_path.write_text(draft)
+    with pytest.raises(ValueError, match=match):
+        _parse_with_env_draft(monkeypatch, tmp_path, config, str(draft_path))
+
+
+def test_the_env_draft_is_refused_where_no_draft_is_served(monkeypatch, tmp_path):
+    with pytest.raises(ValueError, match="serves none"):
+        _parse_with_env_draft(monkeypatch, tmp_path, "{}\n", ENTRY_DRAFT, ModelArguments)
