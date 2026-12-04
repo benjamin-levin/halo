@@ -121,6 +121,11 @@ class DistributedAsyncEnvironmentalGRPOTrainer(
     def __init__(self, *args, **kwargs):
         self.async_config = kwargs.pop("async_config", None) or AsyncRolloutConfig()
         self._online_draft = kwargs.pop("online_draft", None)
+        if self._online_draft is not None and self._online_draft.overlap:
+            raise ValueError(
+                "rollout_draft_overlap trains the head while the trainer waits on its own rollouts, and the "
+                "environmental trainer generates in the background while it trains. Set rollout_draft_overlap: false."
+            )
         self._use_chunked_grpo_logprobs = self.async_config.use_chunked_grpo_logprobs
         self._log_phase_times = self.async_config.log_phase_times
         _, kwargs = self._begin_on_policy_init(args, kwargs)

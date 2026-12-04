@@ -440,6 +440,8 @@ class RolloutDraftArguments(ValidatedConfig):
         "rollout_draft_learning_rate",
         "rollout_draft_ttt_steps",
         "rollout_draft_anchor",
+        "rollout_draft_overlap",
+        "rollout_draft_push_every",
     )
 
     rollout_draft_method: DraftMethod | None = field(
@@ -542,6 +544,18 @@ class RolloutDraftArguments(ValidatedConfig):
             "weight moves rollout_draft_learning_rate x anchor of the way back; 0 = off."
         },
     )
+    rollout_draft_overlap: bool = field(
+        default=False,
+        metadata={
+            "help": "Train the online head off the step's critical path: the loss forward only holds its taps, and the "
+            "head trains on them on a side CUDA stream while the servers generate the next step's rollouts (the "
+            "trainer's GPU idles then), so the head is one step staler. Online GRPO only."
+        },
+    )
+    rollout_draft_push_every: int = field(
+        default=1,
+        metadata={"help": "Push the online head after every Nth policy push instead of after each one."},
+    )
 
     def _validate_fields(self) -> None:
         super()._validate_fields()
@@ -559,6 +573,7 @@ class RolloutDraftArguments(ValidatedConfig):
         require_finite(owner, gt=0, rollout_draft_learning_rate=self.rollout_draft_learning_rate)
         require_int(owner, ge=1, rollout_draft_ttt_steps=self.rollout_draft_ttt_steps)
         require_finite(owner, ge=0, rollout_draft_anchor=self.rollout_draft_anchor)
+        require_int(owner, ge=1, rollout_draft_push_every=self.rollout_draft_push_every)
         require_finite(
             owner,
             ge=0,
@@ -599,6 +614,11 @@ class RolloutDraftArguments(ValidatedConfig):
             )
         if self.rollout_draft_gpu is not None:
             require_gpu_roofline(self.rollout_draft_gpu)
+        if not self.rollout_draft_online and (self.rollout_draft_overlap or self.rollout_draft_push_every != 1):
+            raise ValueError(
+                "rollout_draft_overlap and rollout_draft_push_every schedule the online head's training and push: set "
+                "rollout_draft_online: true, or leave them at their defaults."
+            )
         if self.rollout_draft_online and method != "eagle3":
             raise ValueError(
                 f"rollout_draft_online trains an EAGLE-3 head from the policy's hidden states, and rollout_draft_method "

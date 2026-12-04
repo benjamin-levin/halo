@@ -1213,7 +1213,11 @@ gradients are averaged over the world's scored positions and AdamW steps it, opt
 (`rollout_draft_anchor`) (`draft/ce`, `draft/top1`, `draft/scored_positions`). After each policy push the forwarding
 rank opens a second session with `/start_draft_weight_update`, which retargets vLLM's transfer engine at the drafter,
 and sends the head's tensors under its checkpoint keys; the policy sync's pause covers it, as the shared embedding
-sits on meta until the session closes. SGLang takes no draft update. Tensor, context and pipeline parallelism, which
+sits on meta until the session closes. Trained inside the loss forward, the head cost Qwen3-4B on one H100 about
+0.14 s per step, and its push about 0.05 s. Under `rollout_draft_overlap` the loss forward only holds the taps,
+and the head trains on them on a side CUDA stream after the next rollouts are requested, while the trainer's GPU
+waits on the servers. The next step's end applies the update, so the served head is one step staler.
+`rollout_draft_push_every` thins the pushes. SGLang takes no draft update. Tensor, context and pipeline parallelism, which
 split a row's hidden states, are refused, as are packed micro-batches.
 
 ## Coverage

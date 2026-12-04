@@ -241,3 +241,70 @@ def test_a_step_moves_the_head_and_a_push_loads_it_into_the_draft_session(head_d
 
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-v"]))
+
+
+def _draft(head_dir, **keys) -> tuple[OnlineDraft, LlamaForCausalLM]:
+    args = RolloutDraftArguments(
+        rollout_draft_method="eagle3", rollout_draft_model=str(head_dir), rollout_draft_online=True, **keys
+    )
+    model = _policy()
+    return OnlineDraft(model, args), model
+
+
+def test_overlap_holds_the_taps_and_applies_the_inline_update_one_launch_later(head_dir):
+    (inline, inline_model), (overlap, overlap_model) = _draft(head_dir), _draft(head_dir, rollout_draft_overlap=True)
+    ids, mask = _rows()
+    _loss(inline_model, ids, mask).backward()
+    expected = inline.step()
+
+    _loss(overlap_model, ids, mask).backward()
+    # The loss forward only held the capture: no head gradient yet, and the step end has nothing to apply.
+    assert all(param.grad is None for param in overlap.head.parameters())
+    assert overlap.term.queued == 1
+    assert overlap.finish() == {}
+    overlap.launch()
+    assert overlap.term.queued == 0
+    got = overlap.finish()
+    assert got.keys() == expected.keys()
+    for key in expected:
+        assert got[key] == pytest.approx(expected[key], rel=1e-4), key
+    for (name, a), (_, b) in zip(inline.head.named_parameters(), overlap.head.named_parameters(), strict=True):
+        assert torch.allclose(a, b, atol=1e-6), name
+    # Nothing held: a second launch and finish change nothing.
+    before = copy.deepcopy(overlap.head.state_dict())
+    overlap.launch()
+    assert overlap.finish() == {}
+    assert all(torch.equal(before[k], v) for k, v in overlap.head.state_dict().items())
+
+
+def test_push_every_skips_the_pushes_between(head_dir):
+    draft, _ = _draft(head_dir, rollout_draft_push_every=2)
+    pushed = []
+
+    class Sender:
+        def select_session_target(self, target):
+            pass
+
+        def scope_co_load_groups(self, names):
+            list(names)
+
+        def update_named_param(self, name, tensor, *, owned=False):
+            pass
+
+        def finish_weight_update(self):
+            pushed.append(True)
+
+        def abort_weight_update(self):
+            pass
+
+    for step in range(5):
+        draft.push(Sender(), step=step)
+    assert len(pushed) == 3  # steps 0, 2 and 4
+
+
+def test_the_schedule_keys_need_an_online_head(head_dir):
+    for keys in ({"rollout_draft_overlap": True}, {"rollout_draft_push_every": 3}):
+        with pytest.raises(ValueError, match="rollout_draft_online: true"):
+            RolloutDraftArguments(rollout_draft_method="eagle3", rollout_draft_model=str(head_dir), **keys)
+    with pytest.raises(ValueError):
+        _draft(head_dir, rollout_draft_push_every=0)

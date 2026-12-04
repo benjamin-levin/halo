@@ -235,6 +235,9 @@ class DistributedOnlineGRPOTrainer(
         """TRL slices the result by ``process_index``, so TP ranks land on different completions and deadlock at the
         first all-reduce in ``model.forward``; broadcast from the TP leader."""
         with self._phase_timers.span(Phase.ROLLOUT, "host"):
+            if self._online_draft is not None:
+                # Under rollout_draft_overlap the head trains on the last step's taps while the servers generate.
+                self._online_draft.launch()
             result = super()._generate_single_turn(*args, **kwargs)
         return self._broadcast_object_from_tp_leader(result)
 

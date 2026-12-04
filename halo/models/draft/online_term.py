@@ -44,13 +44,15 @@ def draft_chain_loss(
     *,
     steps: int,
     target_logits: torch.Tensor | None = None,
+    target_in_draft_vocab: bool = False,
 ) -> tuple[torch.Tensor, DraftStepSums]:
     """The test-time-training chain loss over ``steps`` draft steps, with its graph, and its detached sums. Step ``j``
     at index ``t`` reads token ``t+1+j``'s embedding and step ``j-1``'s residual at ``t`` (the taps' ``fc`` at step 0),
     at position ``t+j``, attending causally over step 0's keys and to its own index in every later step, and predicts
     token ``t+2+j`` with weight ``CHAIN_STEP_DECAY ** j``. ``target_logits`` are the policy's logits over the last rows
     of each sequence, where a row's distribution (restricted to the draft vocabulary) is the target; elsewhere the
-    sampled token is, whose expected cross-entropy is the same objective's."""
+    sampled token is, whose expected cross-entropy is the same objective's. ``target_in_draft_vocab``: the logits are
+    already restricted to the draft vocabulary (a held capture keeps only that slice)."""
     batch, length = ids.shape
     positions = (valid.long().cumsum(-1) - 1).clamp_min(0)
     causal = torch.ones(length, length, dtype=torch.bool, device=ids.device).tril()
@@ -58,7 +60,8 @@ def draft_chain_loss(
     own_index = torch.eye(length, dtype=torch.bool, device=ids.device).expand(batch, -1, -1)
     soft = None
     if target_logits is not None:
-        soft = torch.softmax(target_logits[..., head.draft_target_ids()].float(), dim=-1)
+        in_draft = target_logits if target_in_draft_vocab else target_logits[..., head.draft_target_ids()]
+        soft = torch.softmax(in_draft.float(), dim=-1)
         soft_start = length - soft.size(1)
     hidden, cache = head.fc(taps), []
     total = taps.new_zeros((), dtype=torch.float32)
@@ -93,9 +96,20 @@ def draft_chain_loss(
 class DraftForwardTerm:
     """Hooks on ``model``'s backbone, its input embedding and its tapped decoder layers. Tap ``i`` is the residual stream
     entering decoder layer ``i``, vLLM's ``eagle_aux_hidden_state_layer_ids`` convention. A forward of a frozen or no-grad pass, or a
-    reentrant checkpoint's recompute, leaves the capture unarmed."""
+    reentrant checkpoint's recompute, leaves the capture unarmed.
 
-    def __init__(self, model: nn.Module, head: Eagle3DraftHead, tap_layers: tuple[int, ...], *, chain_steps: int = 1):
+    ``deferred``: a finished capture is queued instead of trained at once (its target logits cut to the draft
+    vocabulary), and :meth:`run_queued` trains the queue later, so the loss forward pays only for the capture."""
+
+    def __init__(
+        self,
+        model: nn.Module,
+        head: Eagle3DraftHead,
+        tap_layers: tuple[int, ...],
+        *,
+        chain_steps: int = 1,
+        deferred: bool = False,
+    ):
         backbone = backbone_with_layers(model)
         layers = decoder_layers(backbone)
         if len(tap_layers) != 3 or not all(0 < index < len(layers) for index in tap_layers):
@@ -109,6 +123,9 @@ class DraftForwardTerm:
         self._sums: DraftStepSums | None = None
         # A finished forward's capture, waiting for the logits the output embedding may compute next.
         self._pending: tuple[torch.Tensor, ...] | None = None
+        self._deferred = deferred
+        # Deferred captures: (ids, valid, embeddings, taps, target logits over the draft vocabulary or None).
+        self._queue: list[tuple[torch.Tensor | None, ...]] = []
         self._disarm()
         backbone.register_forward_pre_hook(self._arm, with_kwargs=True)
         model.get_input_embeddings().register_forward_hook(self._capture_embeddings)
@@ -174,14 +191,52 @@ class DraftForwardTerm:
             return
         ids, valid, embeddings, taps = self._pending
         self._pending = None
+        if self._deferred:
+            if target_logits is not None:
+                target_logits = target_logits[..., self._head.draft_target_ids().to(target_logits.device)]
+            self._queue.append((ids, valid, embeddings, taps, target_logits))
+            return
+        self._train(ids, valid, embeddings, taps, target_logits, in_draft_vocab=False)
+
+    @property
+    def queued(self) -> int:
+        return len(self._queue)
+
+    def hold_pending(self) -> None:
+        """Queue a capture no logits followed (deferred mode), against its sampled tokens."""
+        self._flush(None)
+
+    def run_queued(self, stream: torch.cuda.Stream | None = None) -> None:
+        """Train the head on every queued capture, its gradients and sums accumulated as an inline flush would. With
+        ``stream`` the kernels go to that stream, and each held tensor is marked in use there so the allocator does not
+        hand its memory out before they run; nothing here waits on the device."""
+        queue, self._queue = self._queue, []
+        for capture in queue:
+            if stream is not None:
+                for tensor in capture:
+                    if tensor is not None and tensor.is_cuda:
+                        tensor.record_stream(stream)
+            ids, valid, embeddings, taps, target = capture
+            self._train(ids, valid, embeddings, taps, target, in_draft_vocab=True)
+
+    def _train(self, ids, valid, embeddings, taps, target_logits, *, in_draft_vocab: bool) -> None:
         head = self._head
         if head.embed_tokens is not None:
             embeddings = F.embedding(ids, head.embed_tokens.to(taps.device, taps.dtype))
         with torch.enable_grad(), torch.autocast(taps.device.type, dtype=torch.bfloat16):
             loss, sums = draft_chain_loss(
-                head, taps, embeddings, ids, valid, steps=self._chain_steps, target_logits=target_logits
+                head,
+                taps,
+                embeddings,
+                ids,
+                valid,
+                steps=self._chain_steps,
+                target_logits=target_logits,
+                target_in_draft_vocab=in_draft_vocab,
             )
-        if sums.positions.item():
+        # No host sync: a capture that scored nothing has a zero loss and adds zero gradients; a chain too short for
+        # one step has no graph at all.
+        if loss.requires_grad:
             loss.backward()
         self._accumulate(sums)
 
