@@ -56,6 +56,24 @@ def _install() -> None:
 
     draft_sync.OnlineDraft.push = push
 
+    # The last step has no push after it, so its head is saved when training ends: the head the next push would send.
+    original_callback = draft_sync.OnlineDraft.build_callback
+
+    def build_callback(self, metrics):
+        callback, draft = original_callback(self, metrics), self
+
+        def on_train_end(args, state, control, **kwargs):
+            if draft.overlap:
+                draft.finish()
+            if state.global_step in steps and int(os.environ.get("RANK", "0")) == 0:
+                target = save_head(draft.head, source, out_root / f"head-{state.global_step}")
+                print(f"[g2-snapshot] head at the last step {state.global_step} -> {target}", flush=True)
+
+        callback.on_train_end = on_train_end
+        return callback
+
+    draft_sync.OnlineDraft.build_callback = build_callback
+
 
 if __name__ == "__main__":
     _install()

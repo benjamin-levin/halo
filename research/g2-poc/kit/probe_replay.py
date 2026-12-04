@@ -47,9 +47,10 @@ def wrapper_patches_push(head_id, rev):
     import snapshot_train
     from halo.trainers.grpo.rollout import draft_sync
 
-    before = draft_sync.OnlineDraft.push
+    before, before_cb = draft_sync.OnlineDraft.push, draft_sync.OnlineDraft.build_callback
     snapshot_train._install()
     assert draft_sync.OnlineDraft.push is not before
+    assert draft_sync.OnlineDraft.build_callback is not before_cb  # the last step's head, saved at train end
     assert Path(snapshot_train.TRAINER).exists(), snapshot_train.TRAINER
 
 

@@ -132,6 +132,43 @@ evidence is real, but a mid-difficulty task would be a cleaner drift source. GSM
 cheap candidate: about half its completions would clip, so reward variance is high and generations are short. It
 is not built until needed.
 
+## Replay test (2026-12-04, "go replay", 10.8 min, $1.78; `results/g2_poc_replay_result_20261204-170129.json`)
+
+This settles online-vs-frozen decode speed without the sampling noise of live RL. It ran in one 2xH100 container.
+
+- **Training pass:** one online run, configured as gsm_stable's (GSM8K, 384-token cap, lr 5e-6, 30 steps). It saved
+  policy checkpoints at steps 15 and 30. The trainer ran under `kit/snapshot_train.py`, which saves the online
+  head pushed alongside each snapshotted policy.
+- **Replay:** each policy snapshot was served on one H100 (`kit/replay.py`). The modes were no draft, the frozen
+  public head, and the online head from the same step.
+- **Prompts:** every mode decoded the same 64 GSM8K test prompts in 16 rounds of the rollout batch: 4 prompts x 4
+  samples, temperature 1, the training system prompt, a 384-token cap and fixed per-sample seeds.
+- **Bands:** 95% over the 16 rounds. Online minus frozen is paired by round.
+
+| policy snapshot | mode | acceptance length | decode tok/s | ms per decode step | mean length |
+|---|---|---|---|---|---|
+| step 0 (release) | plain | - | 2573 [2395, 2752] | 4.66 [4.62, 4.69] | 273 |
+| step 0 | frozen (= online at step 0) | 2.41 [2.36, 2.46] | 4636 [4320, 4953] | 2.57 [2.44, 2.69] | 271 |
+| step 15 | frozen | 2.60 [2.54, 2.66] | 5050 [4655, 5445] | 2.41 [2.29, 2.54] | 269 |
+| step 15 | online | 2.87 [2.78, 2.95] | 5549 [5137, 5961] | 2.20 [2.08, 2.32] | 270 |
+
+**Online minus frozen at step 15, paired by round:**
+- acceptance length +0.273 [+0.235, +0.311], or +10.5%;
+- decode tok/s +499 [+361, +637], or +9.9%;
+- ms per decode step -0.211 [-0.277, -0.145], or -8.8%.
+
+The mean lengths are the same, so the online head decodes the same policy measurably faster. Frozen vs plain at
+step 0 is 1.80x tok/s.
+
+**Gaps and caveats:**
+- **Step 30 is missing.** The last step has no push after it, so the wrapper saved no head for it. The
+  checkpoint exists, but the replay needs both. The wrapper now also saves the head at train end (probe-checked,
+  not GPU-run).
+- **No plain baseline at step 15.** Plain ran only at steps 0 and 30, to keep the worst case under $5, so step 15
+  has no plain row.
+- **No decay at step 15.** The frozen head was not decaying here: its acceptance at step 15 was above step 0's.
+  The online gain is adaptation to the moving policy on top of that.
+
 ## gsm_stable (2026-12-04, "go g2 stable", 26.9 min, $4.45; `results/g2_poc_gsm_stable_result_20261204-163121.json`)
 
 GSM8K with completions capped at 384 tokens, policy lr 5e-6, 30 steps. One container ran plain, frozen and
