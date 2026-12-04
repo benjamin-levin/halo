@@ -58,8 +58,8 @@ From this directory, with `~/fast/.venv`:
 ```bash
 python g2_poc.py --setting ref           # free: plan + cost
 python g2_poc.py --probe-local           # free: CPU checks in local Docker
-modal run g2_poc.py --setting drift --go # ~20 min, ~$3.2, hard cap 30 min = $4.96
-modal run g2_poc.py --setting ref --go   # ~44 min, ~$7.3, hard cap 60 min = $9.92
+modal run g2_poc.py::main --setting drift --go # ~20 min, ~$3.2, hard cap 30 min = $4.96
+modal run g2_poc.py::main --setting ref --go   # ~44 min, ~$7.3, hard cap 60 min = $9.92
 ```
 
 Both use 2 GPUs, so each needs Ben's approval. Run drift first: it is cheaper and answers the open question.

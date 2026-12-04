@@ -11,7 +11,7 @@ same head trained by the trainer and pushed after every policy push). Settings (
 
     python g2_poc.py --setting ref                 # FREE: plan, commands, expected and worst-case cost
     python g2_poc.py --probe-local                 # FREE: every CPU check in local Docker
-    modal run g2_poc.py --setting ref --go         # PAID, 2x H100: needs Ben's OK (see README.md)
+    modal run g2_poc.py::main --setting ref --go         # PAID, 2x H100: needs Ben's OK (see README.md)
 """
 
 from __future__ import annotations
@@ -499,4 +499,4 @@ if __name__ == "__main__":
     if opts.probe_local:
         sys.exit(subprocess.run(["bash", str(LOCAL_KIT / "local_probe.sh"), opts.head, f"{opts.draft_lr:g}"]).returncode)
     print_plan(opts.setting, opts.head, opts.draft_lr)
-    print("dry run only: `modal run g2_poc.py --setting <s> --go` launches (2x H100, paid; needs Ben's OK)")
+    print("dry run only: `modal run g2_poc.py::main --setting <s> --go` launches (2x H100, paid; needs Ben's OK)")
