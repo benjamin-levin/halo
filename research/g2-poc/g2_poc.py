@@ -35,13 +35,14 @@ from fastmodal_multi import cost_meter_gpus, cpu_function, h100x2_function, hour
 HERE = pathlib.Path(__file__).resolve().parent
 CORE = str(HERE.parents[1]) if len(HERE.parents) > 1 and (HERE.parents[1] / "halo").is_dir() else "/workspace"  # this checkout (branch g2-poc); in the container the file is /root/g2_poc.py
 LOCAL_KIT = HERE / "kit"
+BASE_TREE = os.environ.get("G2_BASE_TREE", "")
 # The shared definitions live beside the driver: ./kit locally, /opt/online_e2e in the container.
 for _kit in (str(LOCAL_KIT), "/opt/online_e2e"):
     if os.path.isdir(_kit) and _kit not in sys.path:
         sys.path.insert(0, _kit)
 from e2e_common import (  # noqa: E402
-    HALO_IMAGE, HEADS, KIT, MODEL, MODEL_REV, NCCL_COMPAT_STEP, PATCHES, SETTINGS, VENV_STEPS, VLLM_ENV, WORKSPACE,
-    draft_spec, est_minutes, probe_report, server_cmd, timeout_s, trainer_cmd,
+    BASE, HALO_IMAGE, HEADS, KIT, MODEL, MODEL_REV, NCCL_COMPAT_STEP, PATCHES, SETTINGS, VENV_STEPS, VLLM_ENV, WORKSPACE,
+    draft_spec, entry_cmd, entry_tree, est_minutes, probe_report, server_cmd, timeout_s, trainer_cmd,
 )
 from e2e_common import setting_sequence  # noqa: E402
 import container  # noqa: E402  (the in-container side: kit/container.py, /opt/online_e2e/container.py in Modal)
@@ -72,7 +73,7 @@ def build_image() -> modal.Image:
     )
     for name in PATCHES:
         image = image.add_local_file(f"{CORE}/docker/vllm/patches/{name}", f"/opt/vllm_patches/{name}", copy=True)
-    return (
+    image = (
         image.run_commands(*VENV_STEPS[2:], NCCL_COMPAT_STEP)
         .env({"HF_HOME": "/cache/hf", "HF_HUB_ENABLE_HF_TRANSFER": "0", "TOKENIZERS_PARALLELISM": "false"})
         # Mounted at start (no rebuild on edit): the spec-core checkout as the trainer's /workspace, this kit.
@@ -80,6 +81,8 @@ def build_image() -> modal.Image:
         .add_local_dir(LOCAL_KIT, KIT)
         .add_local_python_source("fastmodal", "fastmodal_multi")
     )
+    # The entry setting's base tree: `git archive <base_commit>` unpacked at G2_BASE_TREE, mounted at /base.
+    return image.add_local_dir(BASE_TREE, BASE, ignore=["**/__pycache__"]) if BASE_TREE else image
 
 
 app = modal.App("online-e2e")
@@ -123,6 +126,11 @@ def e2e_replay(plan: dict) -> dict:
     return container.run_setting(plan, _T["replay"] - 120, hf_cache.commit)
 
 
+@h100x2_function(app, timeout=_T["entry"], **_SPEC)
+def e2e_entry(plan: dict) -> dict:
+    return container.run_setting(plan, _T["entry"] - 150, hf_cache.commit)
+
+
 @h100x2_function(app, timeout=_T["combo_fill"], **_SPEC)
 def e2e_combo_fill(plan: dict) -> dict:
     return container.run_setting(plan, _T["combo_fill"] - 150, hf_cache.commit)
@@ -158,7 +166,13 @@ def print_plan(setting: str, head: str, draft_lr: float) -> dict:
     print("sequence:", " ".join(f"{a}-r{r}" for a, r in plan["sequence"]))
     for arm in plan["arms"]:
         print(f"[{arm}] server:  {shlex.join(server_cmd(arm, head, CORE))}")
-        print(f"[{arm}] trainer: {shlex.join(trainer_cmd(arm, head, draft_lr, '/cache/g2_poc/<stamp>/' + arm + '/run', '<dir>/config.yaml'))}")
+        run_dir = f"/cache/g2_poc/<stamp>/{arm}/run"
+        if plan.get("entry"):
+            tree, env = entry_tree(arm)
+            print(f"[{arm}] trainer: (cd {tree}) {' '.join(f'{k}={v}' for k, v in env.items())} "
+                  f"{shlex.join(entry_cmd(run_dir))}")
+        else:
+            print(f"[{arm}] trainer: {shlex.join(trainer_cmd(arm, head, draft_lr, run_dir, '<dir>/config.yaml'))}")
     print(f"expected: ~{est:.0f} min -> ~${est / 60 * rate:.2f}; worst case (hard timeout) {cap:.0f} min -> "
           f"${cap / 60 * rate:.2f}  (2x H100 + {CPU} cores + {MEM_GIB} GiB at ${rate:.2f}/h)")
     return plan
@@ -172,7 +186,9 @@ def main(go: bool = False, setting: str = "ref", head: str = "taobao", draft_lr:
         return
     fn = {"ref": e2e_ref, "drift": e2e_drift, "combo": e2e_combo, "combo_fill": e2e_combo_fill,
           "gsm_combo": e2e_gsm_combo, "gsm_stable": e2e_gsm_stable,
-          "replay": e2e_replay}[setting]
+          "replay": e2e_replay, "entry": e2e_entry}[setting]
+    if setting == "entry" and not BASE_TREE:
+        raise SystemExit("the entry setting runs the base tree too: set G2_BASE_TREE to `git archive <base_commit>`")
     with cost_meter_gpus(f"g2-poc {setting} head={head} lr={draft_lr:g}", gpus=2, cpu=CPU, mem_gib=MEM_GIB):
         res = fn.remote(plan)
     path = HERE / f"g2_poc_{setting}_result_{time.strftime('%Y%m%d-%H%M%S')}.json"

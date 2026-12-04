@@ -87,6 +87,16 @@ SETTINGS = {
                    "sequence": (("online", 4), ("online", 5), ("frozen", 4), ("online", 6)),
                    "data": DAPO, "step_s": 3.0, "cap_min": 30},  # combo arms took 3.1-5.2 min
 }
+# The submission's measured command (competition/submission.yaml run.command): one config whose keys the base commit
+# declares, so the same launch line runs on both trees (the base tree gets the file copied in, unchanged). The head
+# drafts only through HALO_ROLLOUT_DRAFT (the base ignores it) and against a drafting server. Arms of the entry
+# setting: plain = base tree + plain server, frozen = base tree + drafting server (vLLM drafts with the public head,
+# nothing trains or pushes it), online = head tree + drafting server + HALO_ROLLOUT_DRAFT.
+BASE = "/base"
+ENTRY_CONFIG = "scripts/benchmarks/rollout_draft/configs/qwen3-4b-online-grpo.yaml"
+ENTRY_DRAFT = "scripts/benchmarks/rollout_draft/configs/qwen3-4b-online-draft.yaml"
+SETTINGS["entry"] = {"policy_lr": 1e-6, "steps": 20, "rounds": 3, "arms": ("plain", "online", "frozen"),
+                     "data": {}, "entry": True, "step_s": 2.5, "cap_min": 55}
 COLD_MIN = 5  # container start, image from cache, model + head prefetch
 
 
@@ -141,7 +151,7 @@ def setting_yaml(base_text: str, policy_lr: float, steps: int, data: dict | None
 
 
 def setting_config_text(plan: dict) -> str:
-    with open(CONFIG) as f:
+    with open(f"{WORKSPACE}/{ENTRY_CONFIG}" if plan.get("entry") else CONFIG) as f:
         return setting_yaml(f.read(), plan["policy_lr"], plan["steps"], plan.get("data"))
 
 
@@ -186,6 +196,17 @@ def arm_overrides(arm: str, head: str, draft_lr: float) -> list[str]:
     if arm == "online":
         keys += ["--rollout_draft_overlap=true"]
     return keys
+
+
+def entry_cmd(run_dir: str) -> list[str]:
+    """run.command's trainer launch, the same on both trees."""
+    return ["torchrun", "--standalone", "--nproc_per_node=1", "scripts/training/grpo/online.py", ENTRY_CONFIG,
+            f"--output_dir={run_dir}"]
+
+
+def entry_tree(arm: str) -> tuple[str, dict]:
+    """The tree an entry arm runs and its extra environment."""
+    return (WORKSPACE, {"HALO_ROLLOUT_DRAFT": ENTRY_DRAFT}) if arm == "online" else (BASE, {})
 
 
 def decode_bench(root: str):

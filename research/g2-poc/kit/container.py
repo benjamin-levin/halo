@@ -17,7 +17,7 @@ import time
 
 from analyze import analyze, render  # noqa: F401  (render: the driver prints with it)
 from e2e_common import (
-    KIT, HEADS, MODEL, MODEL_REV, PORT, VLLM_ENV, WORKSPACE, arm_minutes, server_cmd, setting_config_text,
+    ENTRY_CONFIG, entry_cmd, entry_tree, KIT, HEADS, MODEL, MODEL_REV, PORT, VLLM_ENV, WORKSPACE, arm_minutes, server_cmd, setting_config_text,
     trainer_cmd,
 )
 from e2e_common import decode_bench as _decode_bench
@@ -118,8 +118,15 @@ def run_arm(arm: str, tag: str, plan: dict, out: pathlib.Path, deadline: float, 
     run_dir = arm_dir / "run"
     run_dir.mkdir(parents=True, exist_ok=True)
     server_log, trainer_log = arm_dir / "server.log", arm_dir / "trainer.log"
-    res: dict = {"arm": arm, "server_cmd": shlex.join(server_cmd(arm, plan["head"])),
-                 "trainer_cmd": shlex.join(trainer_cmd(arm, plan["head"], plan["draft_lr"], str(run_dir), config))}
+    # The entry setting: the submission's launch line on the arm's tree, scored by the base tree's rl_metrics.py.
+    tree, tree_env = entry_tree(arm) if plan.get("entry") else (WORKSPACE, {})
+    scorer, score_config = (f"{entry_tree('plain')[0]}/scripts/benchmarks/reference/rl_metrics.py",
+                            f"{tree}/{ENTRY_CONFIG}") if plan.get("entry") else (
+        f"{WORKSPACE}/scripts/benchmarks/reference/rl_metrics.py", config)
+    tcmd = entry_cmd(str(run_dir)) if plan.get("entry") else trainer_cmd(arm, plan["head"], plan["draft_lr"],
+                                                                        str(run_dir), config)
+    res: dict = {"arm": arm, "tree": tree, "env": tree_env, "server_cmd": shlex.join(server_cmd(arm, plan["head"])),
+                 "trainer_cmd": shlex.join(tcmd)}
     print(f"[{tag}] server: {res['server_cmd']}\n[{tag}] trainer: {res['trainer_cmd']}", flush=True)
     t0 = time.monotonic()
     server = trainer = None
@@ -132,7 +139,7 @@ def run_arm(arm: str, tag: str, plan: dict, out: pathlib.Path, deadline: float, 
         res["server_ready_s"] = round(time.monotonic() - t0, 1)
         poller = Poller(f"http://127.0.0.1:{PORT}", server_log, db)
         poller.start()
-        tcmd, snap_env = trainer_cmd(arm, plan["head"], plan["draft_lr"], str(run_dir), config), {}
+        snap_env = {}
         if plan.get("snapshot_steps") and arm != "plain":
             # The replay's training pass: the same trainer under kit/snapshot_train.py, which saves the online head
             # pushed with each snapshotted policy step.
@@ -141,8 +148,9 @@ def run_arm(arm: str, tag: str, plan: dict, out: pathlib.Path, deadline: float, 
             snap_env = {"G2_SNAP_STEPS": ",".join(str(x) for x in plan["snapshot_steps"]),
                         "G2_SNAP_DIR": str(arm_dir / "heads"), "G2_HEAD": head_model, "G2_HEAD_REV": head_rev}
         res["trainer_cmd"] = shlex.join(tcmd)
-        trainer = subprocess.Popen(tcmd, stdout=trainer_log.open("w"), stderr=subprocess.STDOUT, cwd=WORKSPACE,
-                                   env=_env(CUDA_VISIBLE_DEVICES="1", PYTHONPATH=WORKSPACE, **_NCCL, **snap_env),
+        trainer = subprocess.Popen(tcmd, stdout=trainer_log.open("w"), stderr=subprocess.STDOUT, cwd=tree,
+                                   env=_env(CUDA_VISIBLE_DEVICES="1", PYTHONPATH=tree, **_NCCL, **snap_env,
+                                            **tree_env),
                                    start_new_session=True)
         try:
             res["trainer_rc"] = trainer.wait(timeout=max(60, deadline - time.monotonic() - 120))
@@ -169,12 +177,13 @@ def run_arm(arm: str, tag: str, plan: dict, out: pathlib.Path, deadline: float, 
     m = rl_metrics.PARITY_LINE.search(tlog)
     res["parity_probe_nats"] = float(m.group(1)) if m else None
     # The kit's own reading of the run (needs all max_steps logged); then the draft keys it does not read.
-    scored = _sh([sys.executable, f"{WORKSPACE}/scripts/benchmarks/reference/rl_metrics.py", "grpo-online", str(run_dir),
-                  "--config", config, "--gpus", "2", "--log", str(trainer_log), "--out", str(arm_dir / "result.json"),
-                  "--tree", WORKSPACE], timeout=300, cwd=WORKSPACE)
+    scored = _sh([sys.executable, scorer, "grpo-online", str(run_dir),
+                  "--config", score_config, "--gpus", "2", "--log", str(trainer_log), "--out",
+                  str(arm_dir / "result.json"), "--tree", tree], timeout=300, cwd=tree)
     res["rl_metrics_rc"], res["rl_metrics_out"] = scored["rc"], scored["out"][-1500:]
     if (arm_dir / "result.json").exists():
         res["rl_metrics"] = json.loads((arm_dir / "result.json").read_text())
+        res["rl_metrics_file"] = str(arm_dir / "result.json")
     try:
         log = rl_metrics.read_run_log(rl_metrics.require_event_file(run_dir))
         steps = sorted(log.scalars)
@@ -259,6 +268,30 @@ def verdict(runs: dict, steps: int) -> dict:
     return v
 
 
+_JUDGE = (
+    "import json, sys; from scripts.benchmarks.reference import judging; pairs = json.loads(sys.argv[1]); "
+    "load = lambda fs: [{**json.load(open(f)), 'result_file': f} for f in fs]; "
+    "print(json.dumps({k: judging.judge_rl_point(load(b), load(h), 'samples', "
+    "['workload', 'reward', 'logprob_gap', 'generation_length']) for k, (b, h) in pairs.items()}, default=str))"
+)
+
+
+def entry_verdicts(runs: dict) -> dict:
+    """The kit's own RL verdict (the base tree's judging.judge_rl_point, the rl row's four checks) for each pair of
+    entry arms, over the launches that scored."""
+    files = {arm: [a["rl_metrics_file"] for t, a in runs.items() if t.startswith(arm + "-") and a.get("rl_metrics_file")]
+             for arm in ("plain", "frozen", "online")}
+    pairs = {f"{h} vs {b}": (files[b], files[h]) for b, h in (("plain", "online"), ("plain", "frozen"),
+                                                               ("frozen", "online"))
+             if files[b] and len(files[b]) == len(files[h])}
+    base = entry_tree("plain")[0]
+    r = _sh([sys.executable, "-c", _JUDGE, json.dumps(pairs)], timeout=300, cwd=base, env=_env(PYTHONPATH=base))
+    try:
+        return json.loads(r["out"].strip().splitlines()[-1])
+    except (ValueError, IndexError):
+        return {"error": r}
+
+
 def replay_snapshots(plan: dict, out: pathlib.Path, tag: str) -> dict[int, dict]:
     """Step -> {model, head}: step 0 is the release (with the frozen head as its online head), each later step the
     trainer's checkpoint-<step> and the head saved at that step's push. Steps whose files are missing are left out."""
@@ -324,6 +357,8 @@ def run_setting(plan: dict, budget_s: float, commit=lambda: None, root: str = "/
         result["replay"] = _replay(plan, out, ran, deadline)
         (out / "result.json").write_text(json.dumps(result, indent=1, default=str))
         commit()
+    if plan.get("entry"):
+        result["kit_verdicts"] = entry_verdicts(ran)
     result["summary"] = summary(ran)
     result["verdict"] = verdict(ran, plan["steps"])
     result["elapsed_s"] = round(time.monotonic() - t_start, 1)
