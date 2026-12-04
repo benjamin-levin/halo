@@ -230,15 +230,21 @@ class DistributedOnlineGRPOTrainer(
                 if self._online_draft is not None:
                     self._online_draft.push(client, self.state.global_step)
             verify_first_push_parity(self, client)
+        if self._online_draft is not None:
+            # Under rollout_draft_overlap: the head's training on the last step's taps, queued after the pushes (a push
+            # waits for nothing then) and just before TRL's blocking rollout request, so it runs while servers generate.
+            self._online_draft.launch()
 
     def _generate_single_turn(self, *args, **kwargs):
         """TRL slices the result by ``process_index``, so TP ranks land on different completions and deadlock at the
         first all-reduce in ``model.forward``; broadcast from the TP leader."""
         with self._phase_timers.span(Phase.ROLLOUT, "host"):
-            if self._online_draft is not None:
-                # Under rollout_draft_overlap the head trains on the last step's taps while the servers generate.
-                self._online_draft.launch()
+            # TRL syncs the weights here (``_distributed_sync_weights``, which launches the online head's update)
+            # and then blocks on the servers.
             result = super()._generate_single_turn(*args, **kwargs)
+            if self._online_draft is not None:
+                # The launched update is done by now; apply it and free its gradients before the loss forward.
+                self._online_draft.finish()
         return self._broadcast_object_from_tp_leader(result)
 
     def _calculate_rewards(self, *args, **kwargs):

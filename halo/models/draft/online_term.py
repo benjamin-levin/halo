@@ -99,7 +99,8 @@ class DraftForwardTerm:
     reentrant checkpoint's recompute, leaves the capture unarmed.
 
     ``deferred``: a finished capture is queued instead of trained at once (its target logits cut to the draft
-    vocabulary), and :meth:`run_queued` trains the queue later, so the loss forward pays only for the capture."""
+    vocabulary), and :meth:`run_queued` trains the queue later, so the loss forward pays only for the capture.
+    ``chunk_tokens``: the chain loss runs over row chunks of about this many tokens, backward per chunk."""
 
     def __init__(
         self,
@@ -109,6 +110,7 @@ class DraftForwardTerm:
         *,
         chain_steps: int = 1,
         deferred: bool = False,
+        chunk_tokens: int = 4096,
     ):
         backbone = backbone_with_layers(model)
         layers = decoder_layers(backbone)
@@ -124,6 +126,7 @@ class DraftForwardTerm:
         # A finished forward's capture, waiting for the logits the output embedding may compute next.
         self._pending: tuple[torch.Tensor, ...] | None = None
         self._deferred = deferred
+        self._chunk_tokens = chunk_tokens
         # Deferred captures: (ids, valid, embeddings, taps, target logits over the draft vocabulary or None).
         self._queue: list[tuple[torch.Tensor | None, ...]] = []
         self._disarm()
@@ -206,39 +209,44 @@ class DraftForwardTerm:
         """Queue a capture no logits followed (deferred mode), against its sampled tokens."""
         self._flush(None)
 
-    def run_queued(self, stream: torch.cuda.Stream | None = None) -> None:
-        """Train the head on every queued capture, its gradients and sums accumulated as an inline flush would. With
-        ``stream`` the kernels go to that stream, and each held tensor is marked in use there so the allocator does not
-        hand its memory out before they run; nothing here waits on the device."""
+    def held_bytes(self) -> int:
+        """Bytes the queued captures hold (deferred mode): what the step carries until the next launch."""
+        return sum(t.numel() * t.element_size() for capture in self._queue for t in capture if t is not None)
+
+    def run_queued(self) -> None:
+        """Train the head on every queued capture and release it, its gradients and sums accumulated as an inline
+        flush would. The kernels go to the current stream, and nothing here waits on the device, so called before a
+        blocking rollout request they run while the trainer waits."""
         queue, self._queue = self._queue, []
-        for capture in queue:
-            if stream is not None:
-                for tensor in capture:
-                    if tensor is not None and tensor.is_cuda:
-                        tensor.record_stream(stream)
-            ids, valid, embeddings, taps, target = capture
+        while queue:
+            ids, valid, embeddings, taps, target = queue.pop(0)
             self._train(ids, valid, embeddings, taps, target, in_draft_vocab=True)
 
     def _train(self, ids, valid, embeddings, taps, target_logits, *, in_draft_vocab: bool) -> None:
+        """The chain loss over row chunks of at most ``chunk_tokens`` tokens, each chunk's backward run before the
+        next, so the peak is one chunk's draft-vocabulary logits per chain step instead of the whole batch's."""
         head = self._head
         if head.embed_tokens is not None:
             embeddings = F.embedding(ids, head.embed_tokens.to(taps.device, taps.dtype))
-        with torch.enable_grad(), torch.autocast(taps.device.type, dtype=torch.bfloat16):
-            loss, sums = draft_chain_loss(
-                head,
-                taps,
-                embeddings,
-                ids,
-                valid,
-                steps=self._chain_steps,
-                target_logits=target_logits,
-                target_in_draft_vocab=in_draft_vocab,
-            )
-        # No host sync: a capture that scored nothing has a zero loss and adds zero gradients; a chain too short for
-        # one step has no graph at all.
-        if loss.requires_grad:
-            loss.backward()
-        self._accumulate(sums)
+        rows = max(1, self._chunk_tokens // max(1, ids.size(1)))
+        for start in range(0, ids.size(0), rows):
+            part = slice(start, start + rows)
+            with torch.enable_grad(), torch.autocast(taps.device.type, dtype=torch.bfloat16):
+                loss, sums = draft_chain_loss(
+                    head,
+                    taps[part],
+                    embeddings[part],
+                    ids[part],
+                    valid[part],
+                    steps=self._chain_steps,
+                    target_logits=None if target_logits is None else target_logits[part],
+                    target_in_draft_vocab=in_draft_vocab,
+                )
+            # No host sync: a capture that scored nothing has a zero loss and adds zero gradients; a chain too short
+            # for one step has no graph at all.
+            if loss.requires_grad:
+                loss.backward()
+            self._accumulate(sums)
 
     def _accumulate(self, sums: DraftStepSums) -> None:
         self._sums = (

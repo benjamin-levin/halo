@@ -1215,8 +1215,10 @@ rank opens a second session with `/start_draft_weight_update`, which retargets v
 and sends the head's tensors under its checkpoint keys; the policy sync's pause covers it, as the shared embedding
 sits on meta until the session closes. Trained inside the loss forward, the head cost Qwen3-4B on one H100 about
 0.14 s per step, and its push about 0.05 s. Under `rollout_draft_overlap` the loss forward only holds the taps,
-and the head trains on them on a side CUDA stream after the next rollouts are requested, while the trainer's GPU
-waits on the servers. The next step's end applies the update, so the served head is one step staler.
+and the head's training on them is queued on the trainer's stream after the next weight push, just before the
+blocking rollout request, so it runs while the trainer's GPU waits on the servers. The update is applied and its
+gradients freed as the rollouts return, so the served head is one step staler. Row chunks of 4096 tokens bound the
+chain loss's peak.
 `rollout_draft_push_every` thins the pushes. SGLang takes no draft update. Tensor, context and pipeline parallelism, which
 split a row's hidden states, are refused, as are packed micro-batches.
 

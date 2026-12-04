@@ -308,3 +308,44 @@ def test_the_schedule_keys_need_an_online_head(head_dir):
             RolloutDraftArguments(rollout_draft_method="eagle3", rollout_draft_model=str(head_dir), **keys)
     with pytest.raises(ValueError):
         _draft(head_dir, rollout_draft_push_every=0)
+
+
+def test_row_chunks_give_the_whole_batchs_loss_and_gradients(head_dir):
+    sums, grads = [], []
+    for chunk_tokens in (10_000, 1):  # one chunk; one row per chunk
+        model = _policy()
+        head, _ = load_eagle3_head(str(head_dir), None, target_vocab=VOCAB)
+        term = DraftForwardTerm(model, head, head.tap_layers, chain_steps=3, chunk_tokens=chunk_tokens)
+        ids, mask = _rows()
+        _loss(model, ids, mask).backward()
+        sums.append(term.take_sums(torch.device("cpu")))
+        grads.append([param.grad.clone() for param in head.parameters()])
+    for a, b in zip(*sums, strict=True):
+        assert torch.allclose(a, b, rtol=1e-5)
+    # The head runs under bf16 autocast, whose matmul rounding depends on the batch shape: equal to bf16 precision.
+    for a, b in zip(*grads, strict=True):
+        assert (a - b).norm() <= 1e-2 * a.norm()
+
+
+def test_overlap_holds_only_the_capture_and_frees_it_and_its_gradients(head_dir):
+    """Memory accounting of the overlap path: after the loss forward it holds one capture (ids, mask, embeddings, the
+    three taps and the logits cut to the draft vocabulary) and nothing else; the launch releases the capture, and the
+    finish frees the head's gradients, so nothing of the head's update survives into the next loss forward."""
+    draft, model = _draft(head_dir, rollout_draft_overlap=True)
+    ids, mask = _rows()
+    _loss(model, ids, mask).backward()
+    rows, length = ids.shape
+    expected = (
+        ids.numel() * ids.element_size()  # ids
+        + ids.numel()  # the bool mask
+        + rows * length * HIDDEN * 4  # embeddings, fp32 on CPU
+        + rows * length * 3 * HIDDEN * 4  # taps
+        + rows * length * DRAFT_VOCAB * 4  # logits over the draft vocabulary only, not the target's 64
+    )
+    assert draft.term.held_bytes() == expected
+    draft.launch()
+    assert draft.term.held_bytes() == 0 and draft.term.queued == 0
+    assert all(param.grad is not None for param in draft.head.parameters())
+    draft.finish()
+    assert all(param.grad is None for param in draft.head.parameters())
+    assert draft._launched is None

@@ -548,7 +548,7 @@ class RolloutDraftArguments(ValidatedConfig):
         default=False,
         metadata={
             "help": "Train the online head off the step's critical path: the loss forward only holds its taps, and the "
-            "head trains on them on a side CUDA stream while the servers generate the next step's rollouts (the "
+            "head trains on them on the trainer's stream while the servers generate the next step's rollouts (the "
             "trainer's GPU idles then), so the head is one step staler. Online GRPO only."
         },
     )

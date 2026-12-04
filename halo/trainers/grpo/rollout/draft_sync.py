@@ -2,9 +2,12 @@
 the served family, and the online EAGLE-3 head, stepped after each policy step and pushed after each policy push.
 
 Under ``rollout_draft_overlap`` the head's work leaves the step's critical path: the loss forward only holds its taps;
-:meth:`OnlineDraft.launch`, called as the next rollouts are requested, trains the head on them and reduces its
-gradients on a side CUDA stream while the trainer's GPU waits on the servers; the next ``on_step_end`` applies the
-step. The head the servers draft with is then one policy step staler."""
+:meth:`OnlineDraft.launch`, called after the weight pushes and just before the blocking rollout request, queues the
+head's training on them and its gradient reduction on the trainer's own stream, so the GPU runs it while the
+trainer waits on the servers; and
+:meth:`OnlineDraft.finish`, right after the rollouts return, applies the step and frees its gradients before the next
+loss forward. The head the servers draft with is then one policy step staler. One stream, not a side stream: memory a
+side stream frees is cached for that stream alone, which the loss forward cannot reuse (it ran out of memory so)."""
 
 from __future__ import annotations
 
@@ -71,9 +74,8 @@ class OnlineDraft:
         self._anchor_share = args.rollout_draft_learning_rate * args.rollout_draft_anchor
         self._anchor = [param.detach().clone() for param in self.head.parameters()] if self._anchor_share else None
         self._device = device
-        self._stream = torch.cuda.Stream(device) if self.overlap and device.type == "cuda" else None
         # A launched update: (reduced flat gradients, per-parameter gradients, reduced sums), applied by finish().
-        self._launched: tuple[torch.Tensor, list[torch.Tensor], torch.Tensor] | None = None
+        self._launched: tuple[torch.Tensor | None, list[torch.Tensor], torch.Tensor] | None = None
         # Metrics of an update a push applied, logged at the next step end.
         self._metrics_carry: dict[str, float] = {}
 
@@ -81,8 +83,10 @@ class OnlineDraft:
         """COLLECTIVE. The head's flat gradients and the window's sums, all-reduced over the world (no host sync)."""
         sums = torch.stack(self.term.take_sums(self._device))
         grads = [param.grad if param.grad is not None else torch.zeros_like(param) for param in self.head.parameters()]
-        flat = torch.cat([grad.reshape(-1) for grad in grads])
-        if dist.is_initialized():
+        flat = None
+        if dist.is_initialized() and dist.get_world_size() > 1:
+            # One flat copy for one all-reduce; a single rank keeps the gradients where they are.
+            flat = torch.cat([grad.reshape(-1) for grad in grads])
             dist.all_reduce(flat)
             dist.all_reduce(sums)
         return flat, grads, sums
@@ -94,40 +98,33 @@ class OnlineDraft:
         return self._apply(*self._reduce())
 
     def launch(self) -> None:
-        """COLLECTIVE (overlap only). Train the head on the captures held since the last launch and reduce its
-        gradients, on the side stream where there is one; returns once the work is queued, not done. A no-op with
-        nothing held or an update still unapplied."""
+        """COLLECTIVE (overlap only). Train the head on the captures held since the last launch, release them, and
+        reduce its gradients; returns once the work is queued on the device, not done. A no-op with nothing held or an
+        update still unapplied."""
         if not self.overlap or self._launched is not None or not self.term.queued:
             return
-        if self._stream is None:
-            self.term.run_queued()
-            self._launched = self._reduce()
-            return
-        self._stream.wait_stream(torch.cuda.current_stream(self._device))
-        with torch.cuda.stream(self._stream):
-            self.term.run_queued(self._stream)
-            self._launched = self._reduce()
+        self.term.run_queued()
+        self._launched = self._reduce()
 
     def finish(self) -> dict[str, float]:
-        """COLLECTIVE (overlap only). Apply the launched update, waiting for its stream; then hold this step's last
-        capture for the next launch. Empty metrics when nothing was launched."""
+        """COLLECTIVE (overlap only). Apply the launched update and free its gradients; its metrics wait for the next
+        step end. Empty metrics when nothing was launched."""
         metrics: dict[str, float] = {}
         if self._launched is not None:
-            if self._stream is not None:
-                torch.cuda.current_stream(self._device).wait_stream(self._stream)
             launched, self._launched = self._launched, None
             metrics = self._apply(*launched)
-        self.term.hold_pending()
+            self._metrics_carry.update(metrics)
         return metrics
 
-    def _apply(self, flat: torch.Tensor, grads: list[torch.Tensor], sums: torch.Tensor) -> dict[str, float]:
+    def _apply(self, flat: torch.Tensor | None, grads: list[torch.Tensor], sums: torch.Tensor) -> dict[str, float]:
         loss_sum, top1_sum, positions = sums.tolist()
         if positions == 0:
             self.optimizer.zero_grad(set_to_none=True)
             return {}
         offset = 0
         for param, grad in zip(self.head.parameters(), grads, strict=True):
-            param.grad = flat[offset : offset + grad.numel()].view_as(param).div_(positions)
+            reduced = grad if flat is None else flat[offset : offset + grad.numel()].view_as(param)
+            param.grad = reduced.div_(positions)
             offset += grad.numel()
         self.optimizer.step()
         self.optimizer.zero_grad(set_to_none=True)
@@ -148,7 +145,7 @@ class OnlineDraft:
         if step % self._push_every:
             return
         if self.overlap:
-            self._metrics_carry = self.finish()
+            self.finish()
         with barrier_on_exit(f"Draft push at step {step}"):
             if sender is None:
                 return
@@ -171,8 +168,9 @@ class OnlineDraft:
         class _StepDraft(TrainerCallback):
             def on_step_end(self, args, state, control, **kwargs):
                 if draft.overlap:
-                    stepped = {**draft._metrics_carry, **draft.finish()}
-                    draft._metrics_carry = {}
+                    draft.finish()  # a no-op after the rollout's own finish
+                    stepped, draft._metrics_carry = draft._metrics_carry, {}
+                    draft.term.hold_pending()
                 else:
                     stepped = draft.step()
                 for key, value in stepped.items():
