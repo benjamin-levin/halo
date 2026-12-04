@@ -132,6 +132,43 @@ evidence is real, but a mid-difficulty task would be a cleaner drift source. GSM
 cheap candidate: about half its completions would clip, so reward variance is high and generations are short. It
 is not built until needed.
 
+## gsm_stable (2026-12-04, "go g2 stable", 26.9 min, $4.45; `results/g2_poc_gsm_stable_result_20261204-163121.json`)
+
+GSM8K with completions capped at 384 tokens, policy lr 5e-6, 30 steps. One container ran plain, frozen and
+online (overlap, push every step) three times each, rotated. All checks pass (`ALL=true`): every arm finished 30
+steps, the parity probe passed, every draft session finished, `draft/ce` fell and `draft/top1` rose, and the
+kit's logprob-gap check passed against 3 plain runs (online median 0.0060, allowed up to 0.0076; plain 0.0069 /
+0.0062 / 0.0062).
+
+| | plain x3 | frozen x3 | online x3 |
+|---|---|---|---|
+| samples/s/GPU | 3.69 [2.49, 4.89] | 4.22 [4.04, 4.39] | 4.40 [3.23, 5.56] |
+| rollout ms per decode step | 4.56 [4.48, 4.63] | 2.83 [2.58, 3.09] | 2.88 [2.36, 3.40] |
+| loss forward s/step | 0.116 | 0.120 | 0.111 |
+| sync s/step | 0.178 | 0.187 | 0.228 |
+| acceptance length, mean | - | 2.30 | 2.64 |
+| acceptance slope per version | - | -0.0056 [-0.0090, -0.0022] | +0.0023 [-0.0034, +0.0080] |
+| logprob gap | 0.0064 | 0.0077 | 0.0058 |
+| reward (window mean) | 0.85 | 0.58 | 0.86 |
+| clipped ratio | 0.16 | 0.80 | 0.33 |
+
+- **Tracking:** frozen's acceptance decays as the policy moves, and online's holds. The online-minus-frozen slope
+  difference is +0.0079 per version [+0.0013, +0.0146], which excludes 0, and online's mean acceptance is 15%
+  higher.
+- **Speed:** both draft arms decode about 1.6x faster than plain per decode step. Online's loss forward equals
+  frozen's, so the overlap holds. Its only cost is the draft push, +0.041 s per step.
+- **Not resolved:** online vs frozen on samples/s and decode-step rate; the bands overlap. Online did not lose
+  speed for its higher acceptance on any measure that is resolved.
+- **Reward sanity:** plain and online stay around 0.85. frozen-r1 collapsed to reward 0 from step 7 onward, with
+  every completion clipped at 384 tokens. All three frozen arms drifted toward long, clipped outputs (clip 0.80),
+  against 0.16 for plain and 0.33 for online.
+  - Speculative decoding samples the target's distribution exactly, and the parity probe passed, so the draft
+    itself does not cause this.
+  - Each arm's trajectory diverges from sampling noise, and with 3 runs per arm this is chance as far as this run
+    can tell.
+  - The long, clipped outputs make frozen's samples/s and acceptance a harder case than online's. Read the rate
+    rows with that in mind.
+
 ## gsm_combo (2026-12-04, Ben-approved, 22.8 min, $3.76; `results/g2_poc_gsm_combo_result_20261204-155402.json`)
 
 GSM8K with completions capped at 256 tokens, lr 1e-5, 30 steps, one container. Arms in rotated order: plain x1,
