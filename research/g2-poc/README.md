@@ -238,6 +238,14 @@ alone makes the runs diverge, so rate bands are wide. The rate difference betwee
 resolved; both beat plain by about 1.5x per decode step. To resolve the rates, use a stabler setting: lr 5e-6, or
 a 384-token cap. It needs no new code.
 
+## Entry measurement (2026-12-04, 30.2 min, ~$4.99; `results/g2_poc_entry_result_20261204-175937.json`)
+
+The submission's own command on both trees (`--setting entry`, `G2_BASE_TREE` = `git archive <base_commit>` with the
+entry config copied in): plain = base + plain server, frozen = base + drafting server, online = this commit +
+`HALO_ROLLOUT_DRAFT`. Samples/s/GPU medians: plain 3.142, frozen 4.465, online 4.020. Online tracks the policy
+(slope difference +0.026 [+0.016, +0.036]) but loses ~0.12 s per step in its rollout phase and ~0.06 s in sync, so the
+frozen head on the unchanged base is faster. Details in WRITEUP.md.
+
 ## Settings
 
 - `ref`: GSM8K, lr 1e-6, 20 steps, 3 rotated rounds of plain / frozen / online_inline.
