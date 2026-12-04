@@ -108,6 +108,11 @@ def e2e_combo(plan: dict) -> dict:
     return container.run_setting(plan, _T["combo"] - 150, hf_cache.commit)
 
 
+@h100x2_function(app, timeout=_T["gsm_combo"], **_SPEC)
+def e2e_gsm_combo(plan: dict) -> dict:
+    return container.run_setting(plan, _T["gsm_combo"] - 150, hf_cache.commit)
+
+
 @h100x2_function(app, timeout=_T["combo_fill"], **_SPEC)
 def e2e_combo_fill(plan: dict) -> dict:
     return container.run_setting(plan, _T["combo_fill"] - 150, hf_cache.commit)
@@ -155,7 +160,8 @@ def main(go: bool = False, setting: str = "ref", head: str = "taobao", draft_lr:
     if not go:
         print("dry run only: add --go to launch (2x H100, paid; needs Ben's OK)")
         return
-    fn = {"ref": e2e_ref, "drift": e2e_drift, "combo": e2e_combo, "combo_fill": e2e_combo_fill}[setting]
+    fn = {"ref": e2e_ref, "drift": e2e_drift, "combo": e2e_combo, "combo_fill": e2e_combo_fill,
+          "gsm_combo": e2e_gsm_combo}[setting]
     with cost_meter_gpus(f"g2-poc {setting} head={head} lr={draft_lr:g}", gpus=2, cpu=CPU, mem_gib=MEM_GIB):
         res = fn.remote(plan)
     path = HERE / f"g2_poc_{setting}_result_{time.strftime('%Y%m%d-%H%M%S')}.json"

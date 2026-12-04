@@ -46,6 +46,7 @@ STEPS = 10  # the base yaml's max_steps; a setting overrides it (setting_config_
 #   combo  DAPO-Math (reward well below 1, so most groups carry a gradient) at lr 1e-5, 20 steps, 3 rotated rounds
 #          of plain / frozen / online (overlap): drift and repeats in one job, worst case under $10
 GSM8K = {}
+GSM8K_256 = {"max_completion_length": 256}
 # DAPO prompts run longer than GSM8K's: 512 prompt tokens (left-truncated past that), 512 completion as before.
 DAPO = {"dataset": "open-r1/DAPO-Math-17k-Processed:en", "prompt_field": "prompt", "answer_field": "solution",
         "max_prompt_length": 512}
@@ -59,6 +60,16 @@ SETTINGS = {
     # The combo's missing evidence only (2026-12-04 combo: plain x3 and frozen x3 complete, online x3 stopped at step
     # 19 by an OOM in the old overlap path): online x3 on the fixed path, and one frozen launch as this container's
     # speed control against the earlier job's frozen arms. Rounds 4-6 so the tags merge with the earlier result.
+    # Ben's pick for the G2 evidence (2026-12-04): GSM8K with completions capped at 256 tokens. The policy's own
+    # GSM8K answers average ~270 tokens, so about half clip at first: reward starts well below the uncapped ~0.9 and
+    # groups carry a gradient, and the policy has a concrete thing to learn (finish within 256 tokens), which moves
+    # its distribution. lr 1e-5: the 12-04 GSM8K drift run at 1e-5 already shifted lengths strongly over 30 steps
+    # with no collapse; 2e-5 risks collapse in a full 4B fine-tune. 30 steps. One container, rotated:
+    # plain x1 (speed baseline), frozen x3 and online (overlap) x3 for the slope and rate comparison.
+    "gsm_combo": {"policy_lr": 1e-5, "steps": 30, "rounds": 3, "arms": ("plain", "frozen", "online"),
+                  "sequence": (("frozen", 1), ("online", 1), ("plain", 1), ("online", 2), ("frozen", 2),
+                               ("frozen", 3), ("online", 3)),
+                  "data": GSM8K_256, "step_s": 2.5, "cap_min": 50},
     "combo_fill": {"policy_lr": 1e-5, "steps": 20, "rounds": 1, "arms": ("online", "frozen"),
                    "sequence": (("online", 4), ("online", 5), ("frozen", 4), ("online", 6)),
                    "data": DAPO, "step_s": 3.0, "cap_min": 30},  # combo arms took 3.1-5.2 min
