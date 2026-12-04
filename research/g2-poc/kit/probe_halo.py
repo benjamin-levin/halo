@@ -1,5 +1,6 @@
 """CPU-side checks of the Halo trainer stack (the image's own python, cwd /workspace). No GPU.
-Usage: python3 probe_halo.py <config.yaml> <arms JSON: {arm: [overrides]}> <head> <head revision>"""
+Usage: python3 probe_halo.py <config.yaml> <arms JSON: {arm: [overrides]}> <head> <head revision> [--no-head]
+Each arm's config parses as the launch passes it, and the config's dataset has the fields it names (first row)."""
 
 import ctypes
 import json
@@ -75,6 +76,23 @@ def parse_arm(config_path, arm, overrides):
           f"(layers={cfg.num_hidden_layers}, tie_word_embeddings={cfg.tie_word_embeddings})")
 
 
+def data(config_path):
+    import yaml
+    from datasets import load_dataset
+
+    cfg = yaml.safe_load(open(config_path))
+    spec = cfg["dataset"]
+    name, _, split = spec.partition("@")
+    name, _, subset = name.partition(":")
+    rows = load_dataset(name, subset or None, split=split or "train", streaming=True)
+    row = next(iter(rows))
+    fields = [cfg.get("prompt_field", "prompt"), cfg.get("answer_field", "answer")]
+    missing = [f for f in fields if f not in row]
+    print("FAIL" if missing else "PASS", f"dataset {spec}: first row has {fields}" + (f", missing {missing}" if missing else ""),
+          f"(columns {sorted(row)})")
+    print("INFO prompt:", repr(str(row.get(fields[0]))[:300]), "| answer:", repr(str(row.get(fields[1]))[:80]))
+
+
 def head(name, revision):
     import torch
 
@@ -103,7 +121,10 @@ if __name__ == "__main__":
     section("script imports")
     guarded(script_imports)
     for arm, overrides in arms.items():
-        section(f"config {arm}")
+        section(f"config {arm} ({config_path})")
         guarded(parse_arm, config_path, arm, overrides)
-    section("eagle3 head")
-    guarded(head, head_name, head_rev)
+    section(f"data ({config_path})")
+    guarded(data, config_path)
+    if "--no-head" not in sys.argv:
+        section("eagle3 head")
+        guarded(head, head_name, head_rev)

@@ -1,7 +1,8 @@
 # G2 PoC: online EAGLE-3 draft during online GRPO, on the cheapest valid setup
 
-Branch `g2-poc` (from `spec-core` 061a1f5d). Nothing on this branch has run on a GPU yet; the numbers under
-"Already measured" come from `~/fast/online_e2e.py` (same kit, 2026-12-02), which this driver extends.
+Branch `g2-poc` (from `spec-core` 061a1f5d). The `drift` setting ran once on 2026-12-04. The numbers under
+"Already measured" come from `~/fast/online_e2e.py` (same kit, 2026-12-02), which this driver extends. The overlap
+code is CPU-tested only.
 
 ## Why this setup is the cheapest valid proof
 
@@ -42,40 +43,79 @@ What these runs showed:
 - The plain arm always ran first, so cold-start order may inflate the speedup. Plain varied 2.31 vs 2.89 across
   containers.
 
-## What this driver adds
+## Drift run (2026-12-04, `--setting drift`, 11.5 min, ~$1.90; `results/g2_poc_drift_result_20261204-134529.json`)
 
-- `--setting ref`: the recipe's lr 1e-6 and 20 steps (the reference row's length). It runs 3 rounds of plain,
-  frozen and online, rotating the order so every arm runs first once. It gives samples/s with a 95% band, the kit's
-  logprob-gap check over 3 vs 3 runs, and acceptance by policy version.
-- `--setting drift`: policy lr 1e-5 (x10) and 30 steps, one round. The policy moves inside the run, so the
-  frozen head's acceptance should fall while the online head's holds. This is the tracking proof (ii).
-- Every `phase_time/*` series is kept, to place the online arm's overhead (build / generate / train / sync).
+GSM8K, policy lr 1e-5, 30 steps, one run per arm; the online arm trained the head inline. All checks passed.
+
+| arm | samples/s/GPU | trained tok/s/GPU | step ms / generated token | mean length | loss fwd s/step | sync s/step | acceptance slope / version |
+|---|---|---|---|---|---|---|---|
+| plain | 3.24 | 556 | 0.90 | 172 | 0.125 | 0.186 | - |
+| frozen | 4.19 | 1229 | 0.41 | 293 | 0.143 | 0.189 | -0.0055 [-0.013, +0.002] |
+| online (inline) | 3.64 | 1002 | 0.50 | 275 | 0.286 | 0.241 | +0.0039 [-0.006, +0.014] |
+
+- The arms' policies drifted apart in length (plain 172, frozen 293, online 275 tokens), so samples/s confounds
+  speed with length. Per generated token, both draft arms beat plain by about 2x, but tokens normalization favours
+  long rounds too. The clean rate is rollout ms per decode step (rollout phase / longest completion). The analysis
+  now reads it from `completions/max_length`.
+- Drift was mild (reward 0.88-0.92). Frozen's slope is negative and online's positive, but the online-frozen
+  difference, +0.0094 per version [-0.003, +0.022], does not exclude 0.
+- Online's step overhead is now placed: +0.143 s in the loss forward (head training) and +0.052 s in sync (the draft
+  push). That is ~10% of a ~2 s step, which is why online trailed frozen despite ~+5% higher acceptance.
+
+## Head training off the critical path (`rollout_draft_overlap`, `rollout_draft_push_every`)
+
+- Under `rollout_draft_overlap: true` the loss forward only holds the taps. Their target logits are cut to the draft
+  vocabulary as they are held (`DraftForwardTerm(deferred=True)`).
+- `OnlineDraft.launch()` runs when the next rollouts are requested (`_generate_single_turn`). It trains the head on
+  them and reduces its gradients on a side CUDA stream, with no host sync, while the trainer's GPU waits on the
+  server. The next `on_step_end` applies the update with `finish()`, and a push applies any pending update first.
+  The served head is one policy step staler.
+- `rollout_draft_push_every: N` pushes the head after every Nth policy push.
+- The environmental (async) trainer refuses overlap: its GPU is not idle during rollouts.
+- CPU tests (`tests/cpu/models/test_online_draft.py`): one launch later, overlap gives the same update and metrics
+  as inline. Push-every skips the right steps, and the keys need an online head. 120/120 draft and config tests
+  pass, plus the docs and config convention tests.
+- CPU bench (small Llama, 8x384 tokens). With no head, a training step's forward and backward took 0.77 s. Inline
+  training raised it to 1.00 s (+0.23 s, +30%). Overlap measured 0.72 s, the same as no head within noise. The
+  0.22 s of head work moves into `launch()`.
+- On the H100 numbers above this should take ~0.14 s per step off online. With `push_every: 2` it also halves the
+  0.05 s push. That should put online at or above frozen's step time with the higher acceptance.
+
+## Settings
+
+- `ref`: GSM8K, lr 1e-6, 20 steps, 3 rotated rounds of plain / frozen / online_inline.
+- `drift`: GSM8K, lr 1e-5, 30 steps, 1 round (above).
+- `combo` (next): DAPO-Math-17k (reward well below 1, so most groups carry a gradient and the policy moves), lr
+  1e-5, 20 steps, 3 rotated rounds of plain / frozen / online (overlap). It gives drift and repeats in one job.
+- Every `phase_time/*` and `completions/*` series is kept. `kit/analyze.py` reports per arm: samples/s, trained
+  tokens/s, step ms per generated token, rollout ms per decode step, and acceptance slope over versions, each with a
+  95% band. It also reports the online-frozen slope difference.
+- Layout: the in-container side is `kit/container.py` (no Modal), so the local probe imports it at its container
+  paths. The probe also checks the driver at `/root/g2_poc.py` with Modal stubbed, plus each setting's generated
+  config and the first row of its dataset.
 
 ## Commands and cost (Modal 2x H100 + 12 cores + 96 GiB, $9.92/h by fastmodal's rates)
 
 From this directory, with `~/fast/.venv`:
 
 ```bash
-python g2_poc.py --setting ref           # free: plan + cost
-python g2_poc.py --probe-local           # free: CPU checks in local Docker
-modal run g2_poc.py::main --setting drift --go # ~20 min, ~$3.2, hard cap 30 min = $4.96
-modal run g2_poc.py::main --setting ref --go   # ~44 min, ~$7.3, hard cap 60 min = $9.92
+python g2_poc.py --setting combo                 # free: plan + cost
+python g2_poc.py --probe-local                   # free: CPU checks in local Docker
+modal run g2_poc.py::main --setting combo --go   # ~50 min, ~$8.3, hard cap 60 min = $9.92
 ```
 
-Both use 2 GPUs, so each needs Ben's approval. Run drift first: it is cheaper and answers the open question.
+Every run uses 2 GPUs and needs Ben's approval. If arms run slower than the estimate, the inner budget skips
+the last arms rather than overrun the cap. The rotation means every arm still gets at least two rounds.
 
 ## Pass criteria
 
 - Every arm finishes all steps, the parity probe matches plain's, and the kit's `check_logprob_gap` passes.
 - Every draft session finishes: `/start_draft_weight_update` count equals the policy push count, all 200.
-- drift: frozen acceptance, last 3 versions vs first 3, falls by more than 3%; online's does not fall.
-- ref: frozen / plain and online / plain samples/s, with bands that do not overlap 1.0.
+- combo: the online-frozen acceptance slope difference excludes 0. Online's rollout ms per decode step is no worse
+  than frozen's, and online's step time is within frozen's band.
 
-## Next (not on this branch yet)
+## Next
 
-- Take the head's training off the critical path. The trainer GPU sits idle while the server generates, so train
-  the head on the held taps during the next rollout and push it at the next sync, one step stale. The draft push
-  can also skip steps (`every N`). Either should close the online-vs-frozen gap the 12-02 runs showed.
 - Scale to gpt-oss-20b-online-grpo-ep2 (3x H100, 1 server + EP2 trainer, G1 public head 1.13x decode). Modal
   can run it as one 3-GPU container the same way, about $14.5/h. One round of 3 arms at 10 steps is ~30 min, ~$7.5.
   The G3 measurement, 3 rounds at 20 steps, is ~95 min, ~$23.

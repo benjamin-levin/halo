@@ -7,6 +7,7 @@ set -euo pipefail
 HEAD="${1:-taobao}"; LR="${2:-1e-5}"
 KIT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 POC="$(dirname "$KIT")"
+FAST="${FAST:-$HOME/fast}"   # fastmodal.py / fastmodal_multi.py (Modal ships them to /root)
 CORE="$(cd "$POC/../.." && pwd)"   # this checkout (branch g2-poc)
 IMAGE=public.ecr.aws/whitecircle/halo:hopper-1.3.0
 SCRATCH="${ONLINE_E2E_SCRATCH:-/home/powerhouse/docker-scratch/online_e2e}"   # /home: / has too little room
@@ -47,7 +48,8 @@ envs=(-e HOME=/scratch/home -e USER=probe -e LOGNAME=probe -e TMPDIR=/scratch/tm
 run() {  # one bounded container; the name lets a timeout remove it, not only the CLI
   local name="online-e2e-probe-$$-$1"; shift
   local rc=0
-  timeout 1800 docker run --rm --name "$name" --memory 8g --cpus 4 --user "$(id -u):$(id -g)" \
+  # RUN_USER=root only for the driver check: Modal runs as root and puts the driver in /root, which is 0700.
+  timeout 1800 docker run --rm --name "$name" --memory 8g --cpus 4 --user "${RUN_USER:-$(id -u):$(id -g)}" \
     "${mounts[@]}" "${envs[@]}" -w /workspace "$IMAGE" "$@" </dev/null || rc=$?
   docker rm -f "$name" >/dev/null 2>&1 || true
   return $rc
@@ -58,8 +60,21 @@ echo "[local] setup venv in $SCRATCH (once)"
 run setup python3 /opt/online_e2e/e2e_common.py setup-venv
 echo "[local] probe (head=$HEAD lr=$LR)"
 run probe python3 /opt/online_e2e/e2e_common.py probe "$HEAD" "$LR" > "$LOG"
+echo "[local] driver import at its container path (/root/g2_poc.py, Modal stubbed)"
+drv=(-v "$POC/g2_poc.py:/root/g2_poc.py:ro" -v "$POC/probe_stub:/opt/modal_stub:ro"
+     -v "$FAST/fastmodal.py:/root/fastmodal.py:ro" -v "$FAST/fastmodal_multi.py:/root/fastmodal_multi.py:ro")
+mounts+=("${drv[@]}")
+RUN_USER=root run driver bash -c "cd /root && PYTHONPATH=/opt/modal_stub:/root python3 -c '
+import runpy
+g = runpy.run_path(\"/root/g2_poc.py\", run_name=\"g2_probe\")
+assert g[\"CORE\"] == \"/workspace\", g[\"CORE\"]
+print(\"PASS driver imports at /root; CORE\", g[\"CORE\"], \"timeouts\", g[\"_T\"])
+for s in g[\"SETTINGS\"]:
+    p = g[\"_plan\"](s, \"taobao\", 1e-5)
+    print(\"PASS plan\", s, \" \".join(f\"{a}-r{r}\" for a, r in p[\"sequence\"]))
+'" >> "$LOG" 2>&1 || echo "FAIL driver import (see $LOG)" | tee -a "$LOG"
 echo "[local] done in $(( $(date +%s) - t0 )) s; report: $LOG"
-echo "[local] PASS $(grep -c '^PASS' "$LOG") / FAIL $(grep -c '^FAIL' "$LOG"); nonzero rc sections:"
+echo "[local] PASS $(grep -c 'PASS' "$LOG") / FAIL $(grep -c 'FAIL' "$LOG"); nonzero rc sections:"
 grep -E '^##### .*\[rc=[^0]' "$LOG" || echo "  none"
 du -sh "$SCRATCH"/* 2>/dev/null
 df -h / /home | tail -2

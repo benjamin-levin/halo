@@ -1,0 +1,282 @@
+"""The G2 PoC's in-container side: one server + trainer launch per arm, the server's draft counters per policy
+version, the kit's reading of each run, the analysis and the pass criteria. Standard library + the kit only (no
+Modal), so the local Docker probe imports and checks it at the container's own paths (/opt/online_e2e, /workspace)."""
+
+from __future__ import annotations
+
+import json
+import os
+import pathlib
+import re
+import shlex
+import signal
+import subprocess
+import sys
+import threading
+import time
+
+from analyze import analyze, render  # noqa: F401  (render: the driver prints with it)
+from e2e_common import (
+    HEADS, MODEL, MODEL_REV, PORT, VLLM_ENV, WORKSPACE, arm_minutes, server_cmd, setting_config_text,
+    trainer_cmd,
+)
+from e2e_common import decode_bench as _decode_bench
+from e2e_common import env_with as _env
+from e2e_common import sh as _sh
+
+# ---------------------------------------------------------------------------------------------------------------
+# In-container helpers
+# ---------------------------------------------------------------------------------------------------------------
+_ROUTE = re.compile(r'"POST (/[\w/]+) HTTP/[\d.]+" (\d{3})')
+_SESSION_ROUTES = ("/start_weight_update", "/start_draft_weight_update", "/finish_weight_update")
+
+
+def route_counts(log_text: str) -> dict:
+    """Weight-sync calls the server answered, from uvicorn's access lines: {route: {status: n}}."""
+    out: dict[str, dict[str, int]] = {}
+    for route, status in _ROUTE.findall(log_text):
+        if "weight" in route or route in ("/pause", "/resume"):
+            out.setdefault(route, {}).setdefault(status, 0)
+            out[route][status] += 1
+    return out
+
+
+class Poller(threading.Thread):
+    """Every second: the server's draft counters and how many policy pushes it has started (its access log)."""
+
+    def __init__(self, url: str, log_path: pathlib.Path, db):
+        super().__init__(daemon=True)
+        self.url, self.log_path, self.db = url, log_path, db
+        self.samples: list[dict] = []
+        self._halt = threading.Event()
+
+    def sample(self) -> None:
+        try:
+            counters = self.db.read_spec_counters(self.url)
+        except Exception:  # noqa: BLE001  (server not up or gone)
+            return
+        text = self.log_path.read_text(errors="replace") if self.log_path.exists() else ""
+        counts = route_counts(text)
+        self.samples.append({
+            "t": time.time(), "counters": counters,
+            "policy_pushes": sum(counts.get("/start_weight_update", {}).values()),
+            "draft_pushes": sum(counts.get("/start_draft_weight_update", {}).values()),
+        })
+
+    def run(self) -> None:
+        while not self._halt.wait(1.0):
+            self.sample()
+
+    def stop(self) -> None:
+        self._halt.set()
+        self.join(timeout=10)
+        self.sample()
+
+
+def acceptance_windows(samples: list[dict], db) -> list[dict]:
+    """Acceptance per policy version: window p spans from the first sample that saw p pushes started to the first that
+    saw p+1 (generation is paused during a push, so the counters only move under weights version p)."""
+    out = []
+    if not samples:
+        return out
+    last = max(s["policy_pushes"] for s in samples)
+    for p in range(last + 1):
+        start = next((s for s in samples if s["policy_pushes"] >= p), None)
+        end = next((s for s in samples if s["policy_pushes"] >= p + 1), samples[-1])
+        if start is None:
+            continue
+        acc = db.acceptance_from(start["counters"], end["counters"])
+        if acc:
+            out.append({"policy_version": p, **acc})
+    return out
+
+
+def _kill_group(proc: subprocess.Popen | None, grace: float = 60) -> None:
+    if proc is None or proc.poll() is not None:
+        return
+    try:
+        os.killpg(proc.pid, signal.SIGTERM)
+        proc.wait(timeout=grace)
+    except (ProcessLookupError, subprocess.TimeoutExpired):
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        proc.wait()
+
+
+# NCCL on one host without InfiniBand: the Halo image sets NCCL_IB_DISABLE=0 / NCCL_IB_HCA=mlx5 for its clusters.
+_NCCL = {"NCCL_IB_DISABLE": "1", "NCCL_DEBUG": "INFO", "NCCL_DEBUG_SUBSYS": "INIT,P2P,SHM,NET"}
+
+
+def run_arm(arm: str, tag: str, plan: dict, out: pathlib.Path, deadline: float, config: str) -> dict:
+    db = _decode_bench(WORKSPACE)
+    sys.path.insert(0, f"{WORKSPACE}/scripts/benchmarks/reference")
+    import rl_metrics  # noqa: PLC0415
+
+    arm_dir = out / tag
+    run_dir = arm_dir / "run"
+    run_dir.mkdir(parents=True, exist_ok=True)
+    server_log, trainer_log = arm_dir / "server.log", arm_dir / "trainer.log"
+    res: dict = {"arm": arm, "server_cmd": shlex.join(server_cmd(arm, plan["head"])),
+                 "trainer_cmd": shlex.join(trainer_cmd(arm, plan["head"], plan["draft_lr"], str(run_dir), config))}
+    print(f"[{tag}] server: {res['server_cmd']}\n[{tag}] trainer: {res['trainer_cmd']}", flush=True)
+    t0 = time.monotonic()
+    server = trainer = None
+    poller = None
+    try:
+        server = subprocess.Popen(server_cmd(arm, plan["head"]), stdout=server_log.open("w"), stderr=subprocess.STDOUT,
+                                  env=_env(CUDA_VISIBLE_DEVICES="0", VLLM_CACHE_ROOT="/tmp/vllm-cache", **_NCCL),
+                                  start_new_session=True)
+        db._wait_ready(f"http://127.0.0.1:{PORT}", server, min(900, deadline - time.monotonic() - 300))
+        res["server_ready_s"] = round(time.monotonic() - t0, 1)
+        poller = Poller(f"http://127.0.0.1:{PORT}", server_log, db)
+        poller.start()
+        trainer = subprocess.Popen(trainer_cmd(arm, plan["head"], plan["draft_lr"], str(run_dir), config),
+                                   stdout=trainer_log.open("w"), stderr=subprocess.STDOUT, cwd=WORKSPACE,
+                                   env=_env(CUDA_VISIBLE_DEVICES="1", PYTHONPATH=WORKSPACE, **_NCCL),
+                                   start_new_session=True)
+        try:
+            res["trainer_rc"] = trainer.wait(timeout=max(60, deadline - time.monotonic() - 120))
+        except subprocess.TimeoutExpired:
+            res["trainer_rc"] = "timeout"
+        res["trainer_s"] = round(time.monotonic() - t0 - res["server_ready_s"], 1)
+    except Exception as e:  # noqa: BLE001
+        res["error"] = f"{type(e).__name__}: {e}"
+    finally:
+        if poller is not None:
+            poller.stop()
+        _kill_group(trainer, grace=30)
+        _kill_group(server)
+    text = server_log.read_text(errors="replace") if server_log.exists() else ""
+    res["routes"] = route_counts(text)
+    res["server_errors"] = [l for l in text.splitlines() if re.search(r"Traceback|ERROR|CUDA error|NCCL WARN", l)][:20]
+    res["nccl_transport"] = sorted({m for m in re.findall(r"via (\S+)", text + (trainer_log.read_text(errors="replace")
+                                                                             if trainer_log.exists() else ""))})[:10]
+    if poller is not None:
+        res["acceptance"] = acceptance_windows(poller.samples, db)
+        (arm_dir / "metrics_samples.json").write_text(json.dumps(poller.samples))
+    tlog = trainer_log.read_text(errors="replace") if trainer_log.exists() else ""
+    res["trainer_tail"] = tlog[-3000:]
+    m = rl_metrics.PARITY_LINE.search(tlog)
+    res["parity_probe_nats"] = float(m.group(1)) if m else None
+    # The kit's own reading of the run (needs all max_steps logged); then the draft keys it does not read.
+    scored = _sh([sys.executable, f"{WORKSPACE}/scripts/benchmarks/reference/rl_metrics.py", "grpo-online", str(run_dir),
+                  "--config", config, "--gpus", "2", "--log", str(trainer_log), "--out", str(arm_dir / "result.json"),
+                  "--tree", WORKSPACE], timeout=300, cwd=WORKSPACE)
+    res["rl_metrics_rc"], res["rl_metrics_out"] = scored["rc"], scored["out"][-1500:]
+    if (arm_dir / "result.json").exists():
+        res["rl_metrics"] = json.loads((arm_dir / "result.json").read_text())
+    try:
+        log = rl_metrics.read_run_log(rl_metrics.require_event_file(run_dir))
+        steps = sorted(log.scalars)
+        res["steps_logged"] = steps
+        keys = {"draft/ce", "draft/top1", "draft/scored_positions", "sampling/sampling_logp_difference/mean", "reward"} | {
+            k for s in steps for k in log.scalars[s] if k.startswith(("phase_time/", "completions/"))}
+        res["series"] = {key: [log.scalars[s].get(key) for s in steps] for key in sorted(keys)}
+    except Exception as e:  # noqa: BLE001
+        res["series_error"] = f"{type(e).__name__}: {e}"
+    res["wall_s"] = round(time.monotonic() - t0, 1)
+    return res
+
+
+def _mean(xs):
+    xs = [x for x in xs if x is not None]
+    return sum(xs) / len(xs) if xs else None
+
+
+def _gap(a: dict):
+    return (a.get("rl_metrics") or {}).get("logprob_gap_window_mean")
+
+
+def summary(runs: dict) -> dict:
+    """The analysis (kit/analyze.py): normalized rates, bands over rounds, acceptance slopes."""
+    return analyze({"runs": runs})
+
+
+def verdict(runs: dict, steps: int) -> dict:
+    """The G2 pass criteria, each with the numbers it was decided on (first round of each arm, plus the summary)."""
+    v: dict = {}
+    for tag, a in runs.items():
+        v[f"{tag}: all {steps} steps"] = {"pass": a.get("trainer_rc") == 0 and
+                                          a.get("steps_logged") == list(range(1, steps + 1)),
+                                          "rc": a.get("trainer_rc"), "steps": a.get("steps_logged")}
+    first = {}
+    for tag, a in runs.items():
+        first.setdefault(tag.rsplit("-r", 1)[0], a)
+    plain, online, frozen = first.get("plain", {}), first.get("online", {}), first.get("frozen", {})
+    if plain and online:
+        p, o = plain.get("parity_probe_nats"), online.get("parity_probe_nats")
+        tol = None if p is None else max(0.5 * p, 0.01)
+        v["parity probe online vs plain"] = {"plain": p, "online": o, "frozen": frozen.get("parity_probe_nats"),
+                                             "tolerance": tol,
+                                             "pass": None if None in (p, o) else abs(o - p) <= tol}
+        sys.path.insert(0, f"{WORKSPACE}/scripts/benchmarks/reference")
+        import rl_metrics  # noqa: PLC0415
+
+        gp = [_gap(a) for t, a in runs.items() if t.startswith("plain") and _gap(a) is not None]
+        go = [_gap(a) for t, a in runs.items() if t.startswith("online") and _gap(a) is not None]
+        if gp and go:
+            v["sampling_logp_difference online vs plain (kit check_logprob_gap)"] = {
+                **rl_metrics.check_logprob_gap(gp, go), "plain": gp, "online": go}
+    if online:
+        s = online.get("series", {})
+        ce, top1 = s.get("draft/ce") or [], s.get("draft/top1") or []
+        if len(ce) >= 6:
+            v["draft/ce falls"] = {"first3": _mean(ce[:3]), "last3": _mean(ce[-3:]), "pass": _mean(ce[-3:]) < _mean(ce[:3])}
+            v["draft/top1 rises"] = {"first3": _mean(top1[:3]), "last3": _mean(top1[-3:]),
+                                     "pass": _mean(top1[-3:]) > _mean(top1[:3])}
+        routes = online.get("routes", {})
+        pol = routes.get("/start_weight_update", {})
+        drf = routes.get("/start_draft_weight_update", {})
+        fin = routes.get("/finish_weight_update", {})
+        n_pol, n_drf = sum(pol.values()), sum(drf.values())
+        v["every draft session finishes"] = {
+            "policy_starts": pol, "draft_starts": drf, "finishes": fin, "pass": n_drf > 0 and n_drf == n_pol and
+            set(pol) == set(drf) == set(fin) == {"200"} and fin.get("200") == n_pol + n_drf}
+    v["ALL"] = all(x.get("pass") is True for x in v.values() if isinstance(x, dict))
+    return v
+
+
+def run_setting(plan: dict, budget_s: float, commit=lambda: None, root: str = "/cache/g2_poc") -> dict:
+    """Every arm of ``plan`` in order inside one container, each server + trainer launch bounded by ``budget_s``;
+    ``commit`` persists the output volume after each arm."""
+    t_start = time.monotonic()
+    deadline = t_start + budget_s
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    out = pathlib.Path(f"{root}/{plan['setting']}-{stamp}")
+    out.mkdir(parents=True, exist_ok=True)
+    config = str(out / "config.yaml")
+    pathlib.Path(config).write_text(setting_config_text(plan))
+    result: dict = {"plan": plan, "dir": str(out), "runs": {}}
+    result["host"] = {k: _sh(c, 60) for k, c in {
+        "gpus": "nvidia-smi --query-gpu=index,name,memory.total,driver_version --format=csv",
+        "topo": "nvidia-smi topo -m", "shm": "df -h /dev/shm", "cpu": "nproc; free -g"}.items()}
+    result["nccl"] = {"trainer": _sh("python3 /opt/halo/nccl_pin.py /opt/halo/uv.lock --verify", 120),
+                      "server": _sh(f"{VLLM_ENV} python /opt/halo/nccl_pin.py /opt/halo/uv.lock --verify", 120)}
+    head_model, head_rev = HEADS[plan["head"]]
+    result["prefetch"] = _sh([sys.executable, "-c",
+                              "import sys; from huggingface_hub import snapshot_download as s; "
+                              "[s(r, revision=v) for r, v in zip(sys.argv[1::2], sys.argv[2::2])]",
+                              MODEL, MODEL_REV, head_model, head_rev], 900)
+    commit()
+    print(json.dumps({k: v["rc"] for k, v in {**result["host"], **result["nccl"], "prefetch": result["prefetch"]}.items()}),
+          flush=True)
+    need = arm_minutes(plan) * 60 + 120
+    for arm, rnd in plan["sequence"]:
+        tag = f"{arm}-r{rnd}"
+        left = deadline - time.monotonic()
+        if left < need:
+            result["runs"][tag] = {"skipped": f"{left:.0f}s left, an arm needs ~{need:.0f}s"}
+            continue
+        print(f"=== {tag} ({left:.0f}s left)", flush=True)
+        result["runs"][tag] = run_arm(arm, tag, plan, out, deadline, config)
+        (out / "result.json").write_text(json.dumps(result, indent=1, default=str))
+        commit()
+    ran = {t: a for t, a in result["runs"].items() if "skipped" not in a}
+    result["summary"] = summary(ran)
+    result["verdict"] = verdict(ran, plan["steps"])
+    result["elapsed_s"] = round(time.monotonic() - t_start, 1)
+    (out / "result.json").write_text(json.dumps(result, indent=1, default=str))
+    commit()
+    return result

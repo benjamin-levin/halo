@@ -33,16 +33,31 @@ HEADS = {
 DRAFT_TOKENS = 3
 PORT = 8000
 SERVER_ARGS = ["--gpu-memory-utilization", "0.85", "--max-model-len", "2048"]
+# Arms: plain (no draft), frozen (the public head, never pushed), online (the head trained off the critical path,
+# rollout_draft_overlap, and pushed after each policy push), online_inline (trained inside the loss forward, as the
+# 2026-12-04 drift run did).
+ARMS = ("plain", "frozen", "online", "online_inline")
 ARM_ORDER = ("plain", "frozen", "online")
-STEPS = 10  # the base yaml's max_steps; a setting overrides it (setting_yaml)
+STEPS = 10  # the base yaml's max_steps; a setting overrides it (setting_config_text)
 
-# Settings of the G2 PoC. "ref": the recipe's own policy lr, 20 steps (the reference rl row's length), every arm three
-# times in rotated order, for samples/s with a noise band. "drift": the policy lr x10 and 30 steps, one round, so the
-# policy moves enough within the run that a frozen head's acceptance falls and an online head's should not.
+# Settings of the G2 PoC. step_s: the slowest arm's step wall, for the estimate; cap_min: the hard timeout.
+#   ref    the recipe's lr, 20 steps, 3 rotated rounds: samples/s with a noise band (GSM8K)
+#   drift  lr x10, 30 steps, 1 round (ran 2026-12-04: reward ~0.9, frozen decayed only ~3%)
+#   combo  DAPO-Math (reward well below 1, so most groups carry a gradient) at lr 1e-5, 20 steps, 3 rotated rounds
+#          of plain / frozen / online (overlap): drift and repeats in one job, worst case under $10
+GSM8K = {}
+# DAPO prompts run longer than GSM8K's: 512 prompt tokens (left-truncated past that), 512 completion as before.
+DAPO = {"dataset": "open-r1/DAPO-Math-17k-Processed:en", "prompt_field": "prompt", "answer_field": "solution",
+        "max_prompt_length": 512}
 SETTINGS = {
-    "ref": {"policy_lr": 1e-6, "steps": 20, "rounds": 3},
-    "drift": {"policy_lr": 1e-5, "steps": 30, "rounds": 1},
+    "ref": {"policy_lr": 1e-6, "steps": 20, "rounds": 3, "arms": ("plain", "frozen", "online_inline"),
+            "data": GSM8K, "step_s": 3.0, "cap_min": 60},
+    "drift": {"policy_lr": 1e-5, "steps": 30, "rounds": 1, "arms": ("plain", "frozen", "online_inline"),
+              "data": GSM8K, "step_s": 3.0, "cap_min": 30},
+    "combo": {"policy_lr": 1e-5, "steps": 20, "rounds": 3, "arms": ("plain", "frozen", "online"),
+              "data": DAPO, "step_s": 5.0, "cap_min": 60},
 }
+COLD_MIN = 5  # container start, image from cache, model + head prefetch
 
 
 def arm_sequence(rounds: int, arms: tuple[str, ...] = ARM_ORDER) -> list[tuple[str, int]]:
@@ -54,19 +69,38 @@ def arm_sequence(rounds: int, arms: tuple[str, ...] = ARM_ORDER) -> list[tuple[s
     return seq
 
 
-def setting_yaml(base_text: str, policy_lr: float, steps: int) -> str:
-    """The base recipe with the setting's policy learning rate and max_steps, so rl_metrics reads the same config the
-    trainer ran (it takes max_steps from the config file)."""
-    out = []
+def arm_minutes(setting: dict) -> float:
+    """One arm: server ready ~135 s, trainer start ~45 s, the steps, ~20 s of scoring and teardown (2026-12-04)."""
+    return (135 + 45 + setting["step_s"] * setting["steps"] + 20) / 60
+
+
+def est_minutes(setting: dict) -> float:
+    return COLD_MIN + len(arm_sequence(setting["rounds"], tuple(setting["arms"]))) * arm_minutes(setting)
+
+
+def timeout_s(setting: dict) -> int:
+    return int(setting["cap_min"] * 60)
+
+
+def setting_yaml(base_text: str, policy_lr: float, steps: int, data: dict | None = None) -> str:
+    """The base recipe with the setting's policy learning rate, max_steps and data keys (replaced where the base sets
+    them, appended otherwise), so rl_metrics reads the same config the trainer ran (it takes max_steps from it)."""
+    want = {"learning_rate": f"{policy_lr:g}", "max_steps": str(steps), **{k: str(v) for k, v in (data or {}).items()}}
+    out, seen = [], set()
     for line in base_text.splitlines():
-        if line.startswith("learning_rate:"):
-            line = f"learning_rate: {policy_lr:g}"
-        elif line.startswith("max_steps:"):
-            line = f"max_steps: {steps}"
+        key = line.split(":", 1)[0]
+        if ":" in line and not line.startswith((" ", "#", "-")) and key in want:
+            line = f"{key}: {want[key]}"
+            seen.add(key)
         out.append(line)
-    text = "\n".join(out) + "\n"
-    assert f"learning_rate: {policy_lr:g}" in text and f"max_steps: {steps}" in text, "base yaml lacks a key"
-    return text
+    out += [f"{k}: {v}" for k, v in want.items() if k not in seen]
+    return "\n".join(out) + "\n"
+
+
+def setting_config_text(plan: dict) -> str:
+    with open(CONFIG) as f:
+        return setting_yaml(f.read(), plan["policy_lr"], plan["steps"], plan.get("data"))
+
 
 # Dockerfile.vllm's server-release patches, installed at /opt/vllm_patches.
 PATCHES = ("sitecustomize.py", "vllm_layerwise_reload_patch.py", "vllm_weight_transfer_reinit_patch.py",
@@ -104,8 +138,10 @@ def arm_overrides(arm: str, head: str, draft_lr: float) -> list[str]:
     model, rev = HEADS[head]
     keys = ["--rollout_draft_method=eagle3", f"--rollout_draft_model={model}", f"--rollout_draft_revision={rev}",
             f"--rollout_draft_tokens={DRAFT_TOKENS}"]
-    if arm == "online":
+    if arm in ("online", "online_inline"):
         keys += ["--rollout_draft_online=true", f"--rollout_draft_learning_rate={draft_lr:g}"]
+    if arm == "online":
+        keys += ["--rollout_draft_overlap=true"]
     return keys
 
 
@@ -168,15 +204,31 @@ def probe_report(head: str, draft_lr: float) -> str:
     add("vLLM-side checks (stack, patches, EAGLE-3 taps, drafter loader, draft route, draft server args)",
         sh([VLLM_ENV, "python", f"{KIT}/probe_vllm.py", MODEL, json.dumps(draft_args)], 400))
     add("plain server args", sh([VLLM_ENV, "python", f"{KIT}/probe_vllm.py", MODEL, json.dumps(plain_args), "args-only"], 200))
-    arms = {arm: arm_overrides(arm, head, draft_lr) for arm in ARM_ORDER}
+    arms = {arm: arm_overrides(arm, head, draft_lr) for arm in ARMS}
     head_model, head_rev = HEADS[head]
     add("Halo-side checks (stack, online.py imports, config per arm, EAGLE-3 head)",
         sh(["python3", f"{KIT}/probe_halo.py", CONFIG, json.dumps(arms), head_model, head_rev], 600,
            cwd=WORKSPACE, env=env_with(PYTHONPATH=WORKSPACE, CUDA_VISIBLE_DEVICES="")))
     add("launch commands", {"cmd": "(dry run)", "rc": 0, "out": "\n".join(
         f"[{arm}] server:  {shlex.join(server_cmd(arm, head))}\n[{arm}] trainer: "
-        f"{shlex.join(trainer_cmd(arm, head, draft_lr, f'/cache/online_e2e/<stamp>/{arm}/run'))}" for arm in ARM_ORDER)})
+        f"{shlex.join(trainer_cmd(arm, head, draft_lr, f'/cache/online_e2e/<stamp>/{arm}/run'))}" for arm in ARMS)})
     add("torchrun present", sh("torchrun --help | head -3", 60))
+    # Each setting's config, as the container writes it, through the same parse and a first-row data check.
+    for name, st in SETTINGS.items():
+        path = f"/tmp/g2_poc_{name}.yaml"
+        with open(path, "w") as f:
+            f.write(setting_config_text({"policy_lr": st["policy_lr"], "steps": st["steps"], "data": st["data"]}))
+        sarms = {arm: arm_overrides(arm, head, draft_lr) for arm in st["arms"]}
+        add(f"setting {name}: config per arm + data", sh(["python3", f"{KIT}/probe_halo.py", path, json.dumps(sarms),
+                                                          head_model, head_rev, "--no-head"], 600, cwd=WORKSPACE,
+                                                         env=env_with(PYTHONPATH=WORKSPACE, CUDA_VISIBLE_DEVICES="")))
+    # The in-container driver side at its container paths: imports, launch commands, the analysis on a saved result.
+    add("container.py imports + analysis of a saved result", sh(
+        f"cd {KIT} && python3 -c 'import container, analyze, glob, json; "
+        f"assert container.WORKSPACE == \"{WORKSPACE}\"; "
+        f"[print(r, sorted(analyze.analyze(json.load(open(r)))[\"arms\"])) for r in "
+        f"sorted(glob.glob(\"{WORKSPACE}/research/g2-poc/results/*_result_*.json\"))]; "
+        f"print(container.server_cmd(\"online\", \"{head}\")[:3])'", 120))
     return "\n".join(report)
 
 
