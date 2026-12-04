@@ -1,0 +1,50 @@
+# Online GRPO on Qwen3-4B-Instruct-2507: one trainer GPU (1 rank, no TP/CP/PP) against one vLLM 0.32.0 server GPU in
+# the same container (~/fast/online_e2e.py). Recipe keys from examples/grpo/online/qwen3/online-grpo-qwen3-4b-smoke.yaml
+# plus the RL protocol block of scripts/benchmarks/reference/configs/gpt-oss-20b-online-grpo-ep2.yaml, so the kit's
+# rl_metrics.py reads it. The draft keys (rollout_draft_*) are added per arm on the command line.
+model_name_or_path: Qwen/Qwen3-4B-Instruct-2507
+model_revision: cdbee75f17c01a7cc42f958dc650907174af0554
+attn_implementation: flash_attention_2
+dataset: openai/gsm8k:main@train
+test_size: 0.01
+prompt_field: question
+system_prompt: Solve the problem step by step and put your final numeric answer in \boxed{}.
+rewards:
+- source: accuracy
+beta: 0.0
+num_iterations: 1
+epsilon: 0.2
+scale_rewards: group
+num_generations: 4
+temperature: 1.0
+loss_type: grpo
+per_device_train_batch_size: 16
+per_device_eval_batch_size: 4
+gradient_accumulation_steps: 1
+gradient_checkpointing: true
+gradient_checkpointing_kwargs:
+  use_reentrant: false
+learning_rate: 1.0e-06
+max_prompt_length: 256
+max_completion_length: 512
+use_vllm: true
+vllm_mode: server
+vllm_server_host: 127.0.0.1
+vllm_server_timeout: 600
+output_dir: /tmp/online-e2e-unset
+use_peft: false
+
+# --- RL protocol: as in every reference rl config ---
+max_steps: 10
+lr_scheduler_type: constant
+warmup_steps: 0
+seed: 42
+data_seed: 42
+eval_strategy: "no"
+eval_on_start: false
+save_strategy: "no"
+logging_steps: 1
+logging_first_step: true
+report_to: [tensorboard]
+log_phase_times: true
+vllm_importance_sampling_correction: true
