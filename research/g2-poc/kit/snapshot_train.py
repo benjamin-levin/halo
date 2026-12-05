@@ -36,7 +36,29 @@ def save_head(head, source_dir: Path, out_dir: Path) -> Path:
     return out_dir
 
 
+def _install_window() -> None:
+    """``G2_DRAFT_WINDOW=W``: the online head trains on the last W positions of each row only (the completion and the
+    context just before it). Its chain loss attends densely over the row, so a 16K-token row would need a 16K x 16K
+    mask and scores; the held taps are also cut (and copied, so the full activations are not kept alive) before the
+    step carries them. RoPE is relative, so the window's positions restarting at 0 change nothing inside it."""
+    window = int(os.environ.get("G2_DRAFT_WINDOW", "0") or 0)
+    if window <= 0:
+        return
+    from halo.models.draft import online_term
+
+    original_flush = online_term.DraftForwardTerm._flush
+
+    def _flush(self, target_logits):
+        pending = self._pending
+        if pending is not None and pending[0].size(1) > window:
+            self._pending = tuple(t[:, -window:].contiguous() for t in pending)
+        return original_flush(self, target_logits)
+
+    online_term.DraftForwardTerm._flush = _flush
+
+
 def _install() -> None:
+    _install_window()
     steps = {int(s) for s in os.environ.get("G2_SNAP_STEPS", "").split(",") if s.strip()}
     if not steps:
         return

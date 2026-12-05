@@ -125,6 +125,32 @@ SETTINGS["drift_clean"] = {
              "beta": 0.04, "mask_truncated_completions": "true", "rewards": CLEAN_REWARDS},
     # Live frozen arm after the online arm and its replay, for in-run decay (no snapshots, no saves).
     "arms": ("online", "frozen"), "sequence": (("online", 1), ("frozen", 1)), "step_s": 2.2, "cap_min": 60}
+# "long-document drift proof" (2026-12-05, prepared, not launched): grounded QA over long documents with a verbatim
+# citation (kit/longdoc_data.py, halo/rewards/graders/citation.py). SQuAD questions hidden among distractor paragraphs
+# at 4K / 8K / 16K tokens for training; replay on held-out documents at 4K / 16K / 32K. The release answers in prose;
+# the reward wants "Answer: ..." then "Evidence: [Pk] \"<verbatim span>\"" as the last two lines, so RL changes both
+# the template and how much is copied verbatim from deep context. Guards from drift_clean: beta 0.04, truncated
+# completions masked, nothing after the evidence line pays. 32K is replay-only: one trainer H100 holds the policy, its
+# AdamW state and the KL reference (~58 GB) and cannot also hold 2 x 32K-token rows of activations.
+LONGDOC_DIR = "/cache/longdoc/v1"
+LONGDOC_SYSTEM = (
+    "Answer the question using the document. End your reply with exactly these two lines:\n"
+    "Answer: <short answer>\n"
+    'Evidence: [P<n>] "<a short span copied word for word from paragraph P<n> that contains the answer>"'
+)
+SETTINGS["longdoc"] = {
+    "policy_lr": 5e-6, "steps": 48, "rounds": 1, "arms": ("online",), "sequence": (("online", 1),),
+    "data": {"dataset": f"{LONGDOC_DIR}/train.jsonl", "prompt_field": "prompt", "answer_field": "answer",
+             "system_prompt": json.dumps(LONGDOC_SYSTEM), "rewards": "[{source: citation}]",
+             "max_prompt_length": 16896, "max_completion_length": 192, "beta": 0.04,
+             "mask_truncated_completions": "true", "per_device_train_batch_size": 2,
+             "gradient_accumulation_steps": 8, "save_strategy": "steps", "save_steps": 16, "save_only_model": "true"},
+    "draft_extra": ("--rollout_draft_push_every=2",), "push_every": 2, "draft_window": 2048,
+    "snapshot_steps": (16, 32, 48), "replay_plain_steps": (0, 48),
+    "longdoc": {"dir": LONGDOC_DIR, "train_per_bucket": 88, "replay_per_bucket": 16},
+    "replay_sets": ((4096, 4), (16384, 4), (32768, 4)), "replay_system": LONGDOC_SYSTEM,
+    "server_max_len": 17408, "replay_max_len": 33792, "replay_launch_min": 4.5,
+    "step_s": 18.0, "cap_min": 60}
 SETTINGS["entry"] = {"policy_lr": 1e-6, "steps": 20, "rounds": 3, "arms": ("plain", "online", "frozen"),
                      "data": {}, "entry": True, "push_every": 2, "step_s": 2.5, "cap_min": 55}
 # The cheapest clean answer to "online (threaded launch, push every 2) vs frozen": the two drafting arms only, x3.
@@ -161,7 +187,7 @@ def est_minutes(setting: dict) -> float:
     replay = 0.0
     if setting.get("snapshot_steps"):
         launches = 2 + 2 * len(setting["snapshot_steps"]) + (len(setting.get("replay_plain_steps", ())) - 1)
-        replay = len(setting["snapshot_steps"]) + -(-launches // 2) * 2.4
+        replay = len(setting["snapshot_steps"]) + -(-launches // 2) * setting.get("replay_launch_min", 2.4)
     return COLD_MIN + len(setting_sequence(setting)) * arm_minutes(setting) + replay
 
 
@@ -257,9 +283,10 @@ def decode_bench(root: str):
     return module
 
 
-def server_cmd(arm: str, head: str, root: str = WORKSPACE) -> list[str]:
+def server_cmd(arm: str, head: str, root: str = WORKSPACE, max_len: int = 2048) -> list[str]:
     db = decode_bench(root)
-    cfg = {"port": PORT, "server_args": SERVER_ARGS, "revision": MODEL_REV}
+    args = SERVER_ARGS[:-1] + [str(max_len)]  # --max-model-len is SERVER_ARGS' last value
+    cfg = {"port": PORT, "server_args": args, "revision": MODEL_REV}
     return [VLLM_ENV, "vllm", "serve", MODEL, *db._process_args(cfg, None if arm == "plain" else draft_spec(head))]
 
 
@@ -318,8 +345,14 @@ def probe_report(head: str, draft_lr: float) -> str:
     # Each setting's config, as the container writes it, through the same parse and a first-row data check.
     for name, st in SETTINGS.items():
         path = f"/tmp/g2_poc_{name}.yaml"
+        data = dict(st["data"])
+        if st.get("longdoc"):  # the probe's small build stands in for the volume's dataset
+            add("longdoc: small deterministic build (SQuAD slice, Qwen tokenizer)", sh(
+                ["python3", f"{KIT}/longdoc_data.py", "/tmp/longdoc_probe", "--small", "--train-per-bucket", "2",
+                 "--replay-per-bucket", "4"], 900, env=env_with(CUDA_VISIBLE_DEVICES="")))
+            data["dataset"] = "/tmp/longdoc_probe/train.jsonl"
         with open(path, "w") as f:
-            f.write(setting_config_text({"policy_lr": st["policy_lr"], "steps": st["steps"], "data": st["data"]}))
+            f.write(setting_config_text({"policy_lr": st["policy_lr"], "steps": st["steps"], "data": data}))
         sarms = {arm: arm_overrides(arm, head, draft_lr) for arm in st["arms"]}
         add(f"setting {name}: config per arm + data", sh(["python3", f"{KIT}/probe_halo.py", path, json.dumps(sarms),
                                                           head_model, head_rev, "--no-head"], 600, cwd=WORKSPACE,

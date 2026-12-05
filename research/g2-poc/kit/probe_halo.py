@@ -84,7 +84,10 @@ def data(config_path):
     spec = cfg["dataset"]
     name, _, split = spec.partition("@")
     name, _, subset = name.partition(":")
-    rows = load_dataset(name, subset or None, split=split or "train", streaming=True)
+    if spec.endswith((".jsonl", ".json")):
+        rows = load_dataset("json", data_files=spec, split="train", streaming=True)
+    else:
+        rows = load_dataset(name, subset or None, split=split or "train", streaming=True)
     row = next(iter(rows))
     fields = [cfg.get("prompt_field", "prompt"), cfg.get("answer_field", "answer")]
     missing = [f for f in fields if f not in row]

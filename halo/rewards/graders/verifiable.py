@@ -6,6 +6,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, ClassVar
 
+from halo.rewards.graders.citation import CitationTerm, citation_reward
 from halo.rewards.graders.matching import extract_last_boxed
 from halo.rewards.terms import JudgeTerm, RewardModelTerm, RewardTerm, WhiteCircleTerm, sources_of
 
@@ -80,5 +81,9 @@ def _format_grader(term: FormatTerm):
     return grader
 
 
-RLVR_GRADERS = {AccuracyTerm: lambda term: accuracy_reward, FormatTerm: _format_grader}
-RLVR_REWARD_SOURCES = sources_of(AccuracyTerm, FormatTerm, JudgeTerm, RewardModelTerm, WhiteCircleTerm)
+RLVR_GRADERS = {
+    AccuracyTerm: lambda term: accuracy_reward,
+    FormatTerm: _format_grader,
+    CitationTerm: lambda term: citation_reward,
+}
+RLVR_REWARD_SOURCES = sources_of(AccuracyTerm, FormatTerm, CitationTerm, JudgeTerm, RewardModelTerm, WhiteCircleTerm)

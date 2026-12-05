@@ -28,29 +28,30 @@ SERVED = "policy"
 MODES = ("plain", "frozen", "online")
 
 
-def load_prompts(path: str = PROMPTS) -> list[str]:
-    return [json.loads(line)["question"] for line in Path(path).read_text().splitlines() if line.strip()]
+def load_prompts(path: str = PROMPTS, field: str = "question") -> list[str]:
+    return [json.loads(line)[field] for line in Path(path).read_text().splitlines() if line.strip()]
 
 
-def round_requests(prompts: list[str], index: int, max_tokens: int, seed_base: int = 1000) -> list[dict]:
+def round_requests(prompts: list[str], index: int, max_tokens: int, seed_base: int = 1000,
+                   system: str = SYSTEM) -> list[dict]:
     """Round ``index``: prompts [4i, 4i+4), 4 samples each, one request per sample with its own fixed seed."""
     out = []
     for p in range(index * PROMPTS_PER_ROUND, (index + 1) * PROMPTS_PER_ROUND):
         for j in range(SAMPLES):
             out.append({"model": SERVED, "temperature": 1.0, "top_p": 1.0, "max_tokens": max_tokens, "n": 1,
                         "seed": seed_base + p * SAMPLES + j,
-                        "messages": [{"role": "system", "content": SYSTEM},
+                        "messages": [{"role": "system", "content": system},
                                      {"role": "user", "content": prompts[p % len(prompts)]}]})
     return out
 
 
-def server_args(model: str, port: int, draft: dict | None) -> list[str]:
+def server_args(model: str, port: int, draft: dict | None, max_len: int = 2048) -> list[str]:
     """``vllm serve`` as the training rollouts ran it (decode_bench's flags, prefix caching off), every snapshot under
     one served name, bf16 whatever the checkpoint stores."""
     args = [model, "--port", str(port), "--dtype", "bfloat16", "--served-model-name", SERVED,
             "--weight-transfer-config", '{"backend": "nccl"}', "--moe-backend", "triton",
             "--return-tokens-as-token-ids", "--logprobs-mode", "processed_logprobs", "--no-enable-prefix-caching",
-            "--gpu-memory-utilization", "0.85", "--max-model-len", "2048",
+            "--gpu-memory-utilization", "0.85", "--max-model-len", str(max_len),
             "--tokenizer", MODEL, "--tokenizer-revision", MODEL_REV]
     if model == MODEL:
         args += ["--revision", MODEL_REV]
@@ -91,9 +92,11 @@ def _round(url: str, requests: list[dict], db) -> dict:
     lengths = [int(r["usage"]["completion_tokens"]) for r in replies]
     texts = [str(r["choices"][0]["message"].get("content") or "") for r in replies]
     acc = db.acceptance_from(before, after)
+    lat = db.latency_from(before, after)  # the server's own decode view: prefill time is not in these
     return {"seconds": seconds, "tokens": sum(lengths), "max_len": max(lengths), "mean_len": sum(lengths) / len(lengths),
             "tok_s": sum(lengths) / seconds, "ms_per_decode_step": 1000 * seconds / max(lengths),
             "acceptance_length": acc.get("acceptance_length"), "per_position": acc.get("per_position"),
+            "server_itl_ms": lat.get("server_itl_ms"), "decode_ms_per_token": lat.get("decode_ms_per_token"),
             "rep4": sum(_rep4(t) for t in texts) / len(texts),
             "clipped": sum(1 for r in replies if r["choices"][0].get("finish_reason") == "length") / len(replies)}
 
@@ -105,11 +108,13 @@ def _rep4(text: str) -> float:
 
 
 def run_launch(step: int, mode: str, model: str, draft: dict | None, gpu: int, out_dir: Path, max_tokens: int,
-               deadline: float, db) -> dict:
+               deadline: float, db, sets: list[dict] | None = None, system: str = SYSTEM, max_len: int = 2048) -> dict:
+    """One server for (step, mode); without ``sets`` the GSM8K test prompts, with them each set's prompts in turn
+    (``{name, path, rounds}``, rows with a ``prompt`` field), rounds recorded per set."""
     port = 8000 + gpu
     url = f"http://127.0.0.1:{port}"
     log = out_dir / f"server-s{step}-{mode}.log"
-    cmd = server_args(model, port, draft)
+    cmd = server_args(model, port, draft, max_len)
     res: dict = {"step": step, "mode": mode, "gpu": gpu, "cmd": " ".join(cmd)}
     t0 = time.monotonic()
     proc = subprocess.Popen(cmd, stdout=log.open("w"), stderr=subprocess.STDOUT, start_new_session=True,
@@ -117,12 +122,23 @@ def run_launch(step: int, mode: str, model: str, draft: dict | None, gpu: int, o
     try:
         db._wait_ready(url, proc, min(900, deadline - time.monotonic() - 60))
         res["ready_s"] = round(time.monotonic() - t0, 1)
-        prompts = load_prompts()
-        rounds = len(prompts) // PROMPTS_PER_ROUND
-        for w in range(WARMUP_ROUNDS):  # other seeds, same shapes
-            _round(url, round_requests(prompts, w, max_tokens, seed_base=90_000), db)
-        res["rounds"] = [_round(url, round_requests(prompts, i, max_tokens), db) for i in range(rounds)
-                         if time.monotonic() < deadline - 60]
+        if not sets:
+            prompts = load_prompts()
+            rounds = len(prompts) // PROMPTS_PER_ROUND
+            for w in range(WARMUP_ROUNDS):  # other seeds, same shapes
+                _round(url, round_requests(prompts, w, max_tokens, seed_base=90_000), db)
+            res["rounds"] = [_round(url, round_requests(prompts, i, max_tokens), db) for i in range(rounds)
+                             if time.monotonic() < deadline - 60]
+        else:
+            res["sets"] = {}
+            for k, spec in enumerate(sets):
+                prompts = load_prompts(spec["path"], "prompt")
+                if k == 0:  # one warm-up round (other seeds) on the shortest set: graphs and kernels, not prefill
+                    _round(url, round_requests(prompts, 0, max_tokens, seed_base=90_000, system=system), db)
+                res["sets"][spec["name"]] = [
+                    _round(url, round_requests(prompts, i, max_tokens, system=system), db)
+                    for i in range(min(spec["rounds"], len(prompts) // PROMPTS_PER_ROUND))
+                    if time.monotonic() < deadline - 60]
     except Exception as e:  # noqa: BLE001
         res["error"] = f"{type(e).__name__}: {e}"
     finally:
@@ -138,12 +154,13 @@ def run_launch(step: int, mode: str, model: str, draft: dict | None, gpu: int, o
             except ProcessLookupError:
                 pass
     res["wall_s"] = round(time.monotonic() - t0, 1)
-    print(f"[replay] step {step} {mode} gpu{gpu}: {len(res.get('rounds', []))} rounds, {res.get('error', 'ok')}",
-          flush=True)
+    done = len(res.get("rounds", [])) or {k: len(v) for k, v in res.get("sets", {}).items()}
+    print(f"[replay] step {step} {mode} gpu{gpu}: {done} rounds, {res.get('error', 'ok')}", flush=True)
     return res
 
 
-def run(snapshots: dict[int, dict], head: str, out_dir: Path, max_tokens: int, deadline: float, gpus=(0, 1)) -> dict:
+def run(snapshots: dict[int, dict], head: str, out_dir: Path, max_tokens: int, deadline: float, gpus=(0, 1),
+        sets: list[dict] | None = None, system: str = SYSTEM, max_len: int = 2048) -> dict:
     """Each snapshot's launches on one GPU in turn (so its modes compare on the same card); snapshots spread over
     ``gpus`` by greedy load, each GPU's queue in its own thread."""
     sys.path.insert(0, f"{WORKSPACE}/scripts/benchmarks/rollout_draft")
@@ -169,7 +186,7 @@ def run(snapshots: dict[int, dict], head: str, out_dir: Path, max_tokens: int, d
                 continue
             snap = snapshots[step]
             r = run_launch(step, mode, snap["model"], mode_draft(mode, head, snap.get("head")), g, out_dir,
-                           max_tokens, deadline, db)
+                           max_tokens, deadline, db, sets=sets, system=system, max_len=max_len)
             with lock:
                 results.append(r)
 
@@ -178,8 +195,14 @@ def run(snapshots: dict[int, dict], head: str, out_dir: Path, max_tokens: int, d
         t.start()
     for t in threads:
         t.join()
-    return {"queues": {str(g): q for g, q in queues.items()}, "launches": results, "summary": summarize(results),
-            "trends": trends(results)}
+    if not sets:
+        return {"queues": {str(g): q for g, q in queues.items()}, "launches": results,
+                "summary": summarize(results), "trends": trends(results)}
+    per_set = {spec["name"]: [{"step": r["step"], "mode": r["mode"], "rounds": r.get("sets", {}).get(spec["name"], [])}
+                              for r in results if "skipped" not in r] for spec in sets}
+    return {"queues": {str(g): q for g, q in queues.items()}, "launches": results,
+            "summary": {name: summarize(items) for name, items in per_set.items()},
+            "trends": {name: trends(items) for name, items in per_set.items()}}
 
 
 def _paired(a: list[dict], b: list[dict], key: str) -> dict:
@@ -199,12 +222,12 @@ def summarize(results: list[dict]) -> dict:
         rounds = r["rounds"]
         out[f"step {step} {mode}"] = {k: band([x.get(k) for x in rounds]) for k in
                                       ("acceptance_length", "tok_s", "ms_per_decode_step", "mean_len", "rep4",
-                                       "clipped")}
+                                       "clipped", "server_itl_ms", "decode_ms_per_token")}
     for step in sorted({s for s, _ in by}):
         frozen, online, plain = by.get((step, "frozen")), by.get((step, "online")), by.get((step, "plain"))
         if frozen and online:
             out[f"step {step} online - frozen"] = {k: _paired(online["rounds"], frozen["rounds"], k) for k in
-                                                   ("acceptance_length", "tok_s", "ms_per_decode_step")}
+                                                   ("acceptance_length", "tok_s", "ms_per_decode_step", "server_itl_ms")}
         for name, side in (("frozen", frozen), ("online", online)):
             if plain and side:
                 out[f"step {step} {name} - plain"] = {k: _paired(side["rounds"], plain["rounds"], k) for k in
@@ -218,11 +241,11 @@ def trends(results: list[dict]) -> dict:
     by = {(r["step"], r["mode"]): r["rounds"] for r in results if r.get("rounds")}
     out: dict = {}
     for mode in ("frozen", "online"):
-        for key in ("acceptance_length", "ms_per_decode_step", "tok_s"):
+        for key in ("acceptance_length", "ms_per_decode_step", "tok_s", "server_itl_ms"):
             pts = [(s, x[key]) for (s, m), rounds in by.items() if m == mode or (mode == "online" and s == 0
                    and m == "frozen") for x in rounds if x.get(key) is not None]
             out[f"{mode} {key} per step"] = slope(pts)
-    for key in ("acceptance_length", "ms_per_decode_step", "tok_s"):
+    for key in ("acceptance_length", "ms_per_decode_step", "tok_s", "server_itl_ms"):
         pts = []
         for (s, m), rounds in by.items():
             if m != "frozen":

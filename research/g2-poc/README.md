@@ -4,6 +4,61 @@ Branch `g2-poc` (from `spec-core` 061a1f5d). The `drift` setting ran once on 202
 "Already measured" come from `~/fast/online_e2e.py` (same kit, 2026-12-02), which this driver extends. The overlap
 code is CPU-tested only.
 
+## Long-document drift proof (prepared 2026-12-05, not run; `--setting longdoc`, launch `sh /tmp/g2l.sh`)
+
+**Task: grounded QA over long documents with a verbatim citation.**
+- The builder is `kit/longdoc_data.py` (deterministic, CPU, Qwen tokenizer).
+- Each SQuAD v1.1 question's own paragraph is hidden among distractor paragraphs from other articles, numbered
+  `[P1]..[Pn]` one per line, and grown to a bucket.
+- Training uses SQuAD train at 4K / 8K / 16K tokens, interleaved: 88 rows per bucket.
+- Replay uses held-out SQuAD validation at 4K / 16K / 32K: 16 documents each.
+- The required ending is `Answer: <short answer>` followed by `Evidence: [Pk] "<span copied word for word>"`.
+
+**Reward `citation`** (`halo/rewards/graders/citation.py`; `halo/rewards` is not a protected path):
+- half for the answer: SQuAD-normalized exact match against any reference;
+- half for the citation: the quote is verbatim in the paragraph it names, holds a reference answer, and is 8-400
+  characters long;
+- zero unless the template ends the completion.
+
+Unit tests cover a fabricated or paraphrased quote, the right quote under the wrong or unknown tag, a quote without
+the answer, padding after the evidence, the template not last, a missing or malformed template, an over-long quote,
+and quotes that themselves hold quote marks. The local probe also grades real built rows: a perfect citation scores
+1, a wrong tag 0.5, padding 0, a fabricated quote 0.5.
+
+The guards from drift_clean are kept: `beta 0.04`, `mask_truncated_completions`, a 192-token completion budget.
+lr is 5e-6.
+
+**Feasibility:**
+- **Context:** Qwen3-4B-Instruct-2507 has `max_position_embeddings` 262144, so 32K is native.
+- **Public head:** config 40960 positions, rope_theta 1e6; trained by SpecForge on EagleChat, which is short chat,
+  so 32K is far outside what it saw. Its replay acceptance by bucket at step 0 measures that.
+- **Trainer memory** (one H100) for 16K rows at micro-batch 2:
+  - about 45-48 GiB for the policy and its AdamW state (from the earlier runs);
+  - plus about 8 GiB for the KL reference;
+  - plus about 6 GiB of checkpointed activations;
+  - plus about 2 GiB of recompute peak;
+  - plus about 3 GiB for the online head;
+  - about 64-67 GiB in total. Logits are computed for the completion rows only.
+- **No 32K training rows:** 2 x 32K rows add about 6+ GiB more, leaving no margin, so 32K is replay-only.
+- **Batch shape:** `per_device_train_batch_size 2` x `gradient_accumulation_steps 8` still gives 16 completions
+  per step (4 prompts x 4).
+- **Online head window:** it trains on each row's last 2048 positions (`G2_DRAFT_WINDOW`, a kit-side patch in
+  `kit/snapshot_train.py`). Its chain loss attends densely, and a 16K row would need a 16K x 16K mask per chain
+  step. The crop also keeps the held taps small.
+- **Servers:** the training server runs at `--max-model-len 17408`, which holds KV for 16 rows of 17K, about
+  40 GB. Replay servers run at 33792, where KV fits about 11 rows of 32K at once and vLLM queues the rest.
+- **Decode metric at long context:** the round's wall time is dominated by prefill, so replay also records the
+  server's own inter-token latency (`server_itl_ms`). That is the decode metric to read at 16K and 32K.
+
+**Plan:**
+- 48 steps, with snapshots at 16 / 32 / 48 plus step 0.
+- Replay at every snapshot over all three buckets in the same server launch (4 rounds per bucket): frozen and
+  online every time, no-draft at steps 0 and 48. That is 9 launches over the 2 GPUs.
+- Expected about 48 min, about **$8.0**; the hard timeout of 60 min puts the worst case at **$9.92**.
+- Step time is the big unknown (estimated about 18 s at a 9K-token mean). If it runs slower, the inner deadline
+  skips the last replay launches rather than overrunning. Steps were sized to fit, not buckets or replay.
+- The dataset is built in the job on the volume (`/cache/longdoc/v1`, sha printed) and reused by later runs.
+
 ## Drift proof, clean rerun (2026-12-04, "rerun clean", 32.0 min, $5.28; `results/g2_poc_drift_clean_result_20261204-214759.json`, chart data `results/drift_clean_chart.json`)
 
 The drift_proof run, with the reward hack closed using Halo/TRL options only (no protected-path edit):

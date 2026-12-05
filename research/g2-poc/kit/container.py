@@ -127,14 +127,14 @@ def run_arm(arm: str, tag: str, plan: dict, out: pathlib.Path, deadline: float, 
                                                                         str(run_dir), config)
     if not plan.get("entry") and arm in ("online", "online_inline"):
         tcmd += list(plan.get("draft_extra", ()))  # e.g. the entry's push every 2
-    res: dict = {"arm": arm, "tree": tree, "env": tree_env, "server_cmd": shlex.join(server_cmd(arm, plan["head"])),
+    res: dict = {"arm": arm, "tree": tree, "env": tree_env, "server_cmd": shlex.join(server_cmd(arm, plan["head"], max_len=plan.get("server_max_len", 2048))),
                  "trainer_cmd": shlex.join(tcmd)}
     print(f"[{tag}] server: {res['server_cmd']}\n[{tag}] trainer: {res['trainer_cmd']}", flush=True)
     t0 = time.monotonic()
     server = trainer = None
     poller = None
     try:
-        server = subprocess.Popen(server_cmd(arm, plan["head"]), stdout=server_log.open("w"), stderr=subprocess.STDOUT,
+        server = subprocess.Popen(server_cmd(arm, plan["head"], max_len=plan.get("server_max_len", 2048)), stdout=server_log.open("w"), stderr=subprocess.STDOUT,
                                   env=_env(CUDA_VISIBLE_DEVICES="0", VLLM_CACHE_ROOT="/tmp/vllm-cache", **_NCCL),
                                   start_new_session=True)
         db._wait_ready(f"http://127.0.0.1:{PORT}", server, min(900, deadline - time.monotonic() - 300))
@@ -149,7 +149,8 @@ def run_arm(arm: str, tag: str, plan: dict, out: pathlib.Path, deadline: float, 
             # pushed with each snapshotted policy step.
             tcmd = [KIT + "/snapshot_train.py" if c == "scripts/training/grpo/online.py" else c for c in tcmd]
             head_model, head_rev = HEADS[plan["head"]]
-            snap_env = {"G2_SNAP_STEPS": ",".join(str(x) for x in plan["snapshot_steps"]),
+            snap_env = {"G2_DRAFT_WINDOW": str(plan.get("draft_window", 0)),
+                        "G2_SNAP_STEPS": ",".join(str(x) for x in plan["snapshot_steps"]),
                         "G2_SNAP_DIR": str(arm_dir / "heads"), "G2_HEAD": head_model, "G2_HEAD_REV": head_rev}
         res["trainer_cmd"] = shlex.join(tcmd)
         trainer = subprocess.Popen(tcmd, stdout=trainer_log.open("w"), stderr=subprocess.STDOUT, cwd=tree,
@@ -352,7 +353,25 @@ def _replay(plan: dict, out: pathlib.Path, ran: dict, deadline: float) -> dict:
     snaps = replay_snapshots(plan, out, tag)
     max_tokens = int(plan["data"].get("max_completion_length", 512))
     print(f"=== replay of {tag}: snapshots {sorted(snaps)} ({deadline - time.monotonic():.0f}s left)", flush=True)
-    return {"snapshots": snaps, **replay.run(snaps, plan["head"], out / "replay", max_tokens, deadline)}
+    extra = {}
+    if plan.get("replay_sets"):
+        d = plan["longdoc"]["dir"]
+        extra = {"sets": [{"name": str(b), "path": f"{d}/replay_{b}.jsonl", "rounds": n} for b, n in plan["replay_sets"]],
+                 "system": plan["replay_system"], "max_len": plan["replay_max_len"]}
+    return {"snapshots": snaps, **replay.run(snaps, plan["head"], out / "replay", max_tokens, deadline, **extra)}
+
+
+def build_longdoc(plan: dict, commit=lambda: None) -> dict:
+    """The long-document dataset on the volume (deterministic; built once, reused by later runs)."""
+    spec = plan["longdoc"]
+    done = pathlib.Path(spec["dir"]) / "DONE"
+    if done.exists():
+        return {"cached": done.read_text().strip()}
+    r = _sh([sys.executable, f"{KIT}/longdoc_data.py", spec["dir"], "--train-per-bucket", str(spec["train_per_bucket"]),
+             "--replay-per-bucket", str(spec["replay_per_bucket"])], 1800)
+    print(r["out"][-2000:], flush=True)
+    commit()
+    return {"rc": r["rc"], "out": r["out"][-3000:]}
 
 
 def run_setting(plan: dict, budget_s: float, commit=lambda: None, root: str = "/cache/g2_poc") -> dict:
@@ -363,9 +382,13 @@ def run_setting(plan: dict, budget_s: float, commit=lambda: None, root: str = "/
     stamp = time.strftime("%Y%m%d-%H%M%S")
     out = pathlib.Path(f"{root}/{plan['setting']}-{stamp}")
     out.mkdir(parents=True, exist_ok=True)
+    if plan.get("longdoc"):
+        longdoc = build_longdoc(plan, commit)
     config = str(out / "config.yaml")
     pathlib.Path(config).write_text(setting_config_text(plan))
     result: dict = {"plan": plan, "dir": str(out), "runs": {}}
+    if plan.get("longdoc"):
+        result["longdoc"] = longdoc
     result["host"] = {k: _sh(c, 60) for k, c in {
         "gpus": "nvidia-smi --query-gpu=index,name,memory.total,driver_version --format=csv",
         "topo": "nvidia-smi topo -m", "shm": "df -h /dev/shm", "cpu": "nproc; free -g"}.items()}

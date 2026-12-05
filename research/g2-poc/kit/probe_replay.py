@@ -127,6 +127,86 @@ def drift_clean_checks():
     assert cfg["beta"] == 0.04 and cfg["mask_truncated_completions"] is True and cfg["max_completion_length"] == 160
 
 
+def longdoc_rows():
+    import re
+
+    from transformers import AutoTokenizer
+
+    from halo.rewards.graders.citation import citation_score, paragraphs
+    from longdoc_data import MODEL, MODEL_REV
+
+    tok = AutoTokenizer.from_pretrained(MODEL, revision=MODEL_REV)
+    base = Path("/tmp/longdoc_probe")
+    assert (base / "DONE").exists(), "the small build did not run"
+    for name, buckets in (("train.jsonl", (4096, 8192, 16384)), ("replay_4096.jsonl", (4096,)),
+                          ("replay_16384.jsonl", (16384,)), ("replay_32768.jsonl", (32768,))):
+        rows = [json.loads(line) for line in (base / name).read_text().splitlines()]
+        assert {r["bucket"] for r in rows} == set(buckets), (name, {r["bucket"] for r in rows})
+        for r in rows:
+            n = len(tok(r["prompt"], add_special_tokens=False)["input_ids"])
+            assert r["bucket"] - 2000 < n <= r["bucket"] - 400, (name, r["bucket"], n)
+            paras = paragraphs(r["prompt"])
+            gold = paras[int(r["gold_tag"][1:])]
+            answer = r["answer"].split("|||")[0]
+            assert answer in gold, (answer, gold[:80])
+            # A perfect completion: the sentence of the gold paragraph that holds the answer, quoted verbatim.
+            sentence = next(s for s in re.split(r"(?<=[.!?]) ", gold) if answer in s)[:390]
+            if len(sentence) < 8:
+                sentence = gold[max(0, gold.index(answer) - 20): gold.index(answer) + len(answer) + 20]
+            good = f'Some reasoning.\nAnswer: {answer}\nEvidence: [{r["gold_tag"]}] "{sentence}"'
+            other = 1 if r["gold_tag"] != "P1" else 2
+            assert citation_score(good, r["prompt"], r["answer"]) == 1.0, good[-200:]
+            assert citation_score(good.replace(f'[{r["gold_tag"]}]', f"[P{other}]"), r["prompt"], r["answer"]) == 0.5
+            assert citation_score(good + "\nwait wait wait", r["prompt"], r["answer"]) == 0.0
+            assert citation_score(good.replace(sentence, sentence[::-1]), r["prompt"], r["answer"]) == 0.5
+        print("INFO", name, len(rows), "rows; prompt tokens", sorted(
+            len(tok(r["prompt"], add_special_tokens=False)["input_ids"]) for r in rows))
+
+
+def longdoc_window():
+    import os
+
+    import torch
+    from transformers import LlamaConfig, LlamaForCausalLM
+
+    os.environ["G2_DRAFT_WINDOW"] = "6"
+    import snapshot_train
+    from halo.models.draft.eagle3_head import Eagle3DraftHead
+    from halo.models.draft.online_term import DraftForwardTerm
+
+    snapshot_train._install_window()
+    cfg = {"hidden_size": 32, "num_attention_heads": 4, "num_key_value_heads": 2, "head_dim": 8,
+           "intermediate_size": 64, "rms_norm_eps": 1e-5, "rope_theta": 1e4, "draft_vocab_size": 32,
+           "eagle_config": {"eagle_aux_hidden_state_layer_ids": [1, 2, 3]}}
+    torch.manual_seed(0)
+    model = LlamaForCausalLM(LlamaConfig(vocab_size=64, hidden_size=32, intermediate_size=64, num_hidden_layers=5,
+                                         num_attention_heads=4, num_key_value_heads=2)).train()
+    head = Eagle3DraftHead(cfg, 64)
+    term = DraftForwardTerm(model, head, (1, 2, 3), chain_steps=3, deferred=True)
+    ids = torch.randint(0, 64, (2, 20))
+    model(input_ids=ids, attention_mask=torch.ones_like(ids), labels=ids).loss.backward()
+    (held,) = term._queue
+    assert held[0].shape == (2, 6) and held[3].shape[1] == 6, [t.shape for t in held if t is not None]
+    assert held[3].storage().size() == held[3].numel(), "the crop still shares the full activations"
+
+
+def longdoc_replay_plan():
+    import replay
+    from e2e_common import SETTINGS
+
+    st = SETTINGS["longdoc"]
+    snaps = {0: {"model": "release"}, **{s: {"model": f"c{s}", "head": f"h{s}", "plain": s in st["replay_plain_steps"]}
+                                         for s in st["snapshot_steps"]}}
+    launches = replay.plan_launches(snaps)
+    assert len(launches) == 2 + 2 * len(st["snapshot_steps"]) + 1, launches
+    prompts = replay.load_prompts("/tmp/longdoc_probe/replay_32768.jsonl", "prompt")
+    reqs = replay.round_requests(prompts, 0, 192, system=st["replay_system"])
+    assert reqs[0]["messages"][0]["content"].startswith("Answer the question") and len(reqs) == 16
+    args = replay.server_args("release", 8000, None, st["replay_max_len"])
+    assert args[args.index("--max-model-len") + 1] == "33792"
+    assert all(s % st["push_every"] == 0 for s in st["snapshot_steps"])
+
+
 def drift_proof_plan():
     import replay
     from e2e_common import SETTINGS
@@ -150,4 +230,7 @@ if __name__ == "__main__":
     check("replay summary (paired online - frozen)", summary_shape)
     check("drift_proof: 6 snapshots, 13 launches, max tokens 192", drift_proof_plan)
     check("drift_clean: completion check reads logged parquet, rep4 flags a loop, reward pattern", drift_clean_checks)
+    check("longdoc: built rows fit their buckets, hold the answer, and grade (with the hack cases)", longdoc_rows)
+    check("longdoc: the draft window crops the held capture", longdoc_window)
+    check("longdoc: replay sets, system prompt, 32K server, launch plan", longdoc_replay_plan)
     print(json.dumps({"done": True}))
