@@ -4,6 +4,88 @@ Branch `g2-poc` (from `spec-core` 061a1f5d). The `drift` setting ran once on 202
 "Already measured" come from `~/fast/online_e2e.py` (same kit, 2026-12-02), which this driver extends. The overlap
 code is CPU-tested only.
 
+## Long-document drift proof: result (2026-12-05, 49.9 min, ~$8.25)
+
+Files: `results/g2_poc_longdoc_result_20261205-013644.json`, the corrected per-bucket reading
+`results/g2_poc_longdoc_result_20261205-013644.report.json` (`kit/longdoc_report.py`), and training reward
+components `results/longdoc_training_components.json`.
+
+**Training (48 steps, ~30 s/step against the 18 s estimate):**
+- Mean reward per 8 steps: 0.08, 0.01, 0.58, 0.60, 0.75, 0.67.
+- From the logged completions, recomputed with the reward:
+  - At step 1 the release already ends with the template.
+  - By steps 6-12 it had dropped the brackets from the tag (`Evidence: P33 "..."`), so the template failed and
+    reward was 0.
+  - From step ~18 it settles on quoting the span in its reasoning ("The document states: "...""), then answering
+    with the template. At step 24 the template holds in 94% of completions, the answer in 69%, the citation in 88%.
+  - At step 48 the template holds in 100%, the answer in 56%, the citation in 75%.
+
+**Repetition:**
+- rep4 rose from ~0.05 to 0.22-0.34 (plain, frozen and online alike, so it belongs to the policy).
+- The cause is the quote appearing twice, once in the reasoning and once on the evidence line: at step 48, 94% of
+  completions repeat their quote.
+- With the evidence quote removed, rep4 is 0.01-0.05.
+- This is task-shaped copying, not degeneration.
+
+**What `server_itl_ms` measures:** vLLM observes inter-token latency once per engine step per request
+(`vllm/v1/metrics/stats.py`: one ITL sample per iteration, however many tokens it emitted). Under speculative
+decoding it is therefore time per verify step, which emits 2-3 tokens, not time per token. The per-token figure is
+`decode_ms_per_token`: request decode time (first to last token, own prefill excluded) over tokens.
+
+**Contamination:**
+- Each round sends 16 long prompts at once, and prefix caching is off.
+- Requests start decoding while others are still prefilling. At 32K only ~11 sequences' KV fit, so 5 wait, and
+  their prefills land in later steps.
+- Every decode step that shares a prefill chunk is slow. Plain at 16K takes 36-51 ms per token against a
+  KV-bandwidth estimate of ~16 ms for pure decode. At 32K it takes 83-96 ms against an estimate of ~20 ms.
+- So long-context per-token numbers are mostly prefill. Speedups are understated, because pure long-context decode
+  is KV-bandwidth bound and a 4-token verify reads the KV once.
+- The two replay queues ran on separate GPUs and servers. Every paired comparison is within one GPU, but plain at
+  step 0 (GPU 1) and step 48 (GPU 0) ran on different cards.
+
+**Why online's per-step time is higher than frozen's:**
+- The heads have the same architecture and config; the snapshot copies the release's config.json.
+- Online needs fewer decode steps for the same tokens. A larger share of its steps therefore carry another
+  request's prefill chunk, and its mean step time (the pooled ITL) rises.
+- Per token, online is faster than frozen at every step except 32K step 16 (0.97 [0.88, 1.07]).
+
+**Corrected per-bucket table:** acceptance length, and decode ms per token (own prefill excluded, others'
+included). Speedups are paired by round.
+
+| bucket | step | frozen accept | online accept | plain ms/tok | frozen ms/tok | online ms/tok | frozen vs plain | online vs plain | online vs frozen |
+|---|---|---|---|---|---|---|---|---|---|
+| 4K | 0 | 2.41 | = | 11.1 | 8.1 | = | 1.39 [1.20, 1.58] | = | 1 |
+| 4K | 48 | 2.53 | 2.88 | 10.0 | 6.5 | 6.3 | 1.54 [1.36, 1.72] | 1.59 [1.40, 1.79] | 1.036 [1.007, 1.065] |
+| 16K | 0 | 2.43 | = | 51.2 | 40.6 | = | 1.26 [1.15, 1.36] | = | 1 |
+| 16K | 48 | 2.55 | 2.96 | 36.1 | 28.7 | 27.3 | 1.26 [1.19, 1.33] | 1.33 [1.27, 1.39] | 1.052 [0.987, 1.117] |
+| 32K | 0 | 2.05 | = | 95.9 | 73.3 | = | 1.31 [1.11, 1.50] | = | 1 |
+| 32K | 48 | 2.32 | 2.76 | 82.8 | 69.4 | 66.2 | 1.19 [1.06, 1.32] | 1.25 [1.11, 1.40] | 1.050 [1.006, 1.094] |
+
+Online minus frozen acceptance, paired, at steps 16 / 32 / 48:
+- 4K: +0.13 / +0.31 / +0.35
+- 16K: +0.16 / +0.30 / +0.42
+- 32K: +0.21 / +0.35 / +0.44
+
+**Trends over policy step:**
+- Online-minus-frozen acceptance: +0.0077 per step at 4K, +0.0087 at 16K, +0.0091 at 32K; every 95% band excludes
+  0.
+- Online-minus-frozen ms per token: -0.005 [-0.009, -0.001] at 4K, -0.030 [-0.051, -0.010] at 16K, -0.09
+  [-0.20, +0.01] at 32K.
+- Frozen acceptance did not decay: +0.003 to +0.006 per step. The policy's new style is partly easy to draft
+  (quoted spans), so even the frozen head gained. Online gained 3-4x faster.
+- At 32K the public head is weakest (2.05 at step 0 against 2.41 at 4K); online closes most of that by step 48
+  (2.76).
+
+**A clean decode-speed number needs a replay-only run (not run; needs Ben's go):**
+- It reuses this run's checkpoints and heads on the volume.
+- Prefix caching on. Each round first prefills its prompts (`max_tokens 1`), then decodes the same prompts, which
+  hit the cache.
+- Rounds sized to fit the KV: 16 sequences at 4K and 16K, 8 at 32K.
+- One H100 runs all 9 launches in turn, so there is no cross-GPU variance: about 41 min, about $3.5; a 50-minute
+  cap gives a worst case of about $4.3.
+- Risk to check first: speculative decoding with prefix caching on vLLM 0.32's V2 runner. decode_bench assumes
+  speculation needs prefix caching off. The probe cannot test this on CPU, so the job's first launch would show it.
+
 ## Long-document drift proof (prepared 2026-12-05, not run; `--setting longdoc`, launch `sh /tmp/g2l.sh`)
 
 **Task: grounded QA over long documents with a verbatim citation.**
