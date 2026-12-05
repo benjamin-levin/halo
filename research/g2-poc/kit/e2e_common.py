@@ -95,6 +95,18 @@ SETTINGS = {
 BASE = "/base"
 ENTRY_CONFIG = "scripts/benchmarks/rollout_draft/configs/qwen3-4b-online-grpo.yaml"
 ENTRY_DRAFT = "scripts/benchmarks/rollout_draft/configs/qwen3-4b-online-draft.yaml"
+# "go drift proof" (Ben, 2026-12-04): one long online run on a task the policy really learns, then the replay at
+# snapshots every 40 steps. GSM8K under a 192-token answer budget: the release answers GSM8K in ~270-330 tokens, so
+# at 192 most completions clip and reward starts low (~0.2-0.3); the policy has to learn to reason concisely, which
+# climbs reward over many steps and moves its token distribution away from what the public head was trained on.
+# Dataset and reward are the shipped GSM8K + strict-boxed accuracy. lr 3e-6 for 200 steps: 4x gsm_stable's lr x
+# steps, below the 5e-6 at which a 30-step arm collapsed once. The entry's draft: overlap + push every 2.
+GSM8K_192 = {"max_completion_length": 192}
+SETTINGS["drift_proof"] = {
+    "policy_lr": 3e-6, "steps": 200, "rounds": 1, "arms": ("online",), "sequence": (("online", 1),),
+    "data": {**GSM8K_192, "save_strategy": "steps", "save_steps": 40, "save_only_model": "true"},
+    "draft_extra": ("--rollout_draft_push_every=2",), "push_every": 2,
+    "snapshot_steps": (40, 80, 120, 160, 200), "replay_plain_steps": (0, 200), "step_s": 2.0, "cap_min": 55}
 SETTINGS["entry"] = {"policy_lr": 1e-6, "steps": 20, "rounds": 3, "arms": ("plain", "online", "frozen"),
                      "data": {}, "entry": True, "push_every": 2, "step_s": 2.5, "cap_min": 55}
 # The cheapest clean answer to "online (threaded launch, push every 2) vs frozen": the two drafting arms only, x3.

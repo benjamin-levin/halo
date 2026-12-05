@@ -125,6 +125,8 @@ def run_arm(arm: str, tag: str, plan: dict, out: pathlib.Path, deadline: float, 
         f"{WORKSPACE}/scripts/benchmarks/reference/rl_metrics.py", config)
     tcmd = entry_cmd(str(run_dir)) if plan.get("entry") else trainer_cmd(arm, plan["head"], plan["draft_lr"],
                                                                         str(run_dir), config)
+    if not plan.get("entry") and arm in ("online", "online_inline"):
+        tcmd += list(plan.get("draft_extra", ()))  # e.g. the entry's push every 2
     res: dict = {"arm": arm, "tree": tree, "env": tree_env, "server_cmd": shlex.join(server_cmd(arm, plan["head"])),
                  "trainer_cmd": shlex.join(tcmd)}
     print(f"[{tag}] server: {res['server_cmd']}\n[{tag}] trainer: {res['trainer_cmd']}", flush=True)

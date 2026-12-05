@@ -18,7 +18,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from analyze import band, t95
+from analyze import band, slope, t95
 from e2e_common import MODEL, MODEL_REV, VLLM_ENV, WORKSPACE, draft_spec, env_with
 
 PROMPTS = f"{WORKSPACE}/scripts/benchmarks/rollout_draft/prompts/gsm8k_test_64.jsonl"
@@ -169,7 +169,8 @@ def run(snapshots: dict[int, dict], head: str, out_dir: Path, max_tokens: int, d
         t.start()
     for t in threads:
         t.join()
-    return {"queues": {str(g): q for g, q in queues.items()}, "launches": results, "summary": summarize(results)}
+    return {"queues": {str(g): q for g, q in queues.items()}, "launches": results, "summary": summarize(results),
+            "trends": trends(results)}
 
 
 def _paired(a: list[dict], b: list[dict], key: str) -> dict:
@@ -201,6 +202,31 @@ def summarize(results: list[dict]) -> dict:
     return out
 
 
+def trends(results: list[dict]) -> dict:
+    """Least-squares trend against policy step, over every measured round: each mode's acceptance length and ms per
+    decode step, and the paired online - frozen gap (from step 0, where online is the frozen head, so its gap is 0)."""
+    by = {(r["step"], r["mode"]): r["rounds"] for r in results if r.get("rounds")}
+    out: dict = {}
+    for mode in ("frozen", "online"):
+        for key in ("acceptance_length", "ms_per_decode_step", "tok_s"):
+            pts = [(s, x[key]) for (s, m), rounds in by.items() if m == mode or (mode == "online" and s == 0
+                   and m == "frozen") for x in rounds if x.get(key) is not None]
+            out[f"{mode} {key} per step"] = slope(pts)
+    for key in ("acceptance_length", "ms_per_decode_step", "tok_s"):
+        pts = []
+        for (s, m), rounds in by.items():
+            if m != "frozen":
+                continue
+            online = by.get((s, "online"))
+            if s == 0:
+                pts += [(0, 0.0) for _ in rounds]
+            elif online:
+                pts += [(s, a[key] - b[key]) for a, b in zip(online, rounds)
+                        if a.get(key) is not None and b.get(key) is not None]
+        out[f"online - frozen {key} per step"] = slope(pts)
+    return out
+
+
 def render(summary: dict) -> str:
     lines = []
     for key, value in summary.items():
@@ -215,4 +241,8 @@ def render(summary: dict) -> str:
 
 if __name__ == "__main__":
     res = json.load(open(sys.argv[1]))
-    print(render((res.get("replay") or res)["summary"]))
+    rep = res.get("replay") or res
+    print(render(rep["summary"]))
+    for key, s in trends([r for r in rep["launches"] if r.get("rounds")]).items():
+        if "slope" in s:
+            print(f"trend {key}: {s['slope']:+.5f} [{s['ci95'][0]:+.5f}, {s['ci95'][1]:+.5f}] (n={s['n']})")

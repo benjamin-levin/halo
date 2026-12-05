@@ -99,10 +99,26 @@ def summary_shape():
     print(replay.render(s))
 
 
+def drift_proof_plan():
+    import replay
+    from e2e_common import SETTINGS
+
+    st = SETTINGS["drift_proof"]
+    snaps = {0: {"model": "release"}, **{s: {"model": f"c{s}", "head": f"h{s}", "plain": s in st["replay_plain_steps"]}
+                                         for s in st["snapshot_steps"]}}
+    launches = replay.plan_launches(snaps)
+    assert len(launches) == 13 and st["data"]["max_completion_length"] == 192, launches
+    assert all(s % st["push_every"] == 0 for s in st["snapshot_steps"]), "a snapshot on a step with no push"
+    t = replay.trends([{"step": s, "mode": m, "rounds": [{"acceptance_length": 2.4 + (s / 1000 if m == "online" else
+                        -s / 1000), "tok_s": 1.0, "ms_per_decode_step": 1.0}] * 4} for s, m in launches])
+    assert t["online - frozen acceptance_length per step"]["slope"] > 0, t
+
+
 if __name__ == "__main__":
     head_id, rev = sys.argv[1], sys.argv[2]
     check("head snapshot round-trips through the strict loader", lambda: head_round_trip(head_id, rev))
     check("snapshot_train patches OnlineDraft.push; trainer path exists", lambda: wrapper_patches_push(head_id, rev))
     check("snapshot discovery, launch plan, prompts, requests, server flags", discovery_and_launches)
     check("replay summary (paired online - frozen)", summary_shape)
+    check("drift_proof: 6 snapshots, 13 launches, max tokens 192", drift_proof_plan)
     print(json.dumps({"done": True}))
