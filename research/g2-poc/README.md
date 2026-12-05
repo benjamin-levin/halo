@@ -4,6 +4,57 @@ Branch `g2-poc` (from `spec-core` 061a1f5d). The `drift` setting ran once on 202
 "Already measured" come from `~/fast/online_e2e.py` (same kit, 2026-12-02), which this driver extends. The overlap
 code is CPU-tested only.
 
+## Drift proof, clean rerun (2026-12-04, "rerun clean", 32.0 min, $5.28; `results/g2_poc_drift_clean_result_20261204-214759.json`, chart data `results/drift_clean_chart.json`)
+
+The drift_proof run, with the reward hack closed using Halo/TRL options only (no protected-path edit):
+
+- `beta: 0.04`: a KL anchor to the release.
+- `mask_truncated_completions: true`: clipped completions leave the loss.
+- A `format` reward term `ends_with_answer` (weight 0.5): it pays only when the last line holds the `\boxed{}`
+  answer, with at most 30 characters after it.
+- 160-token budget, lr 3e-6, 200 steps, entry draft (overlap, push every 2), snapshots every 40 including 200.
+- The live frozen arm ran after the replay (worst case still $9.92).
+
+**Non-degenerate throughout.** The share of repeated word 4-grams per completion stayed near 0.01-0.02 everywhere:
+in the trainer's logged completions (first 20 steps 0.018, last 20 0.016) and in every replay snapshot. The
+completions printed at steps 1, 15 and 30 are normal step-by-step solutions.
+
+| step | frozen accept | online accept | gap (paired) | frozen ms/step | online ms/step | gap tok/s (paired) | rep4 |
+|---|---|---|---|---|---|---|---|
+| 0 | 2.42 | (= frozen) | 0 | 2.90 | - | 0 | 0.013 |
+| 40 | 2.43 | 2.61 | +0.18 [0.15, 0.22] | 2.81 | 2.69 | +270 [148, 391] | 0.012 |
+| 80 | 2.43 | 2.68 | +0.25 [0.21, 0.28] | 2.85 | 2.76 | +179 [11, 347] | 0.015-0.018 |
+| 120 | 2.46 | 2.73 | +0.27 [0.23, 0.31] | 2.84 | 2.66 | +389 [260, 518] | 0.015 |
+| 160 | 2.54 | 2.82 | +0.29 [0.26, 0.31] | 2.75 | 2.49 | +578 [442, 715] | 0.010 |
+| 200 | 2.47 | 2.82 | +0.35 [0.31, 0.40] | 2.80 | 2.52 | +616 [509, 722] | 0.016 |
+
+The no-draft baseline is 4.78 ms/step at both step 0 and step 200.
+
+**Trends over policy step** (96 rounds per series):
+- online-minus-frozen gap: +0.0015 acceptance per step [+0.0013, +0.0017], -0.0013 ms per decode step
+  [-0.0017, -0.0010], and +3.0 tok/s [+2.3, +3.7];
+- frozen acceptance: +0.0004 per step [+0.0002, +0.0007];
+- online acceptance: +0.0019 per step [+0.0016, +0.0023].
+
+**Live arms (same steps, separate runs):**
+- acceptance slope per policy version: online +0.0017 [+0.0014, +0.0021], frozen +0.0006 [+0.0003, +0.0008];
+  the difference is +0.0012 [+0.0008, +0.0016];
+- reward per 40 steps: online 0.24, 0.26, 0.32, 0.29, 0.18; frozen 0.35, 0.25, 0.40, 0.44, 0.40 (out of 1.5);
+- clipped 72-89% throughout.
+
+**Verdict:**
+- **Clean.** There is no repetition or padding.
+- **The online advantage grows steadily** with training: by step 200 it is +0.35 acceptance and 11% more tok/s
+  than the frozen head on the same policy.
+- **Frozen did not decay here.** The policy barely moved: reward stayed flat and most completions still clip. The
+  160-token budget, with truncated completions masked out of the loss, left too little gradient (most samples are
+  dropped) for the policy to learn to finish within budget. So this run shows the online head tracking and
+  improving on a slowly moving policy, not rescuing a decaying frozen one.
+- **Bigger drift without the hack** needs a budget the policy can meet sometimes but not always: for example 224
+  tokens with the same guards, or the 192-token task with the guards and lr 5e-6. That is a new run.
+- **Samples/s between the live arms is not comparable:** the online arm's measured window includes five 7.5 GiB
+  checkpoint saves.
+
 ## Drift proof (2026-12-04, "go drift proof", 32.0 min, $5.29; `results/g2_poc_drift_proof_result_20261204-205736.json`, chart data `results/drift_proof_chart.json`)
 
 **Setup:**
