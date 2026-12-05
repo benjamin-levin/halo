@@ -1,17 +1,13 @@
 """The rollout servers' speculative draft on the trainer's side: the draft a run names, resolved and checked against
-the served family, and the online EAGLE-3 head, stepped after each policy step and pushed after each policy push.
-
-Under ``rollout_draft_overlap`` the head's work leaves the step's critical path: the loss forward only holds its taps;
-:meth:`OnlineDraft.launch`, called after the weight pushes and just before the blocking rollout request, queues the
-head's training on them and its gradient reduction on the trainer's own stream, so the GPU runs it while the
-trainer waits on the servers; and
-:meth:`OnlineDraft.finish`, right after the rollouts return, applies the step and frees its gradients before the next
-loss forward. The head the servers draft with is then one policy step staler. One stream, not a side stream: memory a
-side stream frees is cached for that stream alone, which the loss forward cannot reuse (it ran out of memory so)."""
+the served family, and the online EAGLE-3 head, stepped after each policy step and pushed after every
+``rollout_draft_push_every``-th policy push; under ``rollout_draft_overlap`` trained on a worker thread while the
+trainer waits on its rollouts (:meth:`OnlineDraft.launch`, :meth:`OnlineDraft.finish`)."""
 
 from __future__ import annotations
 
 import logging
+import threading
+import time
 
 import torch
 import torch.distributed as dist
@@ -31,12 +27,14 @@ logger = logging.getLogger(__name__)
 DRAFT_CE_KEY = "draft/ce"
 DRAFT_TOP1_KEY = "draft/top1"
 DRAFT_POSITIONS_KEY = "draft/scored_positions"
+# Host seconds the overlap's finish waited on the worker and spent reducing and applying, on the step's critical path.
+DRAFT_FINISH_KEY = "draft/finish_s"
 
 
 def resolve_rollout_draft(args: RolloutDraftArguments, model_config, parallelism_config) -> DraftRequest | None:
     """The draft ``args`` names for ``model_config``'s servers, refused where the family cannot serve it or the online
     head cannot read the trainer's layout; ``None`` with no draft named."""
-    request = args.build_draft_request(model_config)
+    request = args.build_draft_request()
     if request is None:
         return None
     reject_unservable_draft(request, model_config)
@@ -70,12 +68,10 @@ class OnlineDraft:
             model, self.head, taps, chain_steps=args.rollout_draft_ttt_steps, deferred=self.overlap
         )
         self.optimizer = torch.optim.AdamW(self.head.parameters(), lr=args.rollout_draft_learning_rate)
-        # Decoupled pull toward the starting head, a share ``lr * anchor`` of the way per step; none at anchor 0.
-        self._anchor_share = args.rollout_draft_learning_rate * args.rollout_draft_anchor
-        self._anchor = [param.detach().clone() for param in self.head.parameters()] if self._anchor_share else None
         self._device = device
-        # A launched update: (reduced flat gradients, per-parameter gradients, reduced sums), applied by finish().
-        self._launched: tuple[torch.Tensor | None, list[torch.Tensor], torch.Tensor] | None = None
+        # The worker thread training a launched update, joined and applied by finish(), and what it raised.
+        self._launched: threading.Thread | None = None
+        self._worker_error: BaseException | None = None
         # Metrics of an update a push applied, logged at the next step end.
         self._metrics_carry: dict[str, float] = {}
 
@@ -98,21 +94,39 @@ class OnlineDraft:
         return self._apply(*self._reduce())
 
     def launch(self) -> None:
-        """COLLECTIVE (overlap only). Train the head on the captures held since the last launch, release them, and
-        reduce its gradients; returns once the work is queued on the device, not done. A no-op with nothing held or an
-        update still unapplied."""
+        """(Overlap only.) Release the captures held since the last launch to a worker thread that trains the head on
+        them; returns at once, so the rollout request leaves without waiting on the head's host or device time. No
+        collective: the reduction waits for :meth:`finish`. A no-op with nothing held or an update still unapplied.
+        The kernels go to the trainer's own stream, not a side stream: memory a side stream frees stays cached for it
+        alone, which the loss forward cannot reuse (it ran out of memory so)."""
         if not self.overlap or self._launched is not None or not self.term.queued:
             return
-        self.term.run_queued()
-        self._launched = self._reduce()
+        queue, device = self.term.take_queued(), self._device
+
+        def train() -> None:
+            try:
+                if device.type == "cuda":
+                    torch.cuda.set_device(device)  # the current device is per thread
+                self.term.run_queued(queue)
+            except BaseException as error:  # re-raised by finish() on the main thread
+                self._worker_error = error
+
+        self._launched = threading.Thread(target=train, name="online-draft-launch", daemon=True)
+        self._launched.start()
 
     def finish(self) -> dict[str, float]:
-        """COLLECTIVE (overlap only). Apply the launched update and free its gradients; its metrics wait for the next
-        step end. Empty metrics when nothing was launched."""
+        """COLLECTIVE (overlap only). Join the launched training, reduce and apply its update and free its gradients;
+        its metrics wait for the next step end. Empty metrics when nothing was launched."""
         metrics: dict[str, float] = {}
         if self._launched is not None:
-            launched, self._launched = self._launched, None
-            metrics = self._apply(*launched)
+            start = time.perf_counter()
+            self._launched.join()
+            self._launched = None
+            if (error := self._worker_error) is not None:
+                self._worker_error = None
+                raise RuntimeError("the online draft head's training failed on its worker thread") from error
+            metrics = self._apply(*self._reduce())
+            metrics[DRAFT_FINISH_KEY] = time.perf_counter() - start
             self._metrics_carry.update(metrics)
         return metrics
 
@@ -128,10 +142,6 @@ class OnlineDraft:
             offset += grad.numel()
         self.optimizer.step()
         self.optimizer.zero_grad(set_to_none=True)
-        if self._anchor is not None:
-            with torch.no_grad():
-                for param, start in zip(self.head.parameters(), self._anchor, strict=True):
-                    param.lerp_(start, self._anchor_share)
         return {
             DRAFT_CE_KEY: loss_sum / positions,
             DRAFT_TOP1_KEY: top1_sum / positions,

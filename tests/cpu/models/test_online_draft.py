@@ -5,6 +5,7 @@ moves the head, and a push opens the draft session with the checkpoint's keys an
 
 import copy
 import json
+import threading
 
 import pytest
 import torch
@@ -15,7 +16,7 @@ from halo.configs.grpo import RolloutDraftArguments
 from halo.kernels.logprobs import LABEL_IGNORE_INDEX
 from halo.models.draft.eagle3_head import Eagle3DraftHead, load_eagle3_head
 from halo.models.draft.online_term import CHAIN_STEP_DECAY, DraftForwardTerm, draft_chain_loss
-from halo.trainers.grpo.rollout.draft_sync import DRAFT_CE_KEY, DRAFT_TOP1_KEY, OnlineDraft
+from halo.trainers.grpo.rollout.draft_sync import DRAFT_CE_KEY, DRAFT_FINISH_KEY, DRAFT_TOP1_KEY, OnlineDraft
 
 VOCAB, DRAFT_VOCAB, HIDDEN = 64, 32, 32
 HEAD_CONFIG = {
@@ -200,7 +201,6 @@ def test_a_step_moves_the_head_and_a_push_loads_it_into_the_draft_session(head_d
         rollout_draft_method="eagle3",
         rollout_draft_model=str(head_dir),
         rollout_draft_online=True,
-        rollout_draft_anchor=1000.0,
     )
     draft = OnlineDraft(model, args)
     before = copy.deepcopy(draft.head.state_dict())
@@ -209,8 +209,6 @@ def test_a_step_moves_the_head_and_a_push_loads_it_into_the_draft_session(head_d
     metrics = draft.step()
     assert set(metrics) >= {DRAFT_CE_KEY, DRAFT_TOP1_KEY} and metrics[DRAFT_CE_KEY] > 0
     assert not torch.equal(before["fc.weight"], draft.head.fc.weight)
-    # The anchor pulled 1% of the way back toward the start: the step is shorter than AdamW's alone.
-    assert (draft.head.fc.weight - before["fc.weight"]).abs().max() < 1e-5
     assert all(param.grad is None for param in draft.head.parameters())
 
     calls = []
@@ -239,10 +237,6 @@ def test_a_step_moves_the_head_and_a_push_loads_it_into_the_draft_session(head_d
     assert all(call[2] == torch.bfloat16 for call in calls if call[0] == "param")
 
 
-if __name__ == "__main__":
-    raise SystemExit(pytest.main([__file__, "-v"]))
-
-
 def _draft(head_dir, **keys) -> tuple[OnlineDraft, LlamaForCausalLM]:
     args = RolloutDraftArguments(
         rollout_draft_method="eagle3", rollout_draft_model=str(head_dir), rollout_draft_online=True, **keys
@@ -265,6 +259,7 @@ def test_overlap_holds_the_taps_and_applies_the_inline_update_one_launch_later(h
     overlap.launch()
     assert overlap.term.queued == 0
     got = overlap.finish()
+    assert got.pop(DRAFT_FINISH_KEY) >= 0
     assert got.keys() == expected.keys()
     for key in expected:
         assert got[key] == pytest.approx(expected[key], rel=1e-4), key
@@ -345,7 +340,38 @@ def test_overlap_holds_only_the_capture_and_frees_it_and_its_gradients(head_dir)
     assert draft.term.held_bytes() == expected
     draft.launch()
     assert draft.term.held_bytes() == 0 and draft.term.queued == 0
+    draft._launched.join()  # the worker thread trains the head; finish() joins it the same way
     assert all(param.grad is not None for param in draft.head.parameters())
-    draft.finish()
+    assert DRAFT_FINISH_KEY in draft.finish()
     assert all(param.grad is None for param in draft.head.parameters())
     assert draft._launched is None
+
+
+def test_the_launch_returns_before_the_head_trains_and_a_worker_failure_raises_at_finish(head_dir, monkeypatch):
+    """The rollout request must not wait on the head: launch() only hands the captures to a thread. What the thread
+    raises reaches the main thread at finish()."""
+    draft, model = _draft(head_dir, rollout_draft_overlap=True)
+    ids, mask = _rows()
+    _loss(model, ids, mask).backward()
+    gate = threading.Event()
+    trained = draft.term.run_queued
+
+    def blocked(queue):
+        gate.wait(10)
+        trained(queue)
+
+    monkeypatch.setattr(draft.term, "run_queued", blocked)
+    draft.launch()
+    assert draft._launched.is_alive() and all(param.grad is None for param in draft.head.parameters())
+    gate.set()
+    assert draft.finish()[DRAFT_CE_KEY] > 0
+
+    _loss(model, ids, mask).backward()
+    monkeypatch.setattr(draft.term, "run_queued", lambda queue: 1 / 0)
+    draft.launch()
+    with pytest.raises(RuntimeError, match="worker thread"):
+        draft.finish()
+
+
+if __name__ == "__main__":
+    raise SystemExit(pytest.main([__file__, "-v"]))

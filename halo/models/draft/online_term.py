@@ -213,11 +213,16 @@ class DraftForwardTerm:
         """Bytes the queued captures hold (deferred mode): what the step carries until the next launch."""
         return sum(t.numel() * t.element_size() for capture in self._queue for t in capture if t is not None)
 
-    def run_queued(self) -> None:
-        """Train the head on every queued capture and release it, its gradients and sums accumulated as an inline
-        flush would. The kernels go to the current stream, and nothing here waits on the device, so called before a
-        blocking rollout request they run while the trainer waits."""
+    def take_queued(self) -> list[tuple[torch.Tensor | None, ...]]:
+        """The queued captures, released from the term: :meth:`run_queued` trains them, on another thread if need be."""
         queue, self._queue = self._queue, []
+        return queue
+
+    def run_queued(self, queue: list[tuple[torch.Tensor | None, ...]] | None = None) -> None:
+        """Train the head on ``queue`` (every queued capture when None) and release it, its gradients and sums
+        accumulated as an inline flush would. The kernels go to the current stream, and nothing here waits on the
+        device."""
+        queue = self.take_queued() if queue is None else queue
         while queue:
             ids, valid, embeddings, taps, target = queue.pop(0)
             self._train(ids, valid, embeddings, taps, target, in_draft_vocab=True)
