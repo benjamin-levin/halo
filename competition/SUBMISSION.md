@@ -50,9 +50,13 @@ HALO_ROLLOUT_DRAFT=scripts/benchmarks/rollout_draft/configs/qwen3-4b-online-draf
 
 ## What it builds on
 
-Nothing of other participants. Third-party: Qwen3-4B-Instruct-2507, GSM8K, the public EAGLE-3 head
-taobao-mnn/Qwen3-4B-Instruct-2507-Eagle3, vLLM's speculative decoding and drafter update route, EAGLE-3's
-architecture and chain loss.
+Nothing of other participants. Published work reused: EAGLE-3 (head architecture and training-time-test chain loss),
+the public head taobao-mnn/Qwen3-4B-Instruct-2507-Eagle3 (our heads are fine-tuned from it), SpecForge (chain loss
+adapted), vLLM 0.32 speculative decoding and its drafter update route. Third-party data and models: Qwen3-4B-Instruct-2507,
+GSM8K. Honest baseline: a frozen public head served by vLLM on the base commit already gives 1.42x over a plain server
+(4.4645 vs 3.1421); our addition is the online tracking, the off-critical-path training and a better head. The result
+above predates the worker-thread launch fix and is being re-measured (see `notes`); the writeup is
+`research/g2-poc/WRITEUP.md`.
 
 ## Limits
 

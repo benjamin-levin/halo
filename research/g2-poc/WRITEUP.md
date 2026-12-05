@@ -1,111 +1,199 @@
-# Online EAGLE-3 drafts for async RL: Qwen3-4B GRPO rollouts that keep their speculative head in step with the policy
+# Online EAGLE-3 rollout draft for GRPO, trained off the critical path and pushed with the policy
 
-Draft of the public writeup (to be published on a Hugging Face Space at submission time). Team lead: @benjamin-levin.
+DRAFT, not published. It goes on a Hugging Face Space at submission time. Track `opt-hf`, category `async-rl`,
+model Qwen/Qwen3-4B-Instruct-2507. Team lead: @TODO-BEN-GITHUB-HANDLE
 
-## What we did and why
+Status markers used below: **[measured]** = in `research/g2-poc/results/*.json`; **[prediction]** = not measured yet;
+**[PENDING]** = a re-measure is running, numbers to be filled in.
 
-The rollout phase dominates online GRPO: the trainer waits while vLLM decodes the group's completions one token per
-forward. Speculative decoding with an EAGLE-3 head cuts the number of target forwards per token, and it samples the
-target's distribution exactly, so the trained rows and their log-probs keep their meaning. The catch in RL is that the
-policy moves every step while a released head was trained on the release: its acceptance decays as training goes on.
+## Summary
 
-This entry makes Halo own the draft:
+- **What.** Halo GRPO gets a speculative-decoding draft as part of the trainer. The trainer trains an EAGLE-3 head on
+  the hidden states its own loss forward already computes, while it waits on rollouts, and pushes it into vLLM's drafter
+  with every policy push over the same NCCL group. The draft follows the policy instead of decaying.
+- **Honest baseline.** Drafting alone is not our contribution: a frozen public head served by vLLM with one flag, on
+  the unchanged base commit, already runs **1.42x** the plain server (4.465 vs 3.142 samples/s/GPU) [measured]. We
+  claim only what sits on top of that: (a) the head tracks the moving policy, (b) its training costs the critical path
+  almost nothing, and (c) a better starting head from our data pipeline.
+- **Result so far.** Online head vs plain server: 1.28x [measured, pre-fix commit]. Against the frozen head the
+  pre-fix commit was *slower* (4.020 vs 4.465); the cause was found (head launch on the request path) and fixed; the
+  re-measure is **[PENDING]** (section 4.1).
 
-1. **A rollout draft as a Halo config** (`rollout_draft_*`, `halo/configs/grpo.py`): the method, head and depth the
-   rollout servers must serve. The startup preflight refuses a server that drafts otherwise
-   (`engine_preflight.py`), and the settings a drafting server cannot serve beside (`min_p`, a served adapter, R3's
-   prefix cache) are refused at config time.
-2. **An online EAGLE-3 head** (`halo/models/draft/`, `halo/trainers/grpo/rollout/draft_sync.py`): the trainer keeps a
-   replica of the head, trains it with the test-time-training chain loss on the hidden states its own loss forward
-   already computes (detached from the policy's graph), and pushes it into vLLM's drafter after every policy push
-   (`/start_draft_weight_update`, a vLLM 0.32.0 route) over the same NCCL group.
-3. **Off the critical path** (`rollout_draft_overlap`): the loss forward only holds the taps; the head's chain loss
-   and gradient reduction are queued on the trainer's stream after the weight pushes, so the trainer GPU runs them
-   while it waits on the rollouts. Chunked chain loss over rows keeps its peak memory at 1.3 GiB live in the loss
-   forward (was 17.5 GiB, which ran out of memory at step 19).
-4. **A launch-line switch** (`HALO_ROLLOUT_DRAFT`, `halo/configs/parser.py`): a YAML of `rollout_draft_*` keys merged
-   into the config, so the measured launch line runs unchanged on the base commit, which ignores the variable.
+## 1. What we changed, where, why it is better
 
-## Results (2x H100: one vLLM server GPU, one trainer GPU; Qwen/Qwen3-4B-Instruct-2507; GSM8K)
+GRPO rollouts dominate the step: the trainer idles while vLLM decodes one token per target forward. An EAGLE-3 head cuts
+target forwards per token and samples the target distribution exactly (parity probe reads 0.0 nats in every run), so
+trained rows and log-probs keep their meaning. In RL the policy moves every step and a released head was trained on the
+release, so its acceptance decays.
 
-### The measured comparison (the submission's command)
+| # | Change | Where |
+|---|---|---|
+| 1 | Rollout draft as config (`rollout_draft_*`); startup preflight refuses a server that drafts otherwise; settings a drafting server cannot serve beside (`min_p`, a served adapter, R3 prefix cache) are refused at config time | `halo/configs/grpo.py`, `halo/trainers/grpo/rollout/engine_preflight.py` |
+| 2 | Online EAGLE-3 head: replica on the trainer, trained with the test-time-training chain loss on the loss forward's detached hidden states; pushed into vLLM's drafter after each policy push (`/start_draft_weight_update`, vLLM 0.32.0 route) | `halo/models/draft/`, `halo/trainers/grpo/rollout/draft_sync.py`, `halo/weight_sync/` |
+| 3 | Off the critical path (`rollout_draft_overlap`): the loss forward only holds the taps; head training runs on a worker thread / the trainer's own stream while the trainer waits on rollouts; `rollout_draft_push_every` thins the push (set to 2) | `draft_sync.py`, `online_term.py` |
+| 4 | `HALO_ROLLOUT_DRAFT=<yaml>` merges `rollout_draft_*` keys from a file, so the same launch line runs on the base commit (which ignores it) | `halo/configs/parser.py` |
+| 5 | Better head via a data pipeline (Qwen3-4B, section 3) | `scripts/draft_data/` (private branch `draft-data`; see TODO) |
 
-One Modal container, 3 launches per arm rotated, a fresh server per launch, Qwen3-4B online GRPO on GSM8K, 16
-completions a step capped at 384, lr 1e-6, 20 steps measured 3 to 20, scored with the base commit's `rl_metrics.py`
-and judged with the kit's `judging.judge_rl_point` (`results/g2_poc_entry_result_20261204-175937.json`). All 9
-launches finished 20 steps, the parity probe read 0.0 nats everywhere, every draft session finished (20 of 20).
+Why better, in one line each: the head follows the policy (tracking, section 4.3); training it is hidden behind rollout
+wait (section 4.2); and a head trained on the policy's own responses starts higher (section 3).
 
-| | base, plain server | base, drafting server (frozen public head) | this commit, online head |
+**Size.** At the entry HEAD the diff vs `base_commit` is 29 files, +1912/-7 lines under `halo/` and `scripts/`
+(about 1.0k of it in `halo/`; the rest is the benchmark config, decode bench and prompts). **TODO: recompute at the
+final commit.**
+
+### Memory / OOM fix (brief)
+
+The first overlap path died at step 19/20 on every online arm (`Tried to allocate 5.36 GiB; 62.45 GiB allocated, 10.79
+GiB reserved but unallocated`). Three faults: the chain loss ran on a side CUDA stream, whose freed memory stays cached
+for that stream (the 10.79 GiB); gradients plus their flat all-reduce copy lived through the next loss forward; and the
+launch preceded TRL's weight sync so the draft push waited on head work. Fix: one stream, chain loss in 4096-token row
+chunks with backward per chunk, launch after the pushes and finish as rollouts return, no flat copy on a single rank.
+CPU measurement at the OOM shape: head memory live in the loss forward 17.5 GiB -> 1.3 GiB [measured, CPU,
+`memory_check.py`]. After the fix all online arms finish (gsm_combo, gsm_stable, entry: every run completed all steps).
+
+## 2. Method
+
+- Head: EAGLE-3 (218.2M params, hidden 2560, 32000 draft vocabulary), initialised from the public
+  `taobao-mnn/Qwen3-4B-Instruct-2507-Eagle3`, fine-tuned online with the chain loss (adapted from SpecForge) on
+  rollout-time hidden states; per-step update on the trainer, push into the server's drafter.
+- Server: vLLM 0.32.0, `--speculative-config` eagle3, 3 speculative tokens, prefix caching off on every server (needed
+  for speculation, so on all arms).
+- Measurement: 2x H100 (1 trainer, 1 server), GSM8K, 16 completions a step (4 prompts x 4), cap 384 tokens,
+  temperature 1, 20 steps (3 to 20 scored), medians of 3 launches per arm, fresh server per launch, rotated, one
+  container; judged with the kit's `judging.judge_rl_point`. No kit row covers async RL for the HF track's models, so
+  this is a benchmark of our own, run on both trees (`research/g2-poc/g2_poc.py --setting entry`).
+
+## 3. A better starting head: data pipeline and training (Modal)
+
+Reuse of our own Qwen3-4B pipeline (`scripts/draft_data/`, private branch `draft-data`): vLLM generates the policy's
+responses (13.5k tok/s on 1 H100), hidden features are stored fp8 (at most 0.0015 accuracy loss vs bf16), giving
+57M rows / 0.451 TiB at $0.16 per 1M rows; $13.6 data + $5.7 head training. Numbers from Ben's run notes, **TODO:
+cite the exact result file/commit in the final version; they are not in this tree**.
+
+| head | acceptance length (k=5, vLLM, greedy, 400 unseen prompts) | tok/s vs no draft |
+|---|---|---|
+| public `taobao-mnn/...-Eagle3` | 1.97 | - |
+| ours, `full1` | 2.61 | 1.96x at concurrency 1; 1.60x at concurrency 64 (k=3) |
+
+Scope: this head is **not** in the measured entry. The rerun downloads only public models, so the head must be on the
+Hub first. **[PENDING / TODO Ben]**: publish it and re-run the entry with it as the start head, or leave it as a
+separate measured-offline result. Any entry number with this head is a **[prediction]** until then.
+
+## 4. Results
+
+All numbers are on Qwen3-4B-Instruct-2507, GSM8K, 2x H100, from `research/g2-poc/results/`. Brackets are 95% bands over
+launches (or over rounds in replay).
+
+### 4.1 The entry command, pre-fix commit 99a389e7 (STALE; kept because it is the honest record) [measured]
+
+`g2_poc_entry_result_20261204-175937.json`. All 9 launches finished 20 steps; parity probe 0.0 nats; every draft
+session finished.
+
+| | base, plain server | base, drafting server (frozen public head) | this commit (pre-fix), online head |
 |---|---|---|---|
 | samples/s/GPU, median [launches] | 3.142 [3.067, 3.144, 3.142] | 4.465 [4.410, 4.465, 4.486] | 4.020 [3.922, 4.020, 4.148] |
-| rollout ms per decode step | 4.78 | 2.55 | 2.86 |
-| rollout s per step / sync s per step | 1.68 / 0.24 | 0.92 / 0.24 | 1.04 / 0.30 |
-| acceptance length, mean / slope per policy version | - | 2.50 / -0.0050 | 2.73 / +0.0213 |
-| reward / log-prob gap / mean length | 0.89 / 0.0060 / 249 | 0.86 / 0.0061 / 262 | 0.86 / 0.0062 / 266 |
+| rollout ms / decode step (mean) | 4.78 | 2.55 | 2.86 |
+| rollout s / sync s per step | 1.68 / 0.24 | 0.92 / 0.24 | 1.04 / 0.30 |
+| acceptance length, mean / slope per version | - | 2.50 / -0.0050 [-0.0118, +0.0019] | 2.73 / +0.0213 [+0.0142, +0.0285] |
+| reward / logprob gap / length | 0.89 / 0.0060 / 249 | 0.86 / 0.0061 / 262 | 0.86 / 0.0062 / 266 |
 
-- The measurement is clean: plain's launches agree to 1.4% (sd), and every pair resolves outside the kit's noise
-  margin. The cap does what it was chosen for: nearly every step reaches 384 tokens, so the rollout's length does not
-  follow the sampled answers.
-- Online vs plain: 1.280x (margin 0.097). The kit's reward check fails for both drafting arms against the three plain
-  launches (head median 0.858 / 0.861 vs floor 0.865), within sampling noise of ~0.02 per launch at 288 completions.
-- The online head tracks the policy: slope difference online - frozen +0.026 [+0.016, +0.036] per version, acceptance
-  9% higher on average.
-- But the frozen head, served by vLLM to the base commit with no Halo change, is faster: 4.465 vs 4.020. Online's
-  rollout phase is 0.12 s longer per step despite the higher acceptance, and its sync 0.06 s longer (the draft push).
-  The likely cause of the rollout gap is host time: `OnlineDraft.launch()` issues the head's chunked chain loss and
-  backward from the trainer's Python thread right before TRL sends the rollout request, so the request leaves later.
-- Fix (not yet measured): the launch now hands the captures to a worker thread that issues the head's training, so
-  the request leaves at once; the reduction and update run as the rollouts return (`draft/finish_s` logs the wait),
-  and the head is pushed every 2nd policy push. `--setting entry_fix` (frozen and online x3) answers it.
+- Online vs plain 1.28x (kit judge: speedup 1.280, noise margin 0.097); frozen vs plain **1.42x**.
+- Online - frozen slope difference +0.026 [+0.016, +0.036] per policy version: the head tracks.
+- But online was slower than frozen (4.020 vs 4.465): rollout phase +0.12 s, sync +0.06 s per step. Cause:
+  `OnlineDraft.launch()` issued the head's chain loss and backward from the trainer's Python thread right before TRL
+  sent the rollout request, so the request left late. **Fix (commit aa179a7a):** launch hands the captures to a worker
+  thread, the request leaves at once, the update applies as rollouts return, and the head is pushed every 2nd policy
+  push.
+- The kit's reward check failed for both drafting arms vs 3 plain launches (head medians 0.858 / 0.861 vs floor
+  0.865); we attribute this to sampling noise (~0.02 per launch at 288 completions) but the check did not pass, and we
+  report it as failed.
 
-### Supporting evidence (research/g2-poc/README.md, results/)
+### 4.1b The entry command, post-fix commit (`entry_fix`) **[PENDING]**
 
-Live RL, GSM8K, completions capped at 384, policy lr 5e-6, 30 steps, plain / frozen head / online head, 3 launches
-each in one container, rotated (`gsm_stable`):
+| | base, plain | base, frozen head | this commit, online head (worker thread, push every 2) |
+|---|---|---|---|
+| samples/s/GPU, median [launches] | TODO | TODO | TODO |
+| rollout ms / decode step | TODO | TODO | TODO |
+| rollout s / sync s per step | TODO | TODO | TODO |
+| acceptance mean / slope | - | TODO | TODO |
+| kit verdict (workload, reward, logprob_gap, generation_length) | - | TODO | TODO |
+
+Final submission-grade row (the numbers that go in `submission.yaml` `result`): **[PENDING]** TODO. Claims to be
+written once the row is in: online vs plain (TODO x), online vs frozen (TODO x, with CI; if not above 1.0 beyond noise
+we say so and frame the contribution as tracking and quality, not speed).
+
+### 4.2 Off the critical path [measured]
+
+`gsm_stable`: online's loss forward equals frozen's (0.111 vs 0.120 s per step; plain 0.116). The remaining cost was
+the draft push, +0.04 s per step, which `push_every` thins.
+
+### 4.3 Tracking and speed in live RL: `gsm_stable` [measured]
+
+GSM8K, cap 384, lr 5e-6, 30 steps, plain / frozen / online x3 each, rotated, one container (26.9 min, $4.45). All
+checks pass: every run finished 30 steps, parity probe, every draft session finished, `draft/ce` fell and `draft/top1`
+rose, kit logprob-gap check passes vs 3 plain launches.
 
 | | plain | frozen head | online head |
 |---|---|---|---|
-| rollout ms per decode step | 4.56 [4.48, 4.63] | 2.83 [2.58, 3.09] | 2.88 [2.36, 3.40] |
+| rollout ms / decode step | 4.56 [4.48, 4.63] | 2.83 [2.58, 3.09] | 2.88 [2.36, 3.40] |
 | samples/s/GPU | 3.69 [2.49, 4.89] | 4.22 [4.04, 4.39] | 4.40 [3.23, 5.56] |
-| acceptance length (mean) | - | 2.30 | 2.64 |
-| acceptance slope per policy version | - | -0.0056 [-0.0090, -0.0022] | +0.0023 [-0.0034, +0.0080] |
-| trainer-engine log-prob gap | 0.0064 | 0.0077 | 0.0058 |
+| acceptance length, mean | - | 2.30 | 2.64 |
+| acceptance slope per version | - | -0.0056 [-0.0090, -0.0022] | +0.0023 [-0.0034, +0.0080] |
+| logprob gap | 0.0064 | 0.0077 | 0.0058 |
 
-- The frozen head decays as the policy moves and the online head holds: online-minus-frozen slope +0.0079 per version
-  [+0.0013, +0.0146].
-- The kit's log-prob gap check passes for online against 3 plain launches; the parity probe reads the same as plain.
-- Samples/s bands overlap at this lr: the launches' policies drift apart in length (148 to 373 tokens mean), and
-  samples/s rises as completions shorten. That is why the measured command runs at the recipe's lr with a cap that
-  nearly every step reaches.
+- Frozen decays, online holds: online - frozen slope **+0.0079 [+0.0013, +0.0146]** per version.
+- Rates (samples/s, ms per step) of online vs frozen are not resolved here: bands overlap, and the runs' policies
+  drifted apart in length (148 to 373 tokens mean). Both draft arms decode about 1.6x faster than plain per decode
+  step.
+- Reward note: all three frozen runs drifted to long, clipped outputs (clip ratio 0.80; one collapsed to reward 0 from
+  step 7) vs 0.16 plain, 0.33 online. Speculation samples the target exactly and the parity probe passed, so we read
+  this as run-to-run divergence with n=3, not a draft effect, but we cannot prove it.
 
-Replay on fixed policy snapshots (same 64 GSM8K test prompts, fixed per-sample seeds, 16 rounds):
+### 4.4 Same policy, decode only: replay [measured]
+
+Same policy snapshot (step 15 of an online run), same 64 GSM8K test prompts, fixed per-sample seeds, 16 paired rounds:
 
 | policy | mode | acceptance length | decode tok/s |
 |---|---|---|---|
-| step 0 (release) | no draft | - | 2573 [2395, 2752] |
+| step 0 | no draft | - | 2573 [2395, 2752] |
 | step 0 | public head | 2.41 [2.36, 2.46] | 4636 [4320, 4953] |
-| step 15 | public head (frozen) | 2.60 [2.54, 2.66] | 5050 [4655, 5445] |
+| step 15 | frozen head | 2.60 [2.54, 2.66] | 5050 [4655, 5445] |
 | step 15 | online head | 2.87 [2.78, 2.95] | 5549 [5137, 5961] |
 
-Online minus frozen at step 15, paired by round: acceptance +10.5% [+9.0, +11.9], decode tok/s +9.9%.
+Online vs frozen at step 15, paired: acceptance **+10.5% [+9.0, +11.9]**, decode tok/s **+9.9%** (+499
+[+361, +637]), ms per decode step -8.8%. Frozen vs none at step 0: 1.80x. Caveats: step 30 missing (no head saved at
+train end), no plain row at step 15, and the frozen head had not decayed by step 15, so the online gain is adaptation
+on top of a still-good head.
 
-Overlap cost: online's loss forward equals frozen's (0.111 vs 0.120 s/step); the only cost left is the draft push,
-+0.04 s per step.
+### 4.5 Other settings [measured]
 
-## How to reproduce
+- `gsm_combo` (cap 256, lr 1e-5): slope difference +0.021 [+0.007, +0.035], acceptance +14% vs frozen; rates not
+  resolved; unstable trajectories at that lr; kit logprob-gap check **failed** vs a single plain run (online 0.0067 vs
+  0.0059; frozen 0.0095), which we read as trajectory noise with one reference run.
+- DAPO-Math combo (online partial to step 18 after the OOM): slope difference +0.0113 [+0.0024, +0.0203]. Frozen ran
+  2.94 vs plain 2.155 samples/s on that run's frozen/plain arms; online had no complete runs there.
 
-Server (GPU 0, the Halo vLLM 0.32.0 image), started fresh for each launch:
+## 5. Claims, scoped
+
+- Measured: online head tracks the policy (three settings, intervals exclude 0 in each; the first two drift runs did
+  not); online decodes the same policy ~10% faster than frozen in replay; head training is hidden behind rollout wait.
+- Measured, against us: on the pre-fix commit, end-to-end samples/s is below the frozen-head base; reward check failed.
+- Not claimed: any end-to-end win over the frozen head until 4.1b is in; any number for our own head inside the entry.
+- Prediction: the better start head should add to both acceptance and tracking **[prediction, unmeasured together]**.
+
+## 6. How to reproduce
+
+Server (GPU 0, Halo vLLM 0.32.0 image), fresh per launch:
 
 ```bash
 vllm serve Qwen/Qwen3-4B-Instruct-2507 --revision cdbee75f17c01a7cc42f958dc650907174af0554 --port 8000 \
-  --dtype auto --weight-transfer-config '{"backend": "nccl"}' --moe-backend triton --return-tokens-as-token-ids \
+  --dtype auto --weight-transfer-config '{"backend": "nccl"}' --return-tokens-as-token-ids \
   --logprobs-mode processed_logprobs --no-enable-prefix-caching --gpu-memory-utilization 0.85 --max-model-len 2048 \
-  [head only:] --speculative-config '{"method": "eagle3", "model": "taobao-mnn/Qwen3-4B-Instruct-2507-Eagle3",
+  [drafting arms:] --speculative-config '{"method": "eagle3", "model": "taobao-mnn/Qwen3-4B-Instruct-2507-Eagle3",
   "revision": "75313dfbc1b77b356c9315e6533d5b05a523dc34", "num_speculative_tokens": 3}'
 ```
 
-Trainer (GPU 1, the Halo image, from the checkout root; the base checkout gets
-`scripts/benchmarks/rollout_draft/configs/qwen3-4b-online-grpo.yaml` copied in, unchanged):
+Trainer (GPU 1, from the checkout root; the base checkout gets the config file copied in unchanged):
 
 ```bash
 HALO_ROLLOUT_DRAFT=scripts/benchmarks/rollout_draft/configs/qwen3-4b-online-draft.yaml \
@@ -114,32 +202,39 @@ HALO_ROLLOUT_DRAFT=scripts/benchmarks/rollout_draft/configs/qwen3-4b-online-draf
 ```
 
 Score each launch with the base checkout's `scripts/benchmarks/reference/rl_metrics.py grpo-online <dir> --config
-<config> --gpus 2`, and judge base against head with the kit's `judging.judge_rl_point` and the rl row's four checks
-(workload, reward, logprob_gap, generation_length). `research/g2-poc/g2_poc.py --setting entry` runs the whole
-comparison in one Modal container.
+<config> --gpus 2`; judge with `judging.judge_rl_point`. `research/g2-poc/g2_poc.py --setting entry` (or `entry_fix`)
+runs the whole comparison in one Modal container. About 5 minutes per launch including server start.
 
-## Platforms used
+## 7. Platforms used
 
-- **Modal**: every GPU run. One 2x H100 container per job (12 CPU cores, 96 GiB), the Halo hopper image plus a vLLM
-  0.32.0 venv with Halo's server patches. The PoC runs and the entry measurement (30.2 min, about $4.99) are listed in
-  research/g2-poc/README.md.
-- **Modal, a better starting head**: we also built the EAGLE-3 data and training pipeline for Qwen3-4B
-  (`scripts/draft_data/`, `draft_train.py`): 57M rows of the policy's own responses (~$13.6 of data generation) and
-  one head training run (~$5.7). On 400 unseen prompts (vLLM, greedy) its acceptance length at k=5 is 2.61, against
-  1.97 for the public head; at concurrency 64 and k=3 it serves 12.5k tok/s, 1.60x no draft. It is not in the measured entry yet: the rerun downloads only public models, so it has to be on the Hub first.
-- **Hugging Face**: the model (Qwen/Qwen3-4B-Instruct-2507), the public EAGLE-3 head
-  (taobao-mnn/Qwen3-4B-Instruct-2507-Eagle3) and GSM8K are pulled from the Hub at pinned revisions.
+| Platform | What ran | How much | Why |
+|---|---|---|---|
+| **Modal** (partner track) | Every PoC GPU run (drift, combo, gsm_combo, gsm_stable, replay), the entry measurement, Qwen3-4B EAGLE-3 data generation and head training | 2x H100 containers at about $9.92/h (12 CPU, 96 GiB): entry 30.2 min / ~$4.99, gsm_stable 26.9 min / $4.45, gsm_combo 22.8 min / $3.76, replay 10.8 min / $1.78, drift 11.5 min / ~$1.90; data $13.6 and head training $5.7. **TODO: total GPU-hours and $ incl. combo, entry_fix** | The only place with 2x H100 on demand with Halo's Hopper image; per-run containers and hard caps kept spend bounded |
+| **Hugging Face Jobs** (not a listed partner track; not in `partner_tracks`) | Bonsai draft-head training on H200 | **TODO Ben: hours / $** | Separate head-training work; disclosed for completeness. **TODO: say how it relates to this entry (it is not part of the measured result)** |
+| Hugging Face Hub | Pinned pulls of the model, public head and GSM8K | - | Public artefacts |
 
-## Third-party materials
+## 8. Third-party materials
 
-- Qwen3-4B-Instruct-2507 (Qwen team), GSM8K (OpenAI), the EAGLE-3 head taobao-mnn/Qwen3-4B-Instruct-2507-Eagle3.
-- EAGLE-3 (Li et al., 2025) for the head architecture and the test-time-training chain loss; vLLM for speculative
-  decoding and the drafter update route.
+- Models/data: Qwen3-4B-Instruct-2507 (Qwen team), GSM8K (OpenAI), `taobao-mnn/Qwen3-4B-Instruct-2507-Eagle3` (our
+  heads are fine-tuned from it).
+- Methods/code: EAGLE-3 (Li et al., 2025) head and training-time-test chain loss; SpecForge (chain loss adapted);
+  vLLM 0.32.0 speculative decoding and the drafter update route; TRL (rollout request path); the competition's kit
+  (`rl_metrics.py`, `judging`).
+- Coding agents: Claude Code (claude-opus-5-5; main and subagents, also Sonnet subagents), OpenAI agents "GPT-6 Astra"
+  and "Sol 6.2".
 
-## Limits
+## 9. Limits
 
-- One model (Qwen3-4B, dense), one task (GSM8K), one GPU type (H100), single trainer rank.
-- vLLM only (SGLang takes no draft update). The online head refuses TP/CP/PP trainers; the environmental (async)
-  trainer trains the head inline, not overlapped.
-- The draft push adds ~0.04 s per step; at a policy that barely moves, a frozen head is about as fast.
-- Speculation needs prefix caching off, on both sides of the comparison here.
+- One model (Qwen3-4B dense), one task (GSM8K), one GPU type (H100), single trainer rank; vLLM only (SGLang has no
+  draft update); TP/CP/PP trainers refused for the online head; the async (environmental) trainer trains inline.
+- The draft push costs ~0.04 s per step; with a barely moving policy a frozen head is about as fast.
+- Speculation needs prefix caching off, on both sides here.
+- Rate differences between online and frozen are unresolved in live RL runs (policy trajectories diverge); the replay
+  is the clean decode comparison.
+- Kit reward check failed for both drafting arms in the pre-fix entry run; logprob-gap check failed in gsm_combo.
+
+## 10. Builds on (proposed, TODO Ben to confirm)
+
+EAGLE-3 (paper); `taobao-mnn/Qwen3-4B-Instruct-2507-Eagle3`; SpecForge; vLLM 0.32 speculative decoding.
+
+Team lead: @TODO-BEN-GITHUB-HANDLE
