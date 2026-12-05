@@ -361,6 +361,43 @@ def _replay(plan: dict, out: pathlib.Path, ran: dict, deadline: float) -> dict:
     return {"snapshots": snaps, **replay.run(snaps, plan["head"], out / "replay", max_tokens, deadline, **extra)}
 
 
+def run_clean_replay(plan: dict, budget_s: float, commit=lambda: None, root: str = "/cache/g2_poc") -> dict:
+    """Replay-only on one GPU (kit/clean_replay.py) over an earlier run's snapshots: prefill, then decode timed alone."""
+    import clean_replay  # noqa: PLC0415
+    from longdoc_report import report  # noqa: PLC0415
+
+    t_start = time.monotonic()
+    deadline = t_start + budget_s
+    out = pathlib.Path(f"{root}/{plan['setting']}-{time.strftime('%Y%m%d-%H%M%S')}")
+    out.mkdir(parents=True, exist_ok=True)
+    src = pathlib.Path(plan["replay_source"])
+    snaps: dict[int, dict] = {0: {"model": MODEL, "plain": True}}
+    for step in plan["snapshot_steps"]:
+        ckpt, head = src / "run" / f"checkpoint-{step}", src / "heads" / f"head-{step}"
+        if (ckpt / "config.json").exists() and (head / "model.safetensors").exists():
+            snaps[step] = {"model": str(ckpt), "head": str(head), "plain": step in plan["replay_plain_steps"]}
+    d = plan["longdoc"]["dir"]
+    sets = [{"name": str(b), "path": f"{d}/replay_{b}.jsonl", "rounds": n, "prompts_per_round": k}
+            for b, n, k in plan["replay_sets"]]
+    print(f"=== clean replay of {src}: snapshots {sorted(snaps)} ({budget_s:.0f}s budget)", flush=True)
+    result: dict = {"plan": plan, "dir": str(out), "snapshots": snaps}
+    result["prefetch"] = _sh([sys.executable, "-c", "import sys; from huggingface_hub import snapshot_download as s; "
+                              "[s(r, revision=v) for r, v in zip(sys.argv[1::2], sys.argv[2::2])]",
+                              MODEL, MODEL_REV, *HEADS[plan["head"]]], 900)
+    result["replay"] = clean_replay.run(snaps, plan["head"], out / "replay", plan["max_tokens"], deadline, sets,
+                                        plan["replay_system"], plan["replay_max_len"])
+    (out / "result.json").write_text(json.dumps(result, indent=1, default=str))
+    commit()
+    try:
+        result["report"] = report(result)
+    except Exception as e:  # noqa: BLE001
+        result["report_error"] = f"{type(e).__name__}: {e}"
+    result["elapsed_s"] = round(time.monotonic() - t_start, 1)
+    (out / "result.json").write_text(json.dumps(result, indent=1, default=str))
+    commit()
+    return result
+
+
 def build_longdoc(plan: dict, commit=lambda: None) -> dict:
     """The long-document dataset on the volume (deterministic; built once, reused by later runs)."""
     spec = plan["longdoc"]

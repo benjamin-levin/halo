@@ -27,7 +27,11 @@ import time
 import modal
 
 sys.path.insert(0, os.path.expanduser("~/fast"))  # fastmodal / fastmodal_multi: the cost meter and the GPU guards
+from fastmodal import h100_function  # noqa: E402
 from fastmodal_multi import cost_meter_gpus, cpu_function, h100x2_function, hourly_rate  # noqa: E402
+
+# A replay-only setting runs on one H100 (fastmodal's guards): its container sizing.
+ONE_CPU, ONE_MEM_GIB = 8, 64
 
 # ---------------------------------------------------------------------------------------------------------------
 # What runs
@@ -121,6 +125,12 @@ def e2e_gsm_stable(plan: dict) -> dict:
     return container.run_setting(plan, _T["gsm_stable"] - 150, hf_cache.commit)
 
 
+@h100_function(app, timeout=_T["clean_speed"], image=image, volumes={"/cache": hf_cache}, cpu=ONE_CPU,
+               memory=ONE_MEM_GIB * 1024)
+def e2e_clean_speed(plan: dict) -> dict:
+    return container.run_clean_replay(plan, _T["clean_speed"] - 120, hf_cache.commit)
+
+
 @h100x2_function(app, timeout=_T["longdoc"], **_SPEC)
 def e2e_longdoc(plan: dict) -> dict:
     return container.run_setting(plan, _T["longdoc"] - 120, hf_cache.commit)
@@ -178,6 +188,8 @@ def _plan(setting: str, head: str, draft_lr: float) -> dict:
     if setting not in SETTINGS or head not in HEADS:
         raise SystemExit(f"setting from {sorted(SETTINGS)}, head from {sorted(HEADS)}")
     st = SETTINGS[setting]
+    if st.get("replay_only"):
+        return {"setting": setting, **st}
     return {"setting": setting, **st, "sequence": setting_sequence(st), "head": head,
             "draft_lr": draft_lr,
             "model": MODEL, "model_rev": MODEL_REV, "draft": draft_spec(head)}
@@ -185,6 +197,13 @@ def _plan(setting: str, head: str, draft_lr: float) -> dict:
 
 def print_plan(setting: str, head: str, draft_lr: float) -> dict:
     plan = _plan(setting, head, draft_lr)
+    if plan.get("replay_only"):
+        rate = hourly_rate(1, ONE_CPU, ONE_MEM_GIB)
+        est, cap = est_minutes(plan), timeout_s(plan) / 60
+        print(json.dumps(plan, indent=1, default=str))
+        print(f"expected: ~{est:.0f} min -> ~${est / 60 * rate:.2f}; worst case (hard timeout) {cap:.0f} min -> "
+              f"${cap / 60 * rate:.2f}  (1x H100 + {ONE_CPU} cores + {ONE_MEM_GIB} GiB at ${rate:.2f}/h)")
+        return plan
     rate = hourly_rate(2, CPU, MEM_GIB)
     est, cap = est_minutes(plan), timeout_s(plan) / 60
     print(json.dumps({k: v for k, v in plan.items() if k != "sequence"}, indent=1))
@@ -208,6 +227,13 @@ def main(go: bool = False, setting: str = "ref", head: str = "taobao", draft_lr:
     plan = print_plan(setting, head, draft_lr)
     if not go:
         print("dry run only: add --go to launch (2x H100, paid; needs Ben's OK)")
+        return
+    if plan.get("replay_only"):
+        with cost_meter_gpus(f"g2-poc {setting} (replay-only)", gpus=1, cpu=ONE_CPU, mem_gib=ONE_MEM_GIB):
+            res = e2e_clean_speed.remote(plan)
+        path = HERE / f"g2_poc_{setting}_result_{time.strftime('%Y%m%d-%H%M%S')}.json"
+        path.write_text(json.dumps(res, indent=1, default=str))
+        print("saved", path, "| volume dir", res.get("dir"))
         return
     fn = {"ref": e2e_ref, "drift": e2e_drift, "combo": e2e_combo, "combo_fill": e2e_combo_fill,
           "gsm_combo": e2e_gsm_combo, "gsm_stable": e2e_gsm_stable,

@@ -6,6 +6,7 @@ Usage: python3 probe_replay.py <head> <head revision>"""
 import json
 import sys
 import tempfile
+import time
 import traceback
 from pathlib import Path
 
@@ -207,6 +208,67 @@ def longdoc_replay_plan():
     assert all(s % st["push_every"] == 0 for s in st["snapshot_steps"])
 
 
+def clean_speed_flow():
+    import clean_replay
+    from e2e_common import SETTINGS
+    from longdoc_report import report
+
+    st = SETTINGS["clean_speed"]
+    metrics = "vllm:prefix_cache_queries_total{engine=\"0\"} 1000.0\nvllm:prefix_cache_hits_total{engine=\"0\"} 900.0\n"
+    found = {k: float(v) for k, v in clean_replay._CACHE.findall(metrics)}
+    assert found == {"queries": 1000.0, "hits": 900.0}, found
+    cmd = clean_replay.with_prefix_cache(clean_replay.server_args("release", 8000, None, 33792))
+    assert "--enable-prefix-caching" in cmd and "--no-enable-prefix-caching" not in cmd
+
+    class FakeDB:
+        def __init__(self, refuse, hit):
+            self.refuse, self.hit, self.calls, self.n = refuse, hit, [], 0
+
+        def _wait_ready(self, url, proc, timeout):
+            if self.refuse:
+                self.refuse = False
+                raise RuntimeError("the server exited with 1 before it was ready")
+
+        def read_spec_counters(self, url):
+            self.n += 1
+            return {"n": self.n}
+
+        def acceptance_from(self, b, a):
+            return {"acceptance_length": 2.5, "per_position": [0.7, 0.5, 0.3]}
+
+        def latency_from(self, b, a):
+            return {"server_itl_ms": 20.0, "decode_ms_per_token": 8.0}
+
+        def _http_json(self, url, body, timeout):
+            self.calls.append(body["max_tokens"])
+            return {"usage": {"completion_tokens": body["max_tokens"]}, "choices": [{"finish_reason": "stop"}]}
+
+    clean_replay._start = lambda cmd, gpu, log: type("P", (), {"pid": 0})()
+    clean_replay._stop = lambda proc: None
+    base = Path("/tmp/longdoc_probe")
+    sets = [{"name": str(b), "path": str(base / f"replay_{b}.jsonl"), "rounds": 2, "prompts_per_round": k}
+            for b, _, k in st["replay_sets"]]
+    out = Path(tempfile.mkdtemp())
+    for refuse, hit, want in ((False, 0.95, "cached"), (False, 0.1, "sequential"), (True, 0.95, "sequential")):
+        db = FakeDB(refuse, hit)
+        clean_replay.cache_counters = lambda url, db=db: {"queries": 100.0 * db.n, "hits": 100.0 * db.n * db.hit}
+        (out / "server-s48-frozen.log").write_text("ValueError: prefix caching is not supported\n")
+        r = clean_replay.run_launch(48, "frozen", "release", {"method": "eagle3"}, 0, out, 192, time.monotonic() + 600,
+                                    db, sets, st["replay_system"], st["replay_max_len"])
+        assert r["measure"] == want and "error" not in r, (refuse, hit, r.get("measure"), r.get("error"))
+        sizes = {name: [len(x) for x in [[0]]] for name in r["sets"]}
+        assert set(r["sets"]) == {"4096", "16384", "32768"} and all(len(v) == 2 for v in r["sets"].values()), sizes
+        if want == "cached":
+            assert db.calls.count(1) == 2 * (16 + 16 + 8), db.calls.count(1)  # every timed round was primed
+    fake = {"replay": {"launches": [
+        {"step": s, "mode": m, "sets": {"4096": [{"acceptance_length": 2.4 + (0.3 if m == "online" else 0),
+                                                  "decode_ms_per_token": {"plain": 10, "frozen": 6, "online": 5.5}[m],
+                                                  "server_itl_ms": 15, "rep4": 0.1, "mean_len": 90}] * 4}}
+        for s, m in ((0, "plain"), (0, "frozen"), (48, "plain"), (48, "frozen"), (48, "online"))]}}
+    rep = report(fake)["4096"]["pairs"]
+    assert abs(rep["48 online speedup vs plain"]["mean"] - 10 / 5.5) < 1e-9, rep
+
+
 def drift_proof_plan():
     import replay
     from e2e_common import SETTINGS
@@ -233,4 +295,5 @@ if __name__ == "__main__":
     check("longdoc: built rows fit their buckets, hold the answer, and grade (with the hack cases)", longdoc_rows)
     check("longdoc: the draft window crops the held capture", longdoc_window)
     check("longdoc: replay sets, system prompt, 32K server, launch plan", longdoc_replay_plan)
+    check("clean_speed: cached rounds, cache-miss and refusal fallbacks, report", clean_speed_flow)
     print(json.dumps({"done": True}))

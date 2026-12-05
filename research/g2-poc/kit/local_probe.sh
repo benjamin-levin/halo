@@ -71,7 +71,7 @@ assert g[\"CORE\"] == \"/workspace\", g[\"CORE\"]
 print(\"PASS driver imports at /root; CORE\", g[\"CORE\"], \"timeouts\", g[\"_T\"])
 for s in g[\"SETTINGS\"]:
     p = g[\"_plan\"](s, \"taobao\", 1e-5)
-    print(\"PASS plan\", s, \" \".join(f\"{a}-r{r}\" for a, r in p[\"sequence\"]))
+    print(\"PASS plan\", s, \" \".join(f\"{a}-r{r}\" for a, r in p.get(\"sequence\", ())), \"replay-only\" if p.get(\"replay_only\") else \"\")
 '" >> "$LOG" 2>&1 || echo "FAIL driver import (see $LOG)" | tee -a "$LOG"
 echo "[local] done in $(( $(date +%s) - t0 )) s; report: $LOG"
 echo "[local] PASS $(grep -c 'PASS' "$LOG") / FAIL $(grep -c 'FAIL' "$LOG"); nonzero rc sections:"

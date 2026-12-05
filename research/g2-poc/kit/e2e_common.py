@@ -151,6 +151,16 @@ SETTINGS["longdoc"] = {
     "replay_sets": ((4096, 4), (16384, 4), (32768, 4)), "replay_system": LONGDOC_SYSTEM,
     "server_max_len": 17408, "replay_max_len": 33792, "replay_launch_min": 4.5,
     "step_s": 18.0, "cap_min": 60}
+# "go clean speed" (Ben, 2026-12-05): replay-only on ONE H100 over the longdoc run's snapshots, decode timed with
+# no prefill beside it (kit/clean_replay.py; prefix caching on, prefill pass then timed pass; automatic fallback to
+# batch-1 sequential decode if the draft refuses prefix caching or the cache does not hit). Sets: (bucket, rounds,
+# prompts per round x 4 samples): 16 sequences at 4K and 16K, 8 at 32K so every sequence's KV fits at once.
+SETTINGS["clean_speed"] = {
+    "replay_only": True, "gpus": 1, "head": "taobao",
+    "replay_source": "/cache/g2_poc/longdoc-20261205-054707/online-r1",
+    "snapshot_steps": (16, 32, 48), "replay_plain_steps": (0, 48), "longdoc": {"dir": LONGDOC_DIR},
+    "replay_sets": ((4096, 4, 4), (16384, 4, 4), (32768, 6, 2)), "replay_system": LONGDOC_SYSTEM,
+    "replay_max_len": 33792, "max_tokens": 192, "launch_min": 3.7, "cap_min": 50}
 SETTINGS["entry"] = {"policy_lr": 1e-6, "steps": 20, "rounds": 3, "arms": ("plain", "online", "frozen"),
                      "data": {}, "entry": True, "push_every": 2, "step_s": 2.5, "cap_min": 55}
 # The cheapest clean answer to "online (threaded launch, push every 2) vs frozen": the two drafting arms only, x3.
@@ -182,8 +192,11 @@ def arm_minutes(setting: dict) -> float:
 
 
 def est_minutes(setting: dict) -> float:
-    """Container start, the arms, and for a replay setting the checkpoint saves (~1 min each) plus the busier GPU's
+    """A replay-only setting: container start plus its launches in turn. Otherwise: Container start, the arms, and for a replay setting the checkpoint saves (~1 min each) plus the busier GPU's
     replay launches (~2.4 min each: server ready, 2 warm-up + 16 measured rounds)."""
+    if setting.get("replay_only"):
+        launches = 2 + 2 * len(setting["snapshot_steps"]) + (len(setting["replay_plain_steps"]) - 1)
+        return COLD_MIN + launches * setting["launch_min"]
     replay = 0.0
     if setting.get("snapshot_steps"):
         launches = 2 + 2 * len(setting["snapshot_steps"]) + (len(setting.get("replay_plain_steps", ())) - 1)
@@ -344,6 +357,8 @@ def probe_report(head: str, draft_lr: float) -> str:
     add("torchrun present", sh("torchrun --help | head -3", 60))
     # Each setting's config, as the container writes it, through the same parse and a first-row data check.
     for name, st in SETTINGS.items():
+        if st.get("replay_only"):
+            continue
         path = f"/tmp/g2_poc_{name}.yaml"
         data = dict(st["data"])
         if st.get("longdoc"):  # the probe's small build stands in for the volume's dataset
