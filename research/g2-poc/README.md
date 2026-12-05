@@ -4,6 +4,48 @@ Branch `g2-poc` (from `spec-core` 061a1f5d). The `drift` setting ran once on 202
 "Already measured" come from `~/fast/online_e2e.py` (same kit, 2026-12-02), which this driver extends. The overlap
 code is CPU-tested only.
 
+## Clean decode speed (2026-12-05, "go clean speed", 1x H100, 24.8 min, $2.14; `results/g2_poc_clean_speed_result_20261205-024350.json`, report `.report.json`)
+
+This is a replay-only run (`--setting clean_speed`, `kit/clean_replay.py`) over the longdoc run's snapshots. It ran
+nine server launches in turn on one H100.
+
+**Method:**
+- Each round first prefills its requests (`max_tokens 1`, prefix caching on), then sends them again in full.
+- Speculative decoding with prefix caching was accepted on vLLM 0.32. Every timed pass hit the cache for
+  99.3-100% of prompt tokens, so the automatic batch-1 fallback never triggered.
+- Rounds fit the KV: 16 sequences at 4K and 16K, 8 at 32K.
+- Decode is therefore timed with no prefill beside it. Figures are decode ms per token (request decode time over
+  tokens); 95% bands over rounds; speedups paired by round.
+
+| bucket | step | frozen accept | online accept | plain ms/tok | frozen ms/tok | online ms/tok | frozen vs plain | online vs plain | online vs frozen |
+|---|---|---|---|---|---|---|---|---|---|
+| 4K | 0 | 2.42 | = | 5.5 | 2.8 | = | 1.95 [1.86, 2.05] | = | 1 |
+| 4K | 16 | 2.36 | 2.49 | - | 2.9 | 2.8 | - | - | 1.05 [0.99, 1.11] |
+| 4K | 32 | 2.51 | 2.81 | - | 2.7 | 2.4 | - | - | 1.11 [1.07, 1.15] |
+| 4K | 48 | 2.53 | 2.87 | 5.6 | 2.7 | 2.4 | 2.06 [1.94, 2.18] | 2.29 [2.06, 2.52] | 1.11 [1.07, 1.16] |
+| 16K | 0 | 2.43 | = | 8.3 | 3.5 | = | 2.40 [2.08, 2.72] | = | 1 |
+| 16K | 16 | 2.27 | 2.43 | - | 4.9 | 4.6 | - | - | 1.08 [1.04, 1.11] |
+| 16K | 32 | 2.41 | 2.73 | - | 4.2 | 3.5 | - | - | 1.20 [1.03, 1.38] |
+| 16K | 48 | 2.55 | 2.96 | 9.1 | 4.0 | 3.5 | 2.30 [2.04, 2.56] | 2.65 [2.51, 2.79] | 1.16 [1.07, 1.24] |
+| 32K | 0 | 2.08 | = | 8.6 | 4.6 | = | 1.92 [1.46, 2.38] | = | 1 |
+| 32K | 16 | 2.06 | 2.27 | - | 5.5 | 4.8 | - | - | 1.15 [1.09, 1.21] |
+| 32K | 32 | 2.16 | 2.51 | - | 4.8 | 4.0 | - | - | 1.23 [1.11, 1.34] |
+| 32K | 48 | 2.32 | 2.71 | 9.6 | 4.4 | 3.5 | 2.22 [1.95, 2.48] | 2.78 [2.45, 3.11] | 1.26 [1.13, 1.38] |
+
+**Trends over policy step, online minus frozen:**
+- acceptance: +0.0074 / +0.0088 / +0.0084 per step at 4K / 16K / 32K;
+- ms per token: -0.0060 [-0.0081, -0.0038] / -0.012 [-0.019, -0.006] / -0.018 [-0.026, -0.009].
+- Every band excludes 0.
+
+**Verdict:**
+- **Pure decode:** speculative decoding is 2-2.8x faster than no draft.
+- **Online over frozen:** the online head beats the frozen public head by 11% at 4K, 16% at 16K and 26% at 32K at
+  step 48.
+- **The gap grows** with training steps and with context length. The public head is weakest at long context, and
+  that is exactly where the online head gains most.
+- **The longdoc run's ITL-based numbers were prefill-dominated:** about 36-96 ms per token there, against 5.5-9.6
+  ms here.
+
 ## Long-document drift proof: result (2026-12-05, 49.9 min, ~$8.25)
 
 Files: `results/g2_poc_longdoc_result_20261205-013644.json`, the corrected per-bucket reading
