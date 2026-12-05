@@ -4,6 +4,54 @@ Branch `g2-poc` (from `spec-core` 061a1f5d). The `drift` setting ran once on 202
 "Already measured" come from `~/fast/online_e2e.py` (same kit, 2026-12-02), which this driver extends. The overlap
 code is CPU-tested only.
 
+## Drift proof (2026-12-04, "go drift proof", 32.0 min, $5.29; `results/g2_poc_drift_proof_result_20261204-205736.json`, chart data `results/drift_proof_chart.json`)
+
+**Setup:**
+- **Training:** one 200-step online GRPO run with the entry's draft (threaded launch, push every 2). The task was
+  GSM8K under a 192-token answer budget at lr 3e-6.
+- **Snapshots:** policy and online head every 40 steps, including the last.
+- **Replay:** at each snapshot, the frozen public head and that step's online head decoded the same 64 held-out
+  GSM8K test prompts in 16 rollout-batch rounds (4x4, temperature 1, 192 tokens, fixed seeds). The no-draft
+  baseline ran at steps 0 and 200.
+- **Checks:** all pass; every draft session finished, `draft/ce` fell and `draft/top1` rose.
+
+| step | frozen accept | online accept | gap (paired) | frozen ms/step | online ms/step | gap tok/s (paired) |
+|---|---|---|---|---|---|---|
+| 0 | 2.42 | (= frozen) | 0 | 2.93 | - | 0 |
+| 40 | 2.40 | 2.85 | +0.45 [0.40, 0.50] | 2.77 | 2.39 | +591 [430, 751] |
+| 80 | 2.32 | 2.52 | +0.20 [0.16, 0.24] | 2.92 | 2.72 | +355 [167, 543] |
+| 120 | 2.23 | 2.56 | +0.33 [0.30, 0.36] | 3.14 | 2.81 | +597 [484, 710] |
+| 160 | 2.08 | 2.49 | +0.42 [0.39, 0.44] | 3.38 | 2.87 | +856 [742, 970] |
+| 200 | 2.24 | 3.29 | +1.06 [0.97, 1.15] | 3.18 | 2.42 | +1706 [1266, 2146] |
+
+The no-draft baseline is 4.96 ms/step at step 0 and 4.90 at step 200.
+
+**Trends over policy step** (least squares over all 96 rounds per series):
+- frozen acceptance: -0.0014 per step [-0.0017, -0.0011];
+- online acceptance: +0.0024 per step [+0.0016, +0.0032];
+- online-minus-frozen gap: +0.0038 per step [+0.0032, +0.0045] in acceptance, -0.0031 ms per decode step
+  [-0.0037, -0.0025], and +6.8 tok/s [+5.4, +8.2].
+
+**Over this horizon the frozen head decays and the online head holds, so the gap widens.** By step 160 the online
+head decodes 18% more tokens per second than the frozen one. At step 200 it decodes 34% more.
+
+**Caveat: the policy found a reward hack.** The reward checks only the last `\boxed{}`, nothing penalises length
+or a missing end-of-sequence token, and there is no KL term.
+
+| steps | reward | mean length | clipped |
+|---|---|---|---|
+| 1-20 | 0.61 | 157 | 0.38 |
+| 21-80 | 0.86-0.91 | 84-114 | under 0.1 |
+| from ~81 | ~0.88 | 192 | 1.0 |
+
+From about step 81 the policy writes the answer and then pads to the cap with "wait wait wait ...".
+- **Steps 40 and 80 are clean.** The policy there was really learning to answer concisely, and online beat frozen
+  by +0.45 and +0.20 acceptance.
+- **Steps 120-200 measure a degenerate policy.** Repetition is easy to draft once a head adapts to it, so the
+  online head's large step-200 gain mostly reflects that.
+- **The direction holds either way:** frozen decays and online holds at every snapshot. A cleaner long run would
+  add a length or end-of-sequence term, or a KL anchor.
+
 ## Why this setup is the cheapest valid proof
 
 - **Model: Qwen3-4B-Instruct-2507, dense.** It has a public EAGLE-3 head trained on the same checkpoint
