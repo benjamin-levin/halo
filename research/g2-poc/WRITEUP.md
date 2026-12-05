@@ -54,6 +54,9 @@ launches finished 20 steps, the parity probe read 0.0 nats everywhere, every dra
   rollout phase is 0.12 s longer per step despite the higher acceptance, and its sync 0.06 s longer (the draft push).
   The likely cause of the rollout gap is host time: `OnlineDraft.launch()` issues the head's chunked chain loss and
   backward from the trainer's Python thread right before TRL sends the rollout request, so the request leaves later.
+- Fix (not yet measured): the launch now hands the captures to a worker thread that issues the head's training, so
+  the request leaves at once; the reduction and update run as the rollouts return (`draft/finish_s` logs the wait),
+  and the head is pushed every 2nd policy push. `--setting entry_fix` (frozen and online x3) answers it.
 
 ### Supporting evidence (research/g2-poc/README.md, results/)
 
