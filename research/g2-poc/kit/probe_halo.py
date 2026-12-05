@@ -69,7 +69,7 @@ def parse_arm(config_path, arm, overrides):
           f"report_to={grpo.report_to} draft={args.rollout_draft_method} online={args.rollout_draft_online} "
           f"draft_lr={args.rollout_draft_learning_rate}")
     cfg = AutoConfig.from_pretrained(model_args.model_name_or_path, revision=model_args.model_revision)
-    request = args.build_draft_request(cfg)
+    request = args.build_draft_request()
     if request is not None:
         reject_unservable_draft(request, cfg)
     print(f"PASS {arm}: draft request {request} accepted for {cfg.model_type} "
