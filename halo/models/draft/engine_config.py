@@ -42,8 +42,7 @@ SGLANG_METHOD_NAMES: dict[str, str] = {
 class DraftRequest(NamedTuple):
     """The draft a run expects its rollout servers to serve. ``num_tokens`` is the chain depth k (SGLang's
     ``speculative_num_steps``), ``topk`` the branches per draft step (SGLang's tree; vLLM drafts a chain) and
-    ``tree_tokens`` SGLang's verify budget per sequence. ``per_batch_tokens`` is vLLM's dynamic schedule, inclusive
-    ``(first batch size, last batch size, k)`` ranges."""
+    ``tree_tokens`` SGLang's verify budget per sequence."""
 
     method: DraftMethod
     model: str | None = None
@@ -52,13 +51,11 @@ class DraftRequest(NamedTuple):
     topk: int = 1
     tree_tokens: int | None = None
     ngram_max: int = 4
-    per_batch_tokens: tuple[tuple[int, int, int], ...] = ()
 
     @property
     def most_tokens(self) -> int:
-        """The deepest chain the server drafts at any batch size: the schedule's deepest where one is set, since
-        ``num_tokens`` only caps it."""
-        return max(k for _, _, k in self.per_batch_tokens) if self.per_batch_tokens else self.num_tokens
+        """The deepest chain the server drafts."""
+        return self.num_tokens
 
 
 def normalize_served_method(name: str | None, names: dict[str, str]) -> str | None:
@@ -89,18 +86,11 @@ def build_vllm_speculative_config(request: DraftRequest) -> dict:
         config["revision"] = request.revision
     if request.method == "ngram":
         config.update(prompt_lookup_max=request.ngram_max, prompt_lookup_min=1)
-    if request.per_batch_tokens:
-        config["num_speculative_tokens_per_batch_size"] = [list(entry) for entry in request.per_batch_tokens]
     return config
 
 
 def build_sglang_speculative_args(request: DraftRequest, served_model: str) -> list[str]:
     """SGLang's launch flags for ``request``; an MTP tail drafts from ``served_model``, the base the server loads."""
-    if request.per_batch_tokens:
-        raise ValueError(
-            "rollout_draft_shape: auto sets a per-batch-size depth schedule, which only vLLM's "
-            "num_speculative_tokens_per_batch_size takes. Serve on vLLM, or set rollout_draft_shape: fixed."
-        )
     args = ["--speculative-algorithm", SGLANG_METHOD_NAMES[request.method]]
     draft_path = served_model if request.method == "mtp" and request.model is None else request.model
     if draft_path is not None:

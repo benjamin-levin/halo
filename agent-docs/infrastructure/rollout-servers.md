@@ -1191,13 +1191,6 @@ depth, branching or draft checkpoint differ, quoting the launch argument that se
 `VLLM_SPECULATIVE_CONFIG` JSON, or SGLang's flags. Methods: `eagle3`, `eagle` (EAGLE-1) and `draft_model` with `rollout_draft_model`,
 `dflash` (a block drafter, one chain of at most 15 tokens), `mtp` from the served checkpoint's tail or a separate MTP checkpoint, `ngram`.
 
-On a MoE model each drafted token routes to experts the step would not otherwise load, so verification is not free at
-small batch, and the best depth falls as batch shrinks. `rollout_draft_shape: auto` takes the depth per batch size from
-a roofline of the verify step (`halo/models/draft/verify_cost.py`: weights and loaded expert banks over HBM bandwidth,
-or the compute bound), calibrated on gpt-oss-20b at 8 rollouts on an H100, and the draft's acceptance
-(`rollout_draft_first_acceptance`, `rollout_draft_later_acceptance`), and serves it as vLLM's
-`num_speculative_tokens_per_batch_size`.
-
 ### Online draft
 
 `rollout_draft_online` trains the `eagle3` head on the policy's own rollouts. Hooks hold, detached, the residual stream
@@ -1209,15 +1202,16 @@ next position, as the engine drafts, weighted 0.8^j. Its target is the policy's 
 vocabulary where the forward computes logits (the completion rows), and the sampled token elsewhere, whose expected
 cross-entropy is the same objective. A one-step loss (`rollout_draft_ttt_steps: 1`) lowered the later positions'
 acceptance of a released head on gpt-oss-20b. Every rank holds a replica; after each optimizer step the head's
-gradients are averaged over the world's scored positions and AdamW steps it, optionally pulled back toward its start
-(`rollout_draft_anchor`) (`draft/ce`, `draft/top1`, `draft/scored_positions`). After each policy push the forwarding
+gradients are averaged over the world's scored positions and AdamW steps it (`draft/ce`, `draft/top1`,
+`draft/scored_positions`). After each policy push the forwarding
 rank opens a second session with `/start_draft_weight_update`, which retargets vLLM's transfer engine at the drafter,
 and sends the head's tensors under its checkpoint keys; the policy sync's pause covers it, as the shared embedding
 sits on meta until the session closes. Trained inside the loss forward, the head cost Qwen3-4B on one H100 about
 0.14 s per step, and its push about 0.05 s. Under `rollout_draft_overlap` the loss forward only holds the taps,
-and the head's training on them is queued on the trainer's stream after the next weight push, just before the
-blocking rollout request, so it runs while the trainer's GPU waits on the servers. The update is applied and its
-gradients freed as the rollouts return, so the served head is one step staler. Row chunks of 4096 tokens bound the
+and after the next weight push a worker thread issues the head's training on them on the trainer's stream, so
+neither its host time nor its GPU time holds up the blocking rollout request. As the rollouts return the main thread
+joins it, reduces the gradients, applies the update and frees them (`draft/finish_s` logs that wait), so the served
+head is one step staler. Row chunks of 4096 tokens bound the
 chain loss's peak.
 `rollout_draft_push_every` thins the pushes. SGLang takes no draft update. Tensor, context and pipeline parallelism, which
 split a row's hidden states, are refused, as are packed micro-batches.

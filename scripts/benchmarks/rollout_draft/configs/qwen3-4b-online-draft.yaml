@@ -1,6 +1,6 @@
 # The draft of the Qwen3-4B online GRPO entry, read through HALO_ROLLOUT_DRAFT (halo/configs/parser.py): the public
 # EAGLE-3 head of the served checkpoint, served 3 tokens deep, trained on the trainer's own rollouts off the step's
-# critical path and pushed after every policy push. The server drafts with the same head:
+# critical path, pushed after every 2nd policy push. The server drafts with the same head:
 #   --speculative-config '{"method": "eagle3", "model": "taobao-mnn/Qwen3-4B-Instruct-2507-Eagle3",
 #     "revision": "75313dfbc1b77b356c9315e6533d5b05a523dc34", "num_speculative_tokens": 3}'
 rollout_draft_method: eagle3
@@ -10,3 +10,7 @@ rollout_draft_tokens: 3
 rollout_draft_online: true
 rollout_draft_learning_rate: 1.0e-5
 rollout_draft_overlap: true
+# A push cost 0.057 s of a ~2 s step (2.8%) on the 12-04 entry run, while the head gained ~0.021 acceptance length per
+# policy version: pushing every 2nd step saves ~1.4% of the step and serves a head half a version staler on average
+# (~0.4% acceptance). 4 would save more but triples the staleness while the head adapts fastest, early in a run.
+rollout_draft_push_every: 2

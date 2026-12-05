@@ -12,12 +12,6 @@ from halo.config_validation import (
     require_int,
 )
 from halo.models.draft.engine_config import CHAIN_LIMITS, CHECKPOINT_METHODS, DraftMethod, DraftRequest
-from halo.models.draft.verify_cost import (
-    DraftAcceptance,
-    build_model_cost,
-    require_gpu_roofline,
-    resolve_per_batch_tokens,
-)
 from halo.models.fp8_rollout import RolloutWeightPrecision
 
 _RLRRMode = Literal["hrr", "prr"]
@@ -431,15 +425,9 @@ class RolloutDraftArguments(ValidatedConfig):
         "rollout_draft_topk",
         "rollout_draft_tree_tokens",
         "rollout_draft_ngram_max",
-        "rollout_draft_shape",
-        "rollout_draft_gpu",
-        "rollout_draft_first_acceptance",
-        "rollout_draft_later_acceptance",
-        "rollout_draft_max_batch",
         "rollout_draft_online",
         "rollout_draft_learning_rate",
         "rollout_draft_ttt_steps",
-        "rollout_draft_anchor",
         "rollout_draft_overlap",
         "rollout_draft_push_every",
     )
@@ -486,38 +474,6 @@ class RolloutDraftArguments(ValidatedConfig):
     rollout_draft_ngram_max: int = field(
         default=4, metadata={"help": "Longest n-gram the ngram draft looks up in the prompt (prompt_lookup_max)."}
     )
-    rollout_draft_shape: Literal["fixed", "auto"] = field(
-        default="fixed",
-        metadata={
-            "help": "fixed drafts rollout_draft_tokens at every batch size; auto picks the depth per batch size from "
-            "the verify-cost curve (MoE verification loads more experts per drafted token at small batch), capped by "
-            "rollout_draft_tokens, as vLLM's num_speculative_tokens_per_batch_size."
-        },
-    )
-    rollout_draft_gpu: str | None = field(
-        default=None,
-        metadata={
-            "help": "GPU the rollout server runs on, for rollout_draft_shape: auto: H100, H200, B200, B300 or RTX 6000 "
-            "PRO."
-        },
-    )
-    rollout_draft_first_acceptance: float = field(
-        default=0.59,
-        metadata={
-            "help": "The draft's chance of acceptance at the first drafted position, for rollout_draft_shape: auto; the "
-            "decode benchmark reports it per position."
-        },
-    )
-    rollout_draft_later_acceptance: float = field(
-        default=0.65,
-        metadata={
-            "help": "The chance a later drafted token is accepted given its parent was, for rollout_draft_shape: auto."
-        },
-    )
-    rollout_draft_max_batch: int = field(
-        default=256,
-        metadata={"help": "Largest batch the auto schedule covers: the server's --max-num-seqs."},
-    )
     rollout_draft_online: bool = field(
         default=False,
         metadata={
@@ -535,13 +491,6 @@ class RolloutDraftArguments(ValidatedConfig):
             "help": "Draft steps of the online head's test-time-training chain loss: each step reads the previous "
             "step's own residual, as the engine drafts, weighted 0.8^j. Match rollout_draft_tokens; 1 fits the first "
             "drafted token alone, which erodes the later positions a released head was trained for."
-        },
-    )
-    rollout_draft_anchor: float = field(
-        default=0.0,
-        metadata={
-            "help": "Pull of the online head toward its starting weights after each step, decoupled from AdamW: each "
-            "weight moves rollout_draft_learning_rate x anchor of the way back; 0 = off."
         },
     )
     rollout_draft_overlap: bool = field(
@@ -563,7 +512,6 @@ class RolloutDraftArguments(ValidatedConfig):
         require_int(owner, ge=1, rollout_draft_tokens=self.rollout_draft_tokens)
         require_int(owner, ge=1, rollout_draft_topk=self.rollout_draft_topk)
         require_int(owner, ge=1, rollout_draft_ngram_max=self.rollout_draft_ngram_max)
-        require_int(owner, ge=1, rollout_draft_max_batch=self.rollout_draft_max_batch)
         require_int(
             owner,
             gt=self.rollout_draft_tokens,
@@ -572,15 +520,7 @@ class RolloutDraftArguments(ValidatedConfig):
         )
         require_finite(owner, gt=0, rollout_draft_learning_rate=self.rollout_draft_learning_rate)
         require_int(owner, ge=1, rollout_draft_ttt_steps=self.rollout_draft_ttt_steps)
-        require_finite(owner, ge=0, rollout_draft_anchor=self.rollout_draft_anchor)
         require_int(owner, ge=1, rollout_draft_push_every=self.rollout_draft_push_every)
-        require_finite(
-            owner,
-            ge=0,
-            le=1,
-            rollout_draft_first_acceptance=self.rollout_draft_first_acceptance,
-            rollout_draft_later_acceptance=self.rollout_draft_later_acceptance,
-        )
         method = self.rollout_draft_method
         if method is None:
             reject_non_default_args("A run with rollout_draft_method unset", self, *self.DRAFT_TUNABLES)
@@ -603,17 +543,6 @@ class RolloutDraftArguments(ValidatedConfig):
                 f"rollout_draft_tokens to {limit} or fewer, rollout_draft_topk: 1 and leave rollout_draft_tree_tokens "
                 f"unset."
             )
-        if self.rollout_draft_shape == "auto" and (
-            self.rollout_draft_gpu is None
-            or self.rollout_draft_topk != 1
-            or self.rollout_draft_tree_tokens is not None
-        ):
-            raise ValueError(
-                "rollout_draft_shape: auto schedules a chain's depth per batch size from the verify cost of "
-                "rollout_draft_gpu: name the GPU, and leave rollout_draft_topk at 1 and rollout_draft_tree_tokens unset."
-            )
-        if self.rollout_draft_gpu is not None:
-            require_gpu_roofline(self.rollout_draft_gpu)
         if not self.rollout_draft_online and (self.rollout_draft_overlap or self.rollout_draft_push_every != 1):
             raise ValueError(
                 "rollout_draft_overlap and rollout_draft_push_every schedule the online head's training and push: set "
@@ -625,20 +554,10 @@ class RolloutDraftArguments(ValidatedConfig):
                 f"is {method}. Serve rollout_draft_method: eagle3, or set rollout_draft_online: false."
             )
 
-    def build_draft_request(self, model_config) -> DraftRequest | None:
-        """The draft the servers must serve, its per-batch-size schedule resolved from ``model_config``'s verify cost
-        under ``rollout_draft_shape: auto``; ``None`` with no draft named."""
+    def build_draft_request(self) -> DraftRequest | None:
+        """The draft the servers must serve; ``None`` with no draft named."""
         if self.rollout_draft_method is None:
             return None
-        schedule: tuple[tuple[int, int, int], ...] = ()
-        if self.rollout_draft_shape == "auto":
-            schedule = resolve_per_batch_tokens(
-                require_gpu_roofline(self.rollout_draft_gpu),
-                build_model_cost(model_config),
-                DraftAcceptance(self.rollout_draft_first_acceptance, self.rollout_draft_later_acceptance),
-                max_batch=self.rollout_draft_max_batch,
-                max_depth=self.rollout_draft_tokens,
-            )
         return DraftRequest(
             method=self.rollout_draft_method,
             model=self.rollout_draft_model,
@@ -647,7 +566,6 @@ class RolloutDraftArguments(ValidatedConfig):
             topk=self.rollout_draft_topk,
             tree_tokens=self.rollout_draft_tree_tokens,
             ngram_max=self.rollout_draft_ngram_max,
-            per_batch_tokens=schedule,
         )
 
 
