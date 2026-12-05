@@ -107,6 +107,24 @@ SETTINGS["drift_proof"] = {
     "data": {**GSM8K_192, "save_strategy": "steps", "save_steps": 40, "save_only_model": "true"},
     "draft_extra": ("--rollout_draft_push_every=2",), "push_every": 2,
     "snapshot_steps": (40, 80, 120, 160, 200), "replay_plain_steps": (0, 200), "step_s": 2.0, "cap_min": 55}
+# "rerun clean" (Ben, 2026-12-04): drift_proof found a reward hack (answer, then "wait wait ..." to the cap: the
+# reward read only the last \boxed{}, nothing priced the length, beta 0). Closed with Halo/TRL options only:
+#  - beta 0.04, a KL anchor to the release: GRPO's customary value (DeepSeekMath, TRL's former default); it holds the
+#    policy near the release's language (no degenerate token loops) while 200 steps at lr 3e-6 still move it.
+#  - mask_truncated_completions: a completion that hits the cap without its end token leaves the loss, so padding
+#    to the cap is never reinforced.
+#  - a format term (weight 0.5) that pays only when the last line holds the \boxed{} answer with at most 30
+#    characters after it, so trailing filler forfeits a third of the reward.
+# 160-token budget (the release answers in ~270-330): most completions clip at first, so accuracy starts well below
+# drift_proof's 0.61 and climbs as the policy learns to finish within budget.
+CLEAN_REWARDS = ("[{source: accuracy}, {source: format, name: ends_with_answer, weight: 0.5, "
+                 "pattern: '\\\\boxed\\{[^\\n]*\\}[^\\n]{0,30}\\Z'}]")
+SETTINGS["drift_clean"] = {
+    **SETTINGS["drift_proof"],
+    "data": {"max_completion_length": 160, "save_strategy": "steps", "save_steps": 40, "save_only_model": "true",
+             "beta": 0.04, "mask_truncated_completions": "true", "rewards": CLEAN_REWARDS},
+    # Live frozen arm after the online arm and its replay, for in-run decay (no snapshots, no saves).
+    "arms": ("online", "frozen"), "sequence": (("online", 1), ("frozen", 1)), "step_s": 2.2, "cap_min": 60}
 SETTINGS["entry"] = {"policy_lr": 1e-6, "steps": 20, "rounds": 3, "arms": ("plain", "online", "frozen"),
                      "data": {}, "entry": True, "push_every": 2, "step_s": 2.5, "cap_min": 55}
 # The cheapest clean answer to "online (threaded launch, push every 2) vs frozen": the two drafting arms only, x3.
@@ -155,12 +173,16 @@ def setting_yaml(base_text: str, policy_lr: float, steps: int, data: dict | None
     """The base recipe with the setting's policy learning rate, max_steps and data keys (replaced where the base sets
     them, appended otherwise), so rl_metrics reads the same config the trainer ran (it takes max_steps from it)."""
     want = {"learning_rate": f"{policy_lr:g}", "max_steps": str(steps), **{k: str(v) for k, v in (data or {}).items()}}
-    out, seen = [], set()
+    out, seen, replacing = [], set(), False
     for line in base_text.splitlines():
         key = line.split(":", 1)[0]
+        if replacing and line.startswith((" ", "-")):
+            continue  # the replaced key's block list or mapping
+        replacing = False
         if ":" in line and not line.startswith((" ", "#", "-")) and key in want:
             line = f"{key}: {want[key]}"
             seen.add(key)
+            replacing = True
         out.append(line)
     out += [f"{k}: {v}" for k, v in want.items() if k not in seen]
     return "\n".join(out) + "\n"

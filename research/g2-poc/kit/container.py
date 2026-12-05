@@ -142,7 +142,9 @@ def run_arm(arm: str, tag: str, plan: dict, out: pathlib.Path, deadline: float, 
         poller = Poller(f"http://127.0.0.1:{PORT}", server_log, db)
         poller.start()
         snap_env = {}
-        if plan.get("snapshot_steps") and arm != "plain":
+        if plan.get("snapshot_steps") and arm != "online":
+            tcmd += ["--save_strategy=no"]  # a live comparison arm: nothing to snapshot
+        if plan.get("snapshot_steps") and arm == "online":
             # The replay's training pass: the same trainer under kit/snapshot_train.py, which saves the online head
             # pushed with each snapshotted policy step.
             tcmd = [KIT + "/snapshot_train.py" if c == "scripts/training/grpo/online.py" else c for c in tcmd]
@@ -295,6 +297,39 @@ def entry_verdicts(runs: dict) -> dict:
         return {"error": r}
 
 
+def rep4(text: str) -> float:
+    """Share of a text's word 4-grams that repeat an earlier one (0 = none; a "wait wait ..." loop ~1)."""
+    words = text.split()
+    grams = [tuple(words[i:i + 4]) for i in range(len(words) - 3)]
+    return 1 - len(set(grams)) / len(grams) if grams else 0.0
+
+
+def completion_check(run_dir: pathlib.Path, show_steps=(1, 15, 30)) -> dict:
+    """From the trainer's logged completions: each step's mean 4-gram repetition, and two completions at a few early
+    steps printed to the job log, so a degenerate policy shows in the run itself."""
+    try:
+        import pyarrow.parquet as pq  # noqa: PLC0415
+    except ImportError as e:
+        return {"error": str(e)}
+    out: dict = {"rep4_per_step": {}, "samples": {}}
+    for path in sorted((run_dir / "completions").glob("completions_*.parquet")):
+        rows = pq.read_table(path).to_pylist()
+        if not rows:
+            continue
+        step = int(rows[0].get("step") or path.stem.rsplit("_", 1)[-1])
+        texts = [str(r.get("completion")) for r in rows]
+        out["rep4_per_step"][step] = sum(rep4(t) for t in texts) / len(texts)
+        if step in show_steps:
+            out["samples"][step] = [t[:400] + (" ... " + t[-200:] if len(t) > 600 else "") for t in texts[:2]]
+            for t in out["samples"][step]:
+                print(f"[completions step {step}] {t!r}", flush=True)
+    reps = list(out["rep4_per_step"].values())
+    if reps:
+        print(f"[completions] rep4 first 10 steps {sum(reps[:10]) / len(reps[:10]):.3f}, last 10 "
+              f"{sum(reps[-10:]) / len(reps[-10:]):.3f}", flush=True)
+    return out
+
+
 def replay_snapshots(plan: dict, out: pathlib.Path, tag: str) -> dict[int, dict]:
     """Step -> {model, head}: step 0 is the release (with the frozen head as its online head), each later step the
     trainer's checkpoint-<step> and the head saved at that step's push. Steps whose files are missing are left out."""
@@ -353,13 +388,17 @@ def run_setting(plan: dict, budget_s: float, commit=lambda: None, root: str = "/
             continue
         print(f"=== {tag} ({left:.0f}s left)", flush=True)
         result["runs"][tag] = run_arm(arm, tag, plan, out, deadline, config)
+        if plan.get("completion_check", plan.get("snapshot_steps")):
+            result["runs"][tag]["completion_check"] = completion_check(out / tag / "run")
         (out / "result.json").write_text(json.dumps(result, indent=1, default=str))
         commit()
+        if plan.get("snapshot_steps") and arm == "online" and "replay" not in result:
+            # The replay right after the snapshotted run: it is the headline, so a later live arm cannot crowd it out.
+            ran = {t: a for t, a in result["runs"].items() if "skipped" not in a}
+            result["replay"] = _replay(plan, out, ran, deadline)
+            (out / "result.json").write_text(json.dumps(result, indent=1, default=str))
+            commit()
     ran = {t: a for t, a in result["runs"].items() if "skipped" not in a}
-    if plan.get("snapshot_steps"):
-        result["replay"] = _replay(plan, out, ran, deadline)
-        (out / "result.json").write_text(json.dumps(result, indent=1, default=str))
-        commit()
     if plan.get("entry"):
         result["kit_verdicts"] = entry_verdicts(ran)
     result["summary"] = summary(ran)

@@ -99,6 +99,34 @@ def summary_shape():
     print(replay.render(s))
 
 
+def drift_clean_checks():
+    import re
+
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+    import yaml
+
+    import container
+    from e2e_common import SETTINGS, setting_config_text
+
+    clean = "Step 1: 3 + 4 = 7.\nStep 2: 7 * 2 = 14.\nAnswer: $\\boxed{14}$"
+    loop = clean + "\n\n" + "wait " * 60
+    with tempfile.TemporaryDirectory() as tmp:
+        comp = Path(tmp) / "completions"
+        comp.mkdir()
+        for step, text in ((1, clean), (15, clean), (30, loop)):
+            pq.write_table(pa.Table.from_pylist([{"step": step, "prompt": "p", "completion": text, "accuracy": 1.0,
+                                                  "advantage": 0.0}] * 4), comp / f"completions_{step:05d}.parquet")
+        out = container.completion_check(Path(tmp))
+    reps = out["rep4_per_step"]
+    assert reps[1] < 0.05 and reps[30] > 0.7 and set(out["samples"]) == {1, 15, 30}, reps
+    st = SETTINGS["drift_clean"]
+    cfg = yaml.safe_load(setting_config_text({"policy_lr": st["policy_lr"], "steps": st["steps"], "data": st["data"]}))
+    pattern = re.compile(cfg["rewards"][1]["pattern"], re.DOTALL)
+    assert pattern.search(clean) and not pattern.search(loop), cfg["rewards"]
+    assert cfg["beta"] == 0.04 and cfg["mask_truncated_completions"] is True and cfg["max_completion_length"] == 160
+
+
 def drift_proof_plan():
     import replay
     from e2e_common import SETTINGS
@@ -121,4 +149,5 @@ if __name__ == "__main__":
     check("snapshot discovery, launch plan, prompts, requests, server flags", discovery_and_launches)
     check("replay summary (paired online - frozen)", summary_shape)
     check("drift_proof: 6 snapshots, 13 launches, max tokens 192", drift_proof_plan)
+    check("drift_clean: completion check reads logged parquet, rep4 flags a loop, reward pattern", drift_clean_checks)
     print(json.dumps({"done": True}))

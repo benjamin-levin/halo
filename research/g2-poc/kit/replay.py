@@ -89,10 +89,19 @@ def _round(url: str, requests: list[dict], db) -> dict:
     seconds = time.perf_counter() - started
     after = db.read_spec_counters(url)
     lengths = [int(r["usage"]["completion_tokens"]) for r in replies]
+    texts = [str(r["choices"][0]["message"].get("content") or "") for r in replies]
     acc = db.acceptance_from(before, after)
     return {"seconds": seconds, "tokens": sum(lengths), "max_len": max(lengths), "mean_len": sum(lengths) / len(lengths),
             "tok_s": sum(lengths) / seconds, "ms_per_decode_step": 1000 * seconds / max(lengths),
-            "acceptance_length": acc.get("acceptance_length"), "per_position": acc.get("per_position")}
+            "acceptance_length": acc.get("acceptance_length"), "per_position": acc.get("per_position"),
+            "rep4": sum(_rep4(t) for t in texts) / len(texts),
+            "clipped": sum(1 for r in replies if r["choices"][0].get("finish_reason") == "length") / len(replies)}
+
+
+def _rep4(text: str) -> float:
+    words = text.split()
+    grams = [tuple(words[i:i + 4]) for i in range(len(words) - 3)]
+    return 1 - len(set(grams)) / len(grams) if grams else 0.0
 
 
 def run_launch(step: int, mode: str, model: str, draft: dict | None, gpu: int, out_dir: Path, max_tokens: int,
@@ -188,8 +197,9 @@ def summarize(results: list[dict]) -> dict:
     out: dict = {}
     for (step, mode), r in sorted(by.items()):
         rounds = r["rounds"]
-        out[f"step {step} {mode}"] = {k: band([x[k] for x in rounds]) for k in
-                                      ("acceptance_length", "tok_s", "ms_per_decode_step", "mean_len")}
+        out[f"step {step} {mode}"] = {k: band([x.get(k) for x in rounds]) for k in
+                                      ("acceptance_length", "tok_s", "ms_per_decode_step", "mean_len", "rep4",
+                                       "clipped")}
     for step in sorted({s for s, _ in by}):
         frozen, online, plain = by.get((step, "frozen")), by.get((step, "online")), by.get((step, "plain"))
         if frozen and online:

@@ -121,6 +121,11 @@ def e2e_gsm_stable(plan: dict) -> dict:
     return container.run_setting(plan, _T["gsm_stable"] - 150, hf_cache.commit)
 
 
+@h100x2_function(app, timeout=_T["drift_clean"], **_SPEC)
+def e2e_drift_clean(plan: dict) -> dict:
+    return container.run_setting(plan, _T["drift_clean"] - 120, hf_cache.commit)
+
+
 @h100x2_function(app, timeout=_T["drift_proof"], **_SPEC)
 def e2e_drift_proof(plan: dict) -> dict:
     return container.run_setting(plan, _T["drift_proof"] - 120, hf_cache.commit)
@@ -201,7 +206,7 @@ def main(go: bool = False, setting: str = "ref", head: str = "taobao", draft_lr:
         return
     fn = {"ref": e2e_ref, "drift": e2e_drift, "combo": e2e_combo, "combo_fill": e2e_combo_fill,
           "gsm_combo": e2e_gsm_combo, "gsm_stable": e2e_gsm_stable,
-          "replay": e2e_replay, "drift_proof": e2e_drift_proof, "entry": e2e_entry, "entry_fix": e2e_entry_fix, "entry_full": e2e_entry_full}[setting]
+          "replay": e2e_replay, "drift_proof": e2e_drift_proof, "drift_clean": e2e_drift_clean, "entry": e2e_entry, "entry_fix": e2e_entry_fix, "entry_full": e2e_entry_full}[setting]
     if setting.startswith("entry") and not BASE_TREE:
         raise SystemExit("the entry setting runs the base tree too: set G2_BASE_TREE to `git archive <base_commit>`")
     with cost_meter_gpus(f"g2-poc {setting} head={head} lr={draft_lr:g}", gpus=2, cpu=CPU, mem_gib=MEM_GIB):
