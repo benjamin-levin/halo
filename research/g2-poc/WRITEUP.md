@@ -1,7 +1,7 @@
 # Online EAGLE-3 rollout draft for GRPO, trained off the critical path and pushed with the policy
 
 DRAFT, not published. It goes on a Hugging Face Space at submission time. Track `opt-hf`, category `async-rl`,
-model Qwen/Qwen3-4B-Instruct-2507. Team lead: @TODO-BEN-GITHUB-HANDLE
+model Qwen/Qwen3-4B-Instruct-2507. Team lead: @benjamin-levin
 
 Status markers used below: **[measured]** = in `research/g2-poc/results/*.json`; **[prediction]** = not measured yet;
 **[PENDING]** = a re-measure is running, numbers to be filled in.
@@ -237,4 +237,4 @@ runs the whole comparison in one Modal container. About 5 minutes per launch inc
 
 EAGLE-3 (paper); `taobao-mnn/Qwen3-4B-Instruct-2507-Eagle3`; SpecForge; vLLM 0.32 speculative decoding.
 
-Team lead: @TODO-BEN-GITHUB-HANDLE
+Team lead: @benjamin-levin
