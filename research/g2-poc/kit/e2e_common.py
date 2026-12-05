@@ -96,7 +96,11 @@ BASE = "/base"
 ENTRY_CONFIG = "scripts/benchmarks/rollout_draft/configs/qwen3-4b-online-grpo.yaml"
 ENTRY_DRAFT = "scripts/benchmarks/rollout_draft/configs/qwen3-4b-online-draft.yaml"
 SETTINGS["entry"] = {"policy_lr": 1e-6, "steps": 20, "rounds": 3, "arms": ("plain", "online", "frozen"),
-                     "data": {}, "entry": True, "step_s": 2.5, "cap_min": 55}
+                     "data": {}, "entry": True, "push_every": 2, "step_s": 2.5, "cap_min": 55}
+# The cheapest clean answer to "online (threaded launch, push every 2) vs frozen": the two drafting arms only, x3.
+SETTINGS["entry_fix"] = {**SETTINGS["entry"], "arms": ("online", "frozen"), "cap_min": 30}
+# The submission-grade measurement: every arm x5 (the kit's rerun advice where launches scatter).
+SETTINGS["entry_full"] = {**SETTINGS["entry"], "rounds": 5, "cap_min": 60}  # fastmodal caps at 60
 COLD_MIN = 5  # container start, image from cache, model + head prefetch
 
 

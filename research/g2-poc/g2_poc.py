@@ -131,6 +131,16 @@ def e2e_entry(plan: dict) -> dict:
     return container.run_setting(plan, _T["entry"] - 150, hf_cache.commit)
 
 
+@h100x2_function(app, timeout=_T["entry_fix"], **_SPEC)
+def e2e_entry_fix(plan: dict) -> dict:
+    return container.run_setting(plan, _T["entry_fix"] - 150, hf_cache.commit)
+
+
+@h100x2_function(app, timeout=_T["entry_full"], **_SPEC)
+def e2e_entry_full(plan: dict) -> dict:
+    return container.run_setting(plan, _T["entry_full"] - 150, hf_cache.commit)
+
+
 @h100x2_function(app, timeout=_T["combo_fill"], **_SPEC)
 def e2e_combo_fill(plan: dict) -> dict:
     return container.run_setting(plan, _T["combo_fill"] - 150, hf_cache.commit)
@@ -186,8 +196,8 @@ def main(go: bool = False, setting: str = "ref", head: str = "taobao", draft_lr:
         return
     fn = {"ref": e2e_ref, "drift": e2e_drift, "combo": e2e_combo, "combo_fill": e2e_combo_fill,
           "gsm_combo": e2e_gsm_combo, "gsm_stable": e2e_gsm_stable,
-          "replay": e2e_replay, "entry": e2e_entry}[setting]
-    if setting == "entry" and not BASE_TREE:
+          "replay": e2e_replay, "entry": e2e_entry, "entry_fix": e2e_entry_fix, "entry_full": e2e_entry_full}[setting]
+    if setting.startswith("entry") and not BASE_TREE:
         raise SystemExit("the entry setting runs the base tree too: set G2_BASE_TREE to `git archive <base_commit>`")
     with cost_meter_gpus(f"g2-poc {setting} head={head} lr={draft_lr:g}", gpus=2, cpu=CPU, mem_gib=MEM_GIB):
         res = fn.remote(plan)
@@ -195,6 +205,10 @@ def main(go: bool = False, setting: str = "ref", head: str = "taobao", draft_lr:
     path.write_text(json.dumps(res, indent=1, default=str))
     print(container.render(res.get("summary") or {"arms": {}}))
     print(json.dumps({"verdict": res.get("verdict")}, indent=1, default=str))
+    for pair, v in (res.get("kit_verdicts") or {}).items():  # the kit's own judge of each entry pair
+        if isinstance(v, dict) and "speedup" in v:
+            print(f"KIT {pair}: base {v['base_rate']:.4f} head {v['head_rate']:.4f} speedup {v['speedup']:.3f} "
+                  f"margin {v['noise_margin']:.3f} checks {json.dumps({c: x['pass'] for c, x in v['checks'].items()})}")
     print("saved", path, "| volume dir", res.get("dir"))
 
 

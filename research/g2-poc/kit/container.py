@@ -188,7 +188,7 @@ def run_arm(arm: str, tag: str, plan: dict, out: pathlib.Path, deadline: float, 
         log = rl_metrics.read_run_log(rl_metrics.require_event_file(run_dir))
         steps = sorted(log.scalars)
         res["steps_logged"] = steps
-        keys = {"draft/ce", "draft/top1", "draft/scored_positions", "sampling/sampling_logp_difference/mean", "reward"} | {
+        keys = {"draft/ce", "draft/top1", "draft/scored_positions", "draft/finish_s", "sampling/sampling_logp_difference/mean", "reward"} | {
             k for s in steps for k in log.scalars[s] if k.startswith(("phase_time/", "completions/"))}
         res["series"] = {key: [log.scalars[s].get(key) for s in steps] for key in sorted(keys)}
         # The event clock per step, so a run that stopped early still yields step walls (rl_metrics refuses it).
@@ -224,7 +224,7 @@ def summary(runs: dict) -> dict:
     return analyze({"runs": runs})
 
 
-def verdict(runs: dict, steps: int) -> dict:
+def verdict(runs: dict, steps: int, push_every: int = 1) -> dict:
     """The G2 pass criteria, each with the numbers it was decided on (first round of each arm, plus the summary)."""
     v: dict = {}
     for tag, a in runs.items():
@@ -262,7 +262,8 @@ def verdict(runs: dict, steps: int) -> dict:
         fin = routes.get("/finish_weight_update", {})
         n_pol, n_drf = sum(pol.values()), sum(drf.values())
         v["every draft session finishes"] = {
-            "policy_starts": pol, "draft_starts": drf, "finishes": fin, "pass": n_drf > 0 and n_drf == n_pol and
+            "policy_starts": pol, "draft_starts": drf, "finishes": fin, "push_every": push_every,
+            "pass": n_drf > 0 and n_drf == -(-n_pol // push_every) and
             set(pol) == set(drf) == set(fin) == {"200"} and fin.get("200") == n_pol + n_drf}
     v["ALL"] = all(x.get("pass") is True for x in v.values() if isinstance(x, dict))
     return v
@@ -360,7 +361,7 @@ def run_setting(plan: dict, budget_s: float, commit=lambda: None, root: str = "/
     if plan.get("entry"):
         result["kit_verdicts"] = entry_verdicts(ran)
     result["summary"] = summary(ran)
-    result["verdict"] = verdict(ran, plan["steps"])
+    result["verdict"] = verdict(ran, plan["steps"], plan.get("push_every", 1))
     result["elapsed_s"] = round(time.monotonic() - t_start, 1)
     (out / "result.json").write_text(json.dumps(result, indent=1, default=str))
     commit()
