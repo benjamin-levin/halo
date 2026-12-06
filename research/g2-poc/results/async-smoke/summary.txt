@@ -1,0 +1,16 @@
+== async-r1 rc=0 steps=[1, 2, 3, 4, 5]
+step  wall   rollout(T_r) wait   sync   train  syncEq  gap       reward  length
+   1  -  7.00  7.00  0.27  -  -  0.00875  0.000  2048
+   2  5.05  6.46  0.00  0.18  4.87  11.51  0.00828  0.000  2048
+   3  5.92  5.98  1.12  0.16  4.65  10.79  0.00818  0.250  1872
+   4  5.33  5.69  1.05  0.16  4.13  9.98  0.00732  0.562  1682
+   5  6.74  6.38  2.25  0.22  4.27  10.87  0.00900  0.062  1975
+rl_metrics: {"samples_per_second_per_gpu": 1.3334517407479547, "logprob_gap_window_mean": 0.008168090755740801, "reward_window_mean": 0.2916666666666667, "generation_length_window_mean": 1842.7916666666667}
+== online-r1 rc=0 steps=[1, 2, 3, 4, 5]
+step  wall   rollout(T_r) wait   sync   train  syncEq  gap       reward  length
+   1  -  6.72  -  0.27  -  -  0.00875  0.000  2048
+   2  9.70  6.29  -  0.17  3.41  -  0.00815  0.375  1865
+   3  8.84  6.01  -  0.16  2.83  -  0.00766  0.500  1712
+   4  9.20  6.22  -  0.16  2.99  -  0.00900  0.000  1998
+   5  7.89  4.78  -  0.22  3.11  -  0.00778  0.625  1367
+rl_metrics: {"samples_per_second_per_gpu": 0.9254437263598286, "logprob_gap_window_mean": 0.008149929655094942, "reward_window_mean": 0.375, "generation_length_window_mean": 1692.1875}

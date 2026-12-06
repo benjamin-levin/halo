@@ -1,0 +1,168 @@
+{
+ "async-r1": {
+  "rows": [
+   {
+    "step": 1,
+    "wall_s": null,
+    "phase_rollout_s": 7.381101131439209,
+    "phase_sync_s": 0.26994964480400085,
+    "prefetch_rollout_s": 7.004767417907715,
+    "prefetch_wait_s": 7.003994941711426,
+    "gap": 0.00874677300453186,
+    "reward": 0.0,
+    "length": 2048.0
+   },
+   {
+    "step": 2,
+    "wall_s": 5.050033807754517,
+    "phase_rollout_s": 1.5926700830459595,
+    "phase_sync_s": 0.17584821581840515,
+    "prefetch_rollout_s": 6.46409273147583,
+    "prefetch_wait_s": 1.0660000043571927e-05,
+    "gap": 0.008280574344098568,
+    "reward": 0.0,
+    "length": 2048.0,
+    "train_s": 4.874174931936068,
+    "sync_equiv_s": 11.514115879230303
+   },
+   {
+    "step": 3,
+    "wall_s": 5.923508167266846,
+    "phase_rollout_s": 2.5210397243499756,
+    "phase_sync_s": 0.15778905153274536,
+    "prefetch_rollout_s": 5.983242988586426,
+    "prefetch_wait_s": 1.1170858144760132,
+    "gap": 0.008184797130525112,
+    "reward": 0.25,
+    "length": 1871.875,
+    "train_s": 4.648633301258087,
+    "sync_equiv_s": 10.789665341377258
+   },
+   {
+    "step": 4,
+    "wall_s": 5.333313226699829,
+    "phase_rollout_s": 2.463287353515625,
+    "phase_sync_s": 0.15850651264190674,
+    "prefetch_rollout_s": 5.693744659423828,
+    "prefetch_wait_s": 1.049108862876892,
+    "gap": 0.007320803590118885,
+    "reward": 0.5625,
+    "length": 1681.5625,
+    "train_s": 4.12569785118103,
+    "sync_equiv_s": 9.977949023246765
+   },
+   {
+    "step": 5,
+    "wall_s": 6.741580247879028,
+    "phase_rollout_s": 3.6465184688568115,
+    "phase_sync_s": 0.21882084012031555,
+    "prefetch_rollout_s": 6.380224704742432,
+    "prefetch_wait_s": 2.2524309158325195,
+    "gap": 0.008998671546578407,
+    "reward": 0.0625,
+    "length": 1974.9375,
+    "train_s": 4.270328491926193,
+    "sync_equiv_s": 10.86937403678894
+   }
+  ],
+  "trainer_rc": 0,
+  "steps_logged": [
+   1,
+   2,
+   3,
+   4,
+   5
+  ],
+  "rl_metrics": {
+   "samples_per_second_per_gpu": 1.3334517407479547,
+   "logprob_gap_window_mean": 0.008168090755740801,
+   "reward_window_mean": 0.2916666666666667,
+   "generation_length_window_mean": 1842.7916666666667
+  },
+  "gap_steps3plus_mean": 0.008168090755740801,
+  "gap_limit_ref": 0.00684,
+  "error": null,
+  "trainer_tail": "g_logp_difference/max': '0.685', 'sampling/importance_sampling_ratio/min': '0', 'sampling/importance_sampling_ratio/mean': '0.6616', 'sampling/importance_sampling_ratio/max': '2.225', 'advantage/net_token_mass': '0.6183', 'entropy': '0.2198', 'clip_ratio/low_mean': '0.0007934', 'clip_ratio/high_mean': '0.0005493', 'clip_ratio/region_mean': '0.001343', 'clip_ratio/low_min': '0', 'clip_ratio/high_max': '0.002197', 'step_time': '6.593', 'draft/ce': '2.737', 'draft/top1': '0.7568', 'draft/scored_positions': '2.82e+04', 'draft/finish_s': '1.366', 'epoch': '0.001436'}\n\n100%|\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588| 5/5 [00:43<00:00,  7.24s/it][INFO|trainer.py:2003] 2026-12-06 23:42:43,751 >> \n\nTraining completed. Do not forget to share your model on huggingface.co/models =)\n\n\n\n                                             \n{'train_runtime': '43.79', 'train_samples_per_second': '1.827', 'train_steps_per_second': '0.114', 'train_loss': '-0.01086', 'parallelism/dp_size': 1, 'epoch': '0.001436'}\n\n100%|\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588| 5/5 [00:43<00:00,  7.24s/it]\n100%|\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588| 5/5 [00:43<00:00,  8.76s/it]\n12/06/2026 23:42:43 - INFO - halo.entrypoints.script - RLVR Online GRPO training completed successfully!\nmodal:587:587 [0] NCCL INFO ncclOsSocketProgressOpt: abort called\nmodal:587:587 [0] NCCL INFO ncclOsSocketProgressOpt: abort called\nmodal:587:1238 [0] NCCL INFO ncclOsSocketProgressOpt: abort called\nmodal:587:1238 [0] NCCL INFO misc/socket.cc:707 (ncclSocketTryRecv) -> 3\nmodal:587:587 [0] NCCL INFO Unloading plugin libnccl-net.so\n"
+ },
+ "online-r1": {
+  "rows": [
+   {
+    "step": 1,
+    "wall_s": null,
+    "phase_rollout_s": 6.719490051269531,
+    "phase_sync_s": 0.2702597975730896,
+    "prefetch_rollout_s": null,
+    "prefetch_wait_s": null,
+    "gap": 0.00874677300453186,
+    "reward": 0.0,
+    "length": 2048.0
+   },
+   {
+    "step": 2,
+    "wall_s": 9.702534198760986,
+    "phase_rollout_s": 6.293497085571289,
+    "phase_sync_s": 0.17145070433616638,
+    "prefetch_rollout_s": null,
+    "prefetch_wait_s": null,
+    "gap": 0.008150612004101276,
+    "reward": 0.375,
+    "length": 1865.3125,
+    "train_s": 3.4090371131896973
+   },
+   {
+    "step": 3,
+    "wall_s": 8.836312294006348,
+    "phase_rollout_s": 6.0071821212768555,
+    "phase_sync_s": 0.15915197134017944,
+    "prefetch_rollout_s": null,
+    "prefetch_wait_s": null,
+    "gap": 0.00766097754240036,
+    "reward": 0.5,
+    "length": 1711.625,
+    "train_s": 2.829130172729492
+   },
+   {
+    "step": 4,
+    "wall_s": 9.204777717590332,
+    "phase_rollout_s": 6.215826988220215,
+    "phase_sync_s": 0.15703487396240234,
+    "prefetch_rollout_s": null,
+    "prefetch_wait_s": null,
+    "gap": 0.00900457613170147,
+    "reward": 0.0,
+    "length": 1997.5625,
+    "train_s": 2.988950729370117
+   },
+   {
+    "step": 5,
+    "wall_s": 7.892415523529053,
+    "phase_rollout_s": 4.784683704376221,
+    "phase_sync_s": 0.22131460905075073,
+    "prefetch_rollout_s": null,
+    "prefetch_wait_s": null,
+    "gap": 0.007784235291182995,
+    "reward": 0.625,
+    "length": 1367.375,
+    "train_s": 3.107731819152832
+   }
+  ],
+  "trainer_rc": 0,
+  "steps_logged": [
+   1,
+   2,
+   3,
+   4,
+   5
+  ],
+  "rl_metrics": {
+   "samples_per_second_per_gpu": 0.9254437263598286,
+   "logprob_gap_window_mean": 0.008149929655094942,
+   "reward_window_mean": 0.375,
+   "generation_length_window_mean": 1692.1875
+  },
+  "gap_steps3plus_mean": 0.008149929655094942,
+  "gap_limit_ref": 0.00684,
+  "error": null,
+  "trainer_tail": "ng/sampling_logp_difference/max': '0.4852', 'sampling/importance_sampling_ratio/min': '0.06336', 'sampling/importance_sampling_ratio/mean': '0.8255', 'sampling/importance_sampling_ratio/max': '2.129', 'advantage/net_token_mass': '-0.05869', 'entropy': '0.1622', 'clip_ratio/low_mean': '0', 'clip_ratio/high_mean': '0', 'clip_ratio/region_mean': '0', 'clip_ratio/low_min': '0', 'clip_ratio/high_max': '0', 'step_time': '7.753', 'draft/ce': '2.873', 'draft/top1': '0.7379', 'draft/scored_positions': '3.356e+04', 'draft/finish_s': '0.001284', 'epoch': '0.001436'}\n\n100%|\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588| 5/5 [00:47<00:00,  8.93s/it][INFO|trainer.py:2003] 2026-12-06 23:45:12,143 >> \n\nTraining completed. Do not forget to share your model on huggingface.co/models =)\n\n\n\n                                             \n{'train_runtime': '47.23', 'train_samples_per_second': '1.694', 'train_steps_per_second': '0.106', 'train_loss': '0.01068', 'parallelism/dp_size': 1, 'epoch': '0.001436'}\n\n100%|\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588| 5/5 [00:47<00:00,  8.93s/it]\n100%|\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588| 5/5 [00:47<00:00,  9.45s/it]\n12/06/2026 23:45:12 - INFO - halo.entrypoints.script - RLVR Online GRPO training completed successfully!\nmodal:1634:1634 [0] NCCL INFO ncclOsSocketProgressOpt: abort called\nmodal:1634:1634 [0] NCCL INFO ncclOsSocketProgressOpt: abort called\nmodal:1634:2285 [0] NCCL INFO ncclOsSocketProgressOpt: abort called\nmodal:1634:2285 [0] NCCL INFO misc/socket.cc:707 (ncclSocketTryRecv) -> 3\nmodal:1634:1634 [0] NCCL INFO Unloading plugin libnccl-net.so\n"
+ }
+}
