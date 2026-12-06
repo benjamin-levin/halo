@@ -178,6 +178,12 @@ SETTINGS["entry_long"] = {**SETTINGS["entry"], "steps": 14, "rounds": 5, "arms":
                           "server_max_len": 4096, "overhead_s": 130, "step_s": 10.0, "cap_min": 60}
 SETTINGS["entry_long_plain"] = {**SETTINGS["entry_long"], "arms": ("plain",), "step_s": 14.7, "cap_min": 45}
 SETTINGS["entry_long_smoke"] = {**SETTINGS["entry_long"], "steps": 6, "rounds": 1, "cap_min": 25}
+# One-step async smoke (2026-12-06, Ben's OK): the long setting for 5 steps (--max_steps override), the online arm with
+# rollout_draft_prefetch first, then the synchronous online arm as its control, both on this tree. Worst case under $3.
+LONG_DRAFT_ASYNC = "scripts/benchmarks/rollout_draft/configs/qwen3-4b-online-draft-long-async.yaml"
+SETTINGS["entry_long_async"] = {**SETTINGS["entry_long"], "steps": 5, "rounds": 1, "arms": ("async", "online"),
+                                "sequence": (("async", 1), ("online", 1)), "max_steps_override": True,
+                                "overhead_s": 180, "cap_min": 17}
 COLD_MIN = 5  # container start, image from cache, model + head prefetch
 
 
@@ -294,6 +300,8 @@ def entry_cmd(run_dir: str, config: str = ENTRY_CONFIG) -> list[str]:
 
 def entry_tree(arm: str, draft: str = ENTRY_DRAFT) -> tuple[str, dict]:
     """The tree an entry arm runs and its extra environment."""
+    if arm == "async":
+        return WORKSPACE, {"HALO_ROLLOUT_DRAFT": LONG_DRAFT_ASYNC}
     return (WORKSPACE, {"HALO_ROLLOUT_DRAFT": draft}) if arm == "online" else (BASE, {})
 
 

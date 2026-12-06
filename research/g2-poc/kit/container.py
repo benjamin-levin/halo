@@ -126,6 +126,8 @@ def run_arm(arm: str, tag: str, plan: dict, out: pathlib.Path, deadline: float, 
         f"{WORKSPACE}/scripts/benchmarks/reference/rl_metrics.py", config)
     tcmd = entry_cmd(str(run_dir), entry_config) if plan.get("entry") else trainer_cmd(arm, plan["head"], plan["draft_lr"],
                                                                         str(run_dir), config)
+    if plan.get("entry") and plan.get("max_steps_override"):
+        tcmd += [f"--max_steps={plan['steps']}"]
     if not plan.get("entry") and arm in ("online", "online_inline"):
         tcmd += list(plan.get("draft_extra", ()))  # e.g. the entry's push every 2
     res: dict = {"arm": arm, "tree": tree, "env": tree_env, "server_cmd": shlex.join(server_cmd(arm, plan["head"], max_len=plan.get("server_max_len", 2048))),
@@ -195,7 +197,7 @@ def run_arm(arm: str, tag: str, plan: dict, out: pathlib.Path, deadline: float, 
         steps = sorted(log.scalars)
         res["steps_logged"] = steps
         keys = {"draft/ce", "draft/top1", "draft/scored_positions", "draft/finish_s", "sampling/sampling_logp_difference/mean", "reward"} | {
-            k for s in steps for k in log.scalars[s] if k.startswith(("phase_time/", "completions/"))}
+            k for s in steps for k in log.scalars[s] if k.startswith(("phase_time/", "completions/", "prefetch/", "sampling/"))}
         res["series"] = {key: [log.scalars[s].get(key) for s in steps] for key in sorted(keys)}
         # The event clock per step, so a run that stopped early still yields step walls (rl_metrics refuses it).
         res["step_log_times"] = [log.log_times.get(s) for s in steps]

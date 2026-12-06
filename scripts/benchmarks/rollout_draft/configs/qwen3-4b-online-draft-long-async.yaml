@@ -1,0 +1,14 @@
+# The long-completion draft (qwen3-4b-online-draft-long.yaml) with one-step prefetch: the servers roll the next step's
+# round out while the trainer trains this one, pushes only between rounds, each round scored under the policy that
+# sampled it (rollout_draft_prefetch). Read through HALO_ROLLOUT_DRAFT like the other draft files; the base ignores it.
+rollout_draft_method: eagle3
+rollout_draft_model: taobao-mnn/Qwen3-4B-Instruct-2507-Eagle3
+rollout_draft_revision: 75313dfbc1b77b356c9315e6533d5b05a523dc34
+rollout_draft_tokens: 3
+rollout_draft_online: true
+rollout_draft_learning_rate: 1.0e-5
+rollout_draft_overlap: true
+# A push cost ~0.05 s of a ~2 s step on the entry run; a step here is ~10 s, so every 4th push is under 0.5% of it, at a
+# head ~1.5 policy versions staler on average.
+rollout_draft_push_every: 4
+rollout_draft_prefetch: true
