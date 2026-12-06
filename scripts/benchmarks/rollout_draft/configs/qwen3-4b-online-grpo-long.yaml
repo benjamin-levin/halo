@@ -1,0 +1,48 @@
+# Long-completion variant of the Qwen3-4B online GRPO entry's measured run (qwen3-4b-online-grpo.yaml, same keys, so the
+# base commit runs it unchanged). DAPO-Math-17k with completions up to 2048 tokens: Qwen3-4B-Instruct-2507's DAPO answers
+# were still 96-98% clipped at 512 (research/g2-poc combo run), so a rollout is mostly long chains of thought, decode is
+# an estimated ~70% of a step instead of ~50%, and a push costs far less of it. 16 completions a step (4 prompts x 4) as before, trained
+# 4 rows x 4 accumulation steps so a 2.5k-token row batch fits beside the AdamW state. The server needs --max-model-len 4096.
+model_name_or_path: Qwen/Qwen3-4B-Instruct-2507
+model_revision: cdbee75f17c01a7cc42f958dc650907174af0554
+attn_implementation: flash_attention_2
+dataset: open-r1/DAPO-Math-17k-Processed:en
+test_size: 0.01
+answer_field: solution
+system_prompt: "Solve the problem step by step and put your final numeric answer in \\boxed{}."
+rewards:
+  - source: accuracy
+beta: 0.0
+num_iterations: 1
+epsilon: 0.15
+scale_rewards: group
+num_generations: 4
+temperature: 1.0
+loss_type: grpo
+per_device_train_batch_size: 4
+per_device_eval_batch_size: 4
+gradient_accumulation_steps: 4
+gradient_checkpointing: true
+gradient_checkpointing_kwargs:
+  use_reentrant: false
+learning_rate: 1.0e-06
+max_prompt_length: 512
+max_completion_length: 2048
+use_vllm: true
+vllm_mode: server
+vllm_server_host: 127.0.0.1
+use_peft: false
+
+# --- RL protocol, as in the kit's rl configs ---
+max_steps: 14
+lr_scheduler_type: constant
+warmup_steps: 0
+seed: 42
+data_seed: 42
+eval_strategy: "no"
+save_strategy: "no"
+logging_steps: 1
+logging_first_step: true
+report_to: [tensorboard]
+log_phase_times: true
+vllm_importance_sampling_correction: true

@@ -167,6 +167,17 @@ SETTINGS["entry"] = {"policy_lr": 1e-6, "steps": 20, "rounds": 3, "arms": ("plai
 SETTINGS["entry_fix"] = {**SETTINGS["entry"], "arms": ("online", "frozen"), "cap_min": 30}
 # The submission-grade measurement: every arm x5 (the kit's rerun advice where launches scatter).
 SETTINGS["entry_full"] = {**SETTINGS["entry"], "rounds": 5, "cap_min": 60}  # fastmodal caps at 60
+# Long completions (prepared 2026-12-06, not run): DAPO-Math, completions up to 2048 tokens, push every 4, so the online
+# head's acceptance gain is a larger share of a step. Its own config pair (the base tree needs the config copied in
+# like the entry's); the server holds prompt + completion (4096). Estimated warm step: plain ~14.7 s, frozen ~10.4 s,
+# online ~9.8 s; launch overhead ~130 s (DAPO combo, warm cache). Two drafting arms x5 ~50 min; the plain base apart.
+LONG_CONFIG = "scripts/benchmarks/rollout_draft/configs/qwen3-4b-online-grpo-long.yaml"
+LONG_DRAFT = "scripts/benchmarks/rollout_draft/configs/qwen3-4b-online-draft-long.yaml"
+SETTINGS["entry_long"] = {**SETTINGS["entry"], "steps": 14, "rounds": 5, "arms": ("online", "frozen"),
+                          "entry_config": LONG_CONFIG, "entry_draft": LONG_DRAFT, "push_every": 4,
+                          "server_max_len": 4096, "overhead_s": 130, "step_s": 10.0, "cap_min": 60}
+SETTINGS["entry_long_plain"] = {**SETTINGS["entry_long"], "arms": ("plain",), "step_s": 14.7, "cap_min": 45}
+SETTINGS["entry_long_smoke"] = {**SETTINGS["entry_long"], "steps": 6, "rounds": 1, "cap_min": 25}
 COLD_MIN = 5  # container start, image from cache, model + head prefetch
 
 
@@ -188,7 +199,7 @@ def setting_sequence(setting: dict) -> list[tuple[str, int]]:
 
 def arm_minutes(setting: dict) -> float:
     """One arm: server ready ~135 s, trainer start ~45 s, the steps, ~20 s of scoring and teardown (2026-12-04)."""
-    return (135 + 45 + setting["step_s"] * setting["steps"] + 20) / 60
+    return (setting.get("overhead_s", 200) + setting["step_s"] * setting["steps"]) / 60
 
 
 def est_minutes(setting: dict) -> float:
@@ -228,7 +239,7 @@ def setting_yaml(base_text: str, policy_lr: float, steps: int, data: dict | None
 
 
 def setting_config_text(plan: dict) -> str:
-    with open(f"{WORKSPACE}/{ENTRY_CONFIG}" if plan.get("entry") else CONFIG) as f:
+    with open(f"{WORKSPACE}/{plan.get('entry_config', ENTRY_CONFIG)}" if plan.get("entry") else CONFIG) as f:
         return setting_yaml(f.read(), plan["policy_lr"], plan["steps"], plan.get("data"))
 
 
@@ -275,15 +286,15 @@ def arm_overrides(arm: str, head: str, draft_lr: float) -> list[str]:
     return keys
 
 
-def entry_cmd(run_dir: str) -> list[str]:
+def entry_cmd(run_dir: str, config: str = ENTRY_CONFIG) -> list[str]:
     """run.command's trainer launch, the same on both trees."""
-    return ["torchrun", "--standalone", "--nproc_per_node=1", "scripts/training/grpo/online.py", ENTRY_CONFIG,
+    return ["torchrun", "--standalone", "--nproc_per_node=1", "scripts/training/grpo/online.py", config,
             f"--output_dir={run_dir}"]
 
 
-def entry_tree(arm: str) -> tuple[str, dict]:
+def entry_tree(arm: str, draft: str = ENTRY_DRAFT) -> tuple[str, dict]:
     """The tree an entry arm runs and its extra environment."""
-    return (WORKSPACE, {"HALO_ROLLOUT_DRAFT": ENTRY_DRAFT}) if arm == "online" else (BASE, {})
+    return (WORKSPACE, {"HALO_ROLLOUT_DRAFT": draft}) if arm == "online" else (BASE, {})
 
 
 def decode_bench(root: str):

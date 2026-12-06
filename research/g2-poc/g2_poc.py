@@ -45,7 +45,7 @@ for _kit in (str(LOCAL_KIT), "/opt/online_e2e"):
     if os.path.isdir(_kit) and _kit not in sys.path:
         sys.path.insert(0, _kit)
 from e2e_common import (  # noqa: E402
-    BASE, HALO_IMAGE, HEADS, KIT, MODEL, MODEL_REV, NCCL_COMPAT_STEP, PATCHES, SETTINGS, VENV_STEPS, VLLM_ENV, WORKSPACE,
+    BASE, ENTRY_CONFIG, ENTRY_DRAFT, HALO_IMAGE, HEADS, KIT, MODEL, MODEL_REV, NCCL_COMPAT_STEP, PATCHES, SETTINGS, VENV_STEPS, VLLM_ENV, WORKSPACE,
     draft_spec, entry_cmd, entry_tree, est_minutes, probe_report, server_cmd, timeout_s, trainer_cmd,
 )
 from e2e_common import setting_sequence  # noqa: E402
@@ -166,6 +166,21 @@ def e2e_entry_full(plan: dict) -> dict:
     return container.run_setting(plan, _T["entry_full"] - 150, hf_cache.commit)
 
 
+@h100x2_function(app, timeout=_T["entry_long"], **_SPEC)
+def e2e_entry_long(plan: dict) -> dict:
+    return container.run_setting(plan, _T["entry_long"] - 150, hf_cache.commit)
+
+
+@h100x2_function(app, timeout=_T["entry_long_plain"], **_SPEC)
+def e2e_entry_long_plain(plan: dict) -> dict:
+    return container.run_setting(plan, _T["entry_long_plain"] - 150, hf_cache.commit)
+
+
+@h100x2_function(app, timeout=_T["entry_long_smoke"], **_SPEC)
+def e2e_entry_long_smoke(plan: dict) -> dict:
+    return container.run_setting(plan, _T["entry_long_smoke"] - 150, hf_cache.commit)
+
+
 @h100x2_function(app, timeout=_T["combo_fill"], **_SPEC)
 def e2e_combo_fill(plan: dict) -> dict:
     return container.run_setting(plan, _T["combo_fill"] - 150, hf_cache.commit)
@@ -209,12 +224,12 @@ def print_plan(setting: str, head: str, draft_lr: float) -> dict:
     print(json.dumps({k: v for k, v in plan.items() if k != "sequence"}, indent=1))
     print("sequence:", " ".join(f"{a}-r{r}" for a, r in plan["sequence"]))
     for arm in plan["arms"]:
-        print(f"[{arm}] server:  {shlex.join(server_cmd(arm, head, CORE))}")
+        print(f"[{arm}] server:  {shlex.join(server_cmd(arm, head, CORE, plan.get('server_max_len', 2048)))}")
         run_dir = f"/cache/g2_poc/<stamp>/{arm}/run"
         if plan.get("entry"):
-            tree, env = entry_tree(arm)
+            tree, env = entry_tree(arm, plan.get("entry_draft", ENTRY_DRAFT))
             print(f"[{arm}] trainer: (cd {tree}) {' '.join(f'{k}={v}' for k, v in env.items())} "
-                  f"{shlex.join(entry_cmd(run_dir))}")
+                  f"{shlex.join(entry_cmd(run_dir, plan.get('entry_config', ENTRY_CONFIG)))}")
         else:
             print(f"[{arm}] trainer: {shlex.join(trainer_cmd(arm, head, draft_lr, run_dir, '<dir>/config.yaml'))}")
     print(f"expected: ~{est:.0f} min -> ~${est / 60 * rate:.2f}; worst case (hard timeout) {cap:.0f} min -> "
@@ -237,7 +252,9 @@ def main(go: bool = False, setting: str = "ref", head: str = "taobao", draft_lr:
         return
     fn = {"ref": e2e_ref, "drift": e2e_drift, "combo": e2e_combo, "combo_fill": e2e_combo_fill,
           "gsm_combo": e2e_gsm_combo, "gsm_stable": e2e_gsm_stable,
-          "replay": e2e_replay, "drift_proof": e2e_drift_proof, "drift_clean": e2e_drift_clean, "longdoc": e2e_longdoc, "entry": e2e_entry, "entry_fix": e2e_entry_fix, "entry_full": e2e_entry_full}[setting]
+          "replay": e2e_replay, "drift_proof": e2e_drift_proof, "drift_clean": e2e_drift_clean, "longdoc": e2e_longdoc, "entry": e2e_entry, "entry_fix": e2e_entry_fix, "entry_full": e2e_entry_full,
+          "entry_long": e2e_entry_long, "entry_long_plain": e2e_entry_long_plain,
+          "entry_long_smoke": e2e_entry_long_smoke}[setting]
     if setting.startswith("entry") and not BASE_TREE:
         raise SystemExit("the entry setting runs the base tree too: set G2_BASE_TREE to `git archive <base_commit>`")
     with cost_meter_gpus(f"g2-poc {setting} head={head} lr={draft_lr:g}", gpus=2, cpu=CPU, mem_gib=MEM_GIB):

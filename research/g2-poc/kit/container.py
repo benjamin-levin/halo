@@ -17,7 +17,7 @@ import time
 
 from analyze import analyze, render  # noqa: F401  (render: the driver prints with it)
 from e2e_common import (
-    ENTRY_CONFIG, entry_cmd, entry_tree, KIT, HEADS, MODEL, MODEL_REV, PORT, VLLM_ENV, WORKSPACE, arm_minutes, server_cmd, setting_config_text,
+    ENTRY_CONFIG, ENTRY_DRAFT, entry_cmd, entry_tree, KIT, HEADS, MODEL, MODEL_REV, PORT, VLLM_ENV, WORKSPACE, arm_minutes, server_cmd, setting_config_text,
     trainer_cmd,
 )
 from e2e_common import decode_bench as _decode_bench
@@ -119,11 +119,12 @@ def run_arm(arm: str, tag: str, plan: dict, out: pathlib.Path, deadline: float, 
     run_dir.mkdir(parents=True, exist_ok=True)
     server_log, trainer_log = arm_dir / "server.log", arm_dir / "trainer.log"
     # The entry setting: the submission's launch line on the arm's tree, scored by the base tree's rl_metrics.py.
-    tree, tree_env = entry_tree(arm) if plan.get("entry") else (WORKSPACE, {})
+    entry_config = plan.get("entry_config", ENTRY_CONFIG)
+    tree, tree_env = entry_tree(arm, plan.get("entry_draft", ENTRY_DRAFT)) if plan.get("entry") else (WORKSPACE, {})
     scorer, score_config = (f"{entry_tree('plain')[0]}/scripts/benchmarks/reference/rl_metrics.py",
-                            f"{tree}/{ENTRY_CONFIG}") if plan.get("entry") else (
+                            f"{tree}/{entry_config}") if plan.get("entry") else (
         f"{WORKSPACE}/scripts/benchmarks/reference/rl_metrics.py", config)
-    tcmd = entry_cmd(str(run_dir)) if plan.get("entry") else trainer_cmd(arm, plan["head"], plan["draft_lr"],
+    tcmd = entry_cmd(str(run_dir), entry_config) if plan.get("entry") else trainer_cmd(arm, plan["head"], plan["draft_lr"],
                                                                         str(run_dir), config)
     if not plan.get("entry") and arm in ("online", "online_inline"):
         tcmd += list(plan.get("draft_extra", ()))  # e.g. the entry's push every 2
