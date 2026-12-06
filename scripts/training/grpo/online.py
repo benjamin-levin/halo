@@ -308,6 +308,7 @@ def main():
         loss_forward_importance_weights=args.loss_forward_importance_weights,
         save_completions=args.save_completions,
         online_draft=OnlineDraft(model, args) if args.rollout_draft_online else None,
+        prefetch=args.rollout_draft_prefetch,
         **args.build_sdpg_kwargs(),
     )
     trainer.export_processing_class = export_processor

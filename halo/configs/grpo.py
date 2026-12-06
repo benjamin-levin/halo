@@ -505,6 +505,17 @@ class RolloutDraftArguments(ValidatedConfig):
         default=1,
         metadata={"help": "Push the online head after every Nth policy push instead of after each one."},
     )
+    rollout_draft_prefetch: bool = field(
+        default=False,
+        metadata={
+            "help": "Online GRPO's enable_prefetch at prefetch_depth 1: the servers roll the next step's round out "
+            "while the trainer trains this one, and the weights (and the head on its rollout_draft_push_every) are "
+            "pushed only between rounds, so a round is sampled whole by one policy, one step stale. TRL's "
+            "old-policy pass scores it under that policy (the trainer holds a copy of its weights), so the "
+            "trainer-engine gap stays a numerics gap and the PPO ratio carries the staleness. The first step rolls "
+            "its round out twice. One trainer process; refuses loss_forward_importance_weights."
+        },
+    )
 
     def _validate_fields(self) -> None:
         super()._validate_fields()

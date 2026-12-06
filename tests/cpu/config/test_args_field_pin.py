@@ -134,6 +134,7 @@ _EXPECTED = {
         "rollout_draft_ngram_max": "4",
         "rollout_draft_online": "False",
         "rollout_draft_overlap": "False",
+        "rollout_draft_prefetch": "False",
         "rollout_draft_push_every": "1",
         "rollout_draft_revision": "None",
         "rollout_draft_tokens": "3",

@@ -126,6 +126,8 @@ class DistributedAsyncEnvironmentalGRPOTrainer(
                 "rollout_draft_overlap trains the head while the trainer waits on its own rollouts, and the "
                 "environmental trainer generates in the background while it trains. Set rollout_draft_overlap: false."
             )
+        if self.async_config.rollout_draft_prefetch:
+            raise ValueError("rollout_draft_prefetch is online GRPO's; this trainer prefetches under enable_prefetch.")
         self._use_chunked_grpo_logprobs = self.async_config.use_chunked_grpo_logprobs
         self._log_phase_times = self.async_config.log_phase_times
         _, kwargs = self._begin_on_policy_init(args, kwargs)

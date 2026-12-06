@@ -2,7 +2,10 @@
 installed in the training environment (ABI-incompatible extensions, older transformers than the image)."""
 
 import contextlib
+import copy
 import logging
+import threading
+import time
 import types
 from collections.abc import Iterator
 from typing import Any
@@ -91,6 +94,14 @@ class DistributedOnlineGRPOTrainer(
     _use_maxrl: bool = False
     # The head trained from the policy's forward and pushed after each policy push; ``None`` with no online draft.
     _online_draft: OnlineDraft | None = None
+    # rollout_draft_prefetch: the round in flight on the servers (its generation batch and its request thread), and
+    # the weights of the policy that samples it.
+    _prefetch: bool = False
+    _prefetch_inputs: list | None = None
+    _prefetch_next: list | None = None
+    _prefetch_job: tuple[threading.Thread, dict] | None = None
+    _behavior_weights: list[torch.Tensor] | None = None
+    _behavior_live: bool = False
 
     def __init__(self, *args, **kwargs):
         self._use_chunked_grpo_logprobs = kwargs.pop("use_chunked_grpo_logprobs", False)
@@ -100,6 +111,7 @@ class DistributedOnlineGRPOTrainer(
         self._balances_rank_tokens = kwargs.pop("balance_rank_tokens", False)
         self._requests_loss_forward_weights = kwargs.pop(LOSS_FORWARD_KNOB, False)
         self._online_draft = kwargs.pop("online_draft", None)
+        self._prefetch = kwargs.pop("prefetch", False)
         training_args, kwargs = self._begin_on_policy_init(args, kwargs)
         if self._packed_microbatch_tokens is not None:
             reject_trainer_refusal(type(self), self.PACKED_ROWS_REFUSAL, PACKED_KNOB)
@@ -144,6 +156,15 @@ class DistributedOnlineGRPOTrainer(
         self._configure_packed_microbatches()
         self._configure_rank_balance()
         self._configure_loss_forward_weights()
+        self._refuse_unservable_prefetch()
+
+    def _refuse_unservable_prefetch(self) -> None:
+        if self._prefetch and (self.accelerator.num_processes != 1 or self._skips_logprob_pass):
+            raise ValueError(
+                "rollout_draft_prefetch requests the next round from the one trainer process on a side thread, and "
+                "scores each round under the policy that sampled it in TRL's old-policy pass: run one trainer process "
+                f"and set {LOSS_FORWARD_KNOB}: false."
+            )
 
     @staticmethod
     def sums_sequence_logratio(grpo_args) -> bool:
@@ -239,13 +260,86 @@ class DistributedOnlineGRPOTrainer(
         """TRL slices the result by ``process_index``, so TP ranks land on different completions and deadlock at the
         first all-reduce in ``model.forward``; broadcast from the TP leader."""
         with self._phase_timers.span(Phase.ROLLOUT, "host"):
-            # TRL syncs the weights here (``_distributed_sync_weights``, which launches the online head's update)
-            # and then blocks on the servers.
-            result = super()._generate_single_turn(*args, **kwargs)
+            if self._prefetch and self.model.training:
+                result = self._take_prefetched_round(args[0], args[3])
+            else:
+                # TRL syncs the weights here (``_distributed_sync_weights``, which launches the online head's update)
+                # and then blocks on the servers.
+                result = super()._generate_single_turn(*args, **kwargs)
             if self._online_draft is not None:
                 # The launched update is done by now; apply it and free its gradients before the loss forward.
                 self._online_draft.finish()
         return self._broadcast_object_from_tp_leader(result)
+
+    def _take_prefetched_round(self, prompt_ids: list[list[int]], num_generations: int) -> tuple[list, list]:
+        """(rollout_draft_prefetch.) The round in flight, waited for; then, at that round boundary, push this step's
+        weights and request the next round, so each round is sampled whole by one policy version. Under TRL's
+        old-policy pass the trainer holds the sampling policy's weights; ``_restore_current_weights`` undoes that."""
+        if self._prefetch_job is None:  # the cold first step rolls its own round out now, and again as the next one
+            self._launch_round(prompt_ids, num_generations, self._prefetch_next)
+        start = time.perf_counter()
+        thread, box = self._prefetch_job
+        thread.join()
+        if "error" in box:
+            raise RuntimeError("the prefetched rollout request failed") from box["error"]
+        self._metrics["train"]["prefetch/wait_s"].append(time.perf_counter() - start)
+        self._metrics["train"]["prefetch/rollout_s"].append(box["seconds"])
+        prompts = copy.deepcopy([row["prompt"] for row in self._prefetch_next])
+        self._launch_round(self._tokenize_prompts(prompts)[0], num_generations, self._prefetch_next)
+        with torch.no_grad():
+            for live, behavior in zip(self.model.parameters(), self._behavior_weights, strict=True):
+                current = live.detach().clone()
+                live.detach().copy_(behavior)
+                behavior.copy_(current)
+        self._behavior_live = True
+        return box["output"]["completion_ids"], [[lp[0] for lp in row] for row in box["output"]["logprobs"]]
+
+    def _launch_round(self, prompt_ids: list[list[int]], num_generations: int, inputs: list) -> None:
+        """Push the weights where the step moved on (TRL's own gate), then request ``inputs``' round on a thread: only
+        the HTTP request leaves the main thread, so no collective runs beside the trainer's."""
+        if self.state.global_step != self._last_loaded_step:
+            self.vllm_generation.sync_weights()
+            self._last_loaded_step = self.state.global_step
+        if self._behavior_weights is None:
+            self._behavior_weights = [param.detach().clone() for param in self.model.parameters()]
+        gen = self.vllm_generation
+        request = {
+            "prompts": prompt_ids[::num_generations],
+            "n": num_generations,
+            "repetition_penalty": gen.repetition_penalty,
+            "temperature": gen.temperature,
+            "top_p": gen.top_p,
+            "top_k": gen.top_k,
+            "min_p": 0.0 if gen.min_p is None else gen.min_p,
+            "max_tokens": gen.max_completion_length,
+            "logprobs": gen.logprobs,
+            "structured_outputs_regex": gen.structured_outputs_regex,
+            "generation_kwargs": gen.generation_kwargs,
+        }
+        box: dict = {}
+
+        def run() -> None:
+            start = time.perf_counter()
+            try:
+                box["output"] = gen.vllm_client.generate(**request)
+            except BaseException as error:  # re-raised on the main thread by _take_prefetched_round
+                box["error"] = error
+            box["seconds"] = time.perf_counter() - start
+
+        # A daemon thread: the round requested at the last step is never consumed and must not hold the exit.
+        thread = threading.Thread(target=run, name="online-grpo-prefetch", daemon=True)
+        thread.start()
+        self._prefetch_job, self._prefetch_inputs = (thread, box), inputs
+
+    @torch.no_grad()
+    def _restore_current_weights(self) -> None:
+        """Back to the trained weights after the scoring passes; the behaviour copy keeps them, as the round just
+        requested is sampled by them. A no-op where no swap happened."""
+        if not self._behavior_live:
+            return
+        self._behavior_live = False
+        for live, behavior in zip(self.model.parameters(), self._behavior_weights, strict=True):
+            live.detach().copy_(behavior)
 
     def _calculate_rewards(self, *args, **kwargs):
         """Stash TRL's gathered per-function rewards, so the advantage hooks see the full group set."""
@@ -266,9 +360,22 @@ class DistributedOnlineGRPOTrainer(
     def _generate_and_score_completions(
         self, inputs: list[dict[str, torch.Tensor | Any]]
     ) -> dict[str, torch.Tensor | Any]:
-        """Broadcast the scored tensors across the TP/ETP group, since CPU-side post-processing may diverge."""
-        with self._phase_timers.span(Phase.BUILD, "host"), self._scoring_round_in_bins(), self._without_trl_old_pass():
-            result = super()._generate_and_score_completions(inputs)
+        """Broadcast the scored tensors across the TP/ETP group, since CPU-side post-processing may diverge. Under
+        rollout_draft_prefetch it scores the round requested last step (its own on the first) and requests ``inputs``'
+        next, so a step trains on rollouts one policy step stale, scored under the policy that sampled them."""
+        prefetches = self._prefetch and self.model.training
+        if prefetches:
+            self._prefetch_next, inputs = inputs, self._prefetch_inputs or inputs
+        try:
+            with (
+                self._phase_timers.span(Phase.BUILD, "host"),
+                self._scoring_round_in_bins(),
+                self._without_trl_old_pass(),
+            ):
+                result = super()._generate_and_score_completions(inputs)
+        finally:
+            if prefetches:
+                self._restore_current_weights()
 
         # Before the TP/ETP broadcast, so the reshaped tensors are what gets broadcast.
         self._apply_rlrr_advantages(result)
