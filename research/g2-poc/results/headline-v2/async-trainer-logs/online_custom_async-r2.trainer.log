@@ -1,0 +1,954 @@
+modal:3850:3850 [0] NCCL INFO ENV/Plugin: Could not find: libnccl-env.so
+modal:3850:3850 [0] NCCL INFO Stack size limit (unlimited) is unsafe; will use 8192KB for newly launched threads
+modal:3850:3850 [0] NCCL INFO cudaDriverVersion 13050
+modal:3850:3850 [0] NCCL INFO NCCL version 2.31.2+cuda13.3
+modal:3850:3850 [0] NCCL INFO NCCL git version unknown unknown
+modal:3850:3850 [0] NCCL INFO NET/Plugin: Loaded net plugin Libfabric (v12)
+modal:3850:3850 [0] NCCL INFO Successfully loaded external network plugin /opt/amazon/aws-ofi-nccl/lib/libnccl-net.so
+modal:3850:3850 [0] NCCL INFO NET/OFI Initializing aws-ofi-nccl git-1f0a976
+modal:3850:3850 [0] NCCL INFO NET/OFI Using Libfabric version 2.3
+modal:3850:3850 [0] NCCL INFO NET/OFI Using CUDA driver version 13050 with runtime 13020
+modal:3850:3850 [0] NCCL INFO NET/OFI Plugin selected platform: Default
+modal:3850:3850 [0] NCCL INFO NET/OFI No eligible providers were found
+modal:3850:3850 [0] NCCL INFO NET/OFI Selected provider is tcp, fabric is 172.20.0.0/16 (found 1 nics)
+modal:3850:3850 [0] NCCL INFO NET/OFI Using transport protocol SENDRECV
+modal:3850:3850 [0] NCCL INFO NET/OFI No NIC info for dev 0. Supplying default values for NIC properties.
+modal:3850:3850 [0] NCCL INFO NET/OFI Support for global registrations: false
+modal:3850:3850 [0] NCCL INFO NET/OFI Support for DMA-BUF registrations: false
+modal:3850:3850 [0] NCCL INFO NET/OFI MR cache 0 hits 0 misses
+modal:3850:3850 [0] NCCL INFO NET/OFI Need to force simple protocol: GDR not supported
+modal:3850:3850 [0] NCCL INFO NET/OFI Adding NCCL_PROTO=simple to environment
+modal:3850:3850 [0] NCCL INFO Initialized NET plugin Libfabric
+modal:3850:3850 [0] NCCL INFO NET/OFI No NIC info for dev 0. Supplying default values for NIC properties.
+modal:3850:3850 [0] NCCL INFO Assigned NET plugin Libfabric to comm
+modal:3850:3850 [0] NCCL INFO RMA/Plugin: Could not find: libnccl-rma.so
+modal:3850:3850 [0] NCCL INFO RMA/Plugin: Loaded rma plugin Libfabric (v15)
+modal:3850:3850 [0] NCCL INFO RMA/Plugin: Successfully loaded external plugin /opt/amazon/aws-ofi-nccl/lib/libnccl-net.so
+modal:3850:3850 [0] NCCL INFO NET/OFI gin: Initializing
+
+[2026-12-07 14:47:38] modal:3850:3850 [0] ncclResult_t nccl_ofi_gin_init(void**, uint64_t, ncclDebugLogger_t):52 NCCL WARN NET/OFI GIN only supports RDMA transport protocol.
+modal:3850:3850 [0] NCCL INFO transport/net_ib/gin.cc:77 (ncclGinIbInitType) -> 3
+modal:3850:3850 [0] NCCL INFO RMA/Plugin: Failed to initialize any plugin
+modal:3850:3850 [0] NCCL INFO GIN/Plugin: Loaded gin plugin Libfabric (v13)
+modal:3850:3850 [0] NCCL INFO GIN/Plugin: Successfully loaded external plugin /lib/x86_64-linux-gnu/libnccl-gin.so
+modal:3850:3850 [0] NCCL INFO NET/OFI gin: Initializing
+
+[2026-12-07 14:47:38] modal:3850:3850 [0] ncclResult_t nccl_ofi_gin_init(void**, uint64_t, ncclDebugLogger_t):45 NCCL WARN NET/OFI gin: OFI NET plugin has not been initialized. GIN requires the OFI NET plugin to be active.
+modal:3850:3850 [0] NCCL INFO GIN/Plugin: Loaded gin plugin Libfabric (v13)
+modal:3850:3850 [0] NCCL INFO GIN/Plugin: Successfully loaded external plugin /lib/x86_64-linux-gnu/libnccl-gin.so
+modal:3850:3850 [0] NCCL INFO NET/OFI gin: Initializing
+
+[2026-12-07 14:47:38] modal:3850:3850 [0] ncclResult_t nccl_ofi_gin_init(void**, uint64_t, ncclDebugLogger_t):52 NCCL WARN NET/OFI GIN only supports RDMA transport protocol.
+modal:3850:3850 [0] NCCL INFO GIN/Plugin: Failed to initialize any GIN plugin
+modal:3850:3850 [0] NCCL INFO Using network Libfabric
+modal:3850:3850 [0] NCCL INFO Loaded NVML from libnvidia-ml.so.1
+modal:3850:3850 [0] NCCL INFO DMA-BUF is available on GPU device 0
+modal:3850:3850 [0] NCCL INFO [Rank 0] ncclCommInitRankConfig comm 0x1178f4f0 rank 0 nranks 1 cudaDev 0 nvmlDev 1 busId 200040 commId 0xc5bd82081bc4fe8c - Init START
+modal:3850:3850 [0] NCCL INFO RAS client listening socket at 127.0.0.1<28028>
+modal:3850:3850 [0] NCCL INFO MNNVL busId 0x200040 fabric UUID 0.0 cliqueId 0x0 state 3 healthMask 0x0
+modal:3850:3850 [0] NCCL INFO NCCL_P2P_LEVEL set by environment to NVL
+modal:3850:3850 [0] NCCL INFO NET/OFI No NIC info for dev 0. Supplying default values for NIC properties.
+modal:3850:3850 [0] NCCL INFO NET/Libfabric : GPU Direct RDMA Disabled for HCA 0 'eth0'
+modal:3850:3850 [0] NCCL INFO ncclTopoGetCpuAffinity: Affinity for GPU 1 is empty, ignoring. (GPU affinity =  ; CPU affinity = 0-27).
+modal:3850:3850 [0] NCCL INFO Rank 0: 1 Net devices
+modal:3850:3850 [0] NCCL INFO Rank 0: 0 CollNet devices
+modal:3850:3850 [0] NCCL INFO Local Net device counts across ranks: min 1 max 1
+modal:3850:3850 [0] NCCL INFO Local CollNet device counts across ranks: min 0 max 0
+modal:3850:3850 [0] NCCL INFO comm 0x1178f4f0 rank 0 nRanks 1 nNodes 1 localRanks 1 localRank 0 MNNVL 0
+modal:3850:3850 [0] NCCL INFO Channel 00/64 : 0
+modal:3850:3850 [0] NCCL INFO Channel 01/64 : 0
+modal:3850:3850 [0] NCCL INFO Channel 02/64 : 0
+modal:3850:3850 [0] NCCL INFO Channel 03/64 : 0
+modal:3850:3850 [0] NCCL INFO Channel 04/64 : 0
+modal:3850:3850 [0] NCCL INFO Channel 05/64 : 0
+modal:3850:3850 [0] NCCL INFO Channel 06/64 : 0
+modal:3850:3850 [0] NCCL INFO Channel 07/64 : 0
+modal:3850:3850 [0] NCCL INFO Channel 08/64 : 0
+modal:3850:3850 [0] NCCL INFO Channel 09/64 : 0
+modal:3850:3850 [0] NCCL INFO Channel 10/64 : 0
+modal:3850:3850 [0] NCCL INFO Channel 11/64 : 0
+modal:3850:3850 [0] NCCL INFO Channel 12/64 : 0
+modal:3850:3850 [0] NCCL INFO Channel 13/64 : 0
+modal:3850:3850 [0] NCCL INFO Channel 14/64 : 0
+modal:3850:3850 [0] NCCL INFO Channel 15/64 : 0
+modal:3850:3850 [0] NCCL INFO Channel 16/64 : 0
+modal:3850:3850 [0] NCCL INFO Channel 17/64 : 0
+modal:3850:3850 [0] NCCL INFO Channel 18/64 : 0
+modal:3850:3850 [0] NCCL INFO Channel 19/64 : 0
+modal:3850:3850 [0] NCCL INFO Channel 20/64 : 0
+modal:3850:3850 [0] NCCL INFO Channel 21/64 : 0
+modal:3850:3850 [0] NCCL INFO Channel 22/64 : 0
+modal:3850:3850 [0] NCCL INFO Channel 23/64 : 0
+modal:3850:3850 [0] NCCL INFO Channel 24/64 : 0
+modal:3850:3850 [0] NCCL INFO Channel 25/64 : 0
+modal:3850:3850 [0] NCCL INFO Channel 26/64 : 0
+modal:3850:3850 [0] NCCL INFO Channel 27/64 : 0
+modal:3850:3850 [0] NCCL INFO Channel 28/64 : 0
+modal:3850:3850 [0] NCCL INFO Channel 29/64 : 0
+modal:3850:3850 [0] NCCL INFO Channel 30/64 : 0
+modal:3850:3850 [0] NCCL INFO Channel 31/64 : 0
+modal:3850:3850 [0] NCCL INFO Channel 32/64 : 0
+modal:3850:3850 [0] NCCL INFO Channel 33/64 : 0
+modal:3850:3850 [0] NCCL INFO Channel 34/64 : 0
+modal:3850:3850 [0] NCCL INFO Channel 35/64 : 0
+modal:3850:3850 [0] NCCL INFO Channel 36/64 : 0
+modal:3850:3850 [0] NCCL INFO Channel 37/64 : 0
+modal:3850:3850 [0] NCCL INFO Channel 38/64 : 0
+modal:3850:3850 [0] NCCL INFO Channel 39/64 : 0
+modal:3850:3850 [0] NCCL INFO Channel 40/64 : 0
+modal:3850:3850 [0] NCCL INFO Channel 41/64 : 0
+modal:3850:3850 [0] NCCL INFO Channel 42/64 : 0
+modal:3850:3850 [0] NCCL INFO Channel 43/64 : 0
+modal:3850:3850 [0] NCCL INFO Channel 44/64 : 0
+modal:3850:3850 [0] NCCL INFO Channel 45/64 : 0
+modal:3850:3850 [0] NCCL INFO Channel 46/64 : 0
+modal:3850:3850 [0] NCCL INFO Channel 47/64 : 0
+modal:3850:3850 [0] NCCL INFO Channel 48/64 : 0
+modal:3850:3850 [0] NCCL INFO Channel 49/64 : 0
+modal:3850:3850 [0] NCCL INFO Channel 50/64 : 0
+modal:3850:3850 [0] NCCL INFO Channel 51/64 : 0
+modal:3850:3850 [0] NCCL INFO Channel 52/64 : 0
+modal:3850:3850 [0] NCCL INFO Channel 53/64 : 0
+modal:3850:3850 [0] NCCL INFO Channel 54/64 : 0
+modal:3850:3850 [0] NCCL INFO Channel 55/64 : 0
+modal:3850:3850 [0] NCCL INFO Channel 56/64 : 0
+modal:3850:3850 [0] NCCL INFO Channel 57/64 : 0
+modal:3850:3850 [0] NCCL INFO Channel 58/64 : 0
+modal:3850:3850 [0] NCCL INFO Channel 59/64 : 0
+modal:3850:3850 [0] NCCL INFO Channel 60/64 : 0
+modal:3850:3850 [0] NCCL INFO Channel 61/64 : 0
+modal:3850:3850 [0] NCCL INFO Channel 62/64 : 0
+modal:3850:3850 [0] NCCL INFO Channel 63/64 : 0
+modal:3850:3850 [0] NCCL INFO Trees [0] -1/-1/-1->0->-1 [1] -1/-1/-1->0->-1 [2] -1/-1/-1->0->-1 [3] -1/-1/-1->0->-1 [4] -1/-1/-1->0->-1 [5] -1/-1/-1->0->-1 [6] -1/-1/-1->0->-1 [7] -1/-1/-1->0->-1 [8] -1/-1/-1->0->-1 [9] -1/-1/-1->0->-1 [10] -1/-1/-1->0->-1 [11] -1/-1/-1->0->-1 [12] -1/-1/-1->0->-1 [13] -1/-1/-1->0->-1 [14] -1/-1/-1->0->-1 [15] -1/-1/-1->0->-1 [16] -1/-1/-1->0->-1 [17] -1/-1/-1->0->-1 [18] -1/-1/-1->0->-1 [19] -1/-1/-1->0->-1 [20] -1/-1/-1->0->-1 [21] -1/-1/-1->0->-1 [22] -1/-1/-1->0->-1 [23] -1/-1/-1->0->-1 [24] -1/-1/-1->0->-1 [25] -1/-1/-1->0->-1 [26] -1/-1/-1->0->-1 [27] -1/-1/-1->0->-1 [28] -1/-1/-1->0->-1 [29] -1/-1/-1->0->-1 [30] -1/-1/-1->0->-1 [31] -1/-1/-1->0->-1 [32] -1/-1/-1->0->-1 [33] -1/-1/-1->0->-1 [34] -1/-1/-1->0->-1 [35] -1/-1/-1->0->-1 [36] -1/-1/-1->0->-1 [37] -1/-1/-1->0->-1 [38] -1/-1/-1->0->-1 [39] -1/-1/-1->0->-1 [40] -1/-1/-1->0->-1 [41] -1/-1/-1->0->-1 [42] -1/-1/-1->0->-1 [43] -1/-1/-1->0->-1 [44] -1/-1/-1->0->-1 [45] -1/-1/-1->0->-1 [46] -1/-1/-1->0->-1 [47] -1/-1/-1->0->-1 [48] -1/-1/-1->0->-1 [4
+modal:3850:3850 [0] NCCL INFO P2P Chunksize set to 524288
+modal:3850:3850 [0] NCCL INFO PROFILER/Plugin: Could not find: libnccl-profiler.so
+modal:3850:3850 [0] NCCL INFO Check P2P Type isAllDirectP2p 1 directMode 0 isAllCudaP2p 1
+modal:3850:3914 [0] NCCL INFO [Proxy Service] Device 0 CPU core 22
+modal:3850:3914 [0] NCCL INFO proxy listening socket at 172.20.1.231<27798>
+modal:3850:3915 [0] NCCL INFO [Proxy Service UDS] Device 0 CPU core 23
+modal:3850:3850 [0] NCCL INFO TUNER/Plugin: Could not find: libnccl-tuner.so
+modal:3850:3850 [0] NCCL INFO TUNER/Plugin: Using nccl_ofi_tuner (v6)
+modal:3850:3850 [0] NCCL INFO NET/OFI Tuner selected platform: Default
+modal:3850:3850 [0] NCCL INFO NET/OFI NCCL_OFI_TUNER is not available because platform type is unavailable.
+modal:3850:3850 [0] NCCL INFO threadThresholds 8/8/64 | 8/8/64 | 512 | 512
+modal:3850:3850 [0] NCCL INFO 64 coll channels, 64 collnet channels, 0 nvls channels, 64 p2p channels, 64 p2p channels per peer
+modal:3850:3850 [0] NCCL INFO symmetricSupport 1, cuMemEnable 1, globalGinSupport 0, cuMemGdrSupport 1, contiguousRanksPerHost 1, crossNicSupport 1
+modal:3850:3850 [0] NCCL INFO CC Off, workFifoBytes 1048576
+modal:3850:3850 [0] NCCL INFO ncclCommInitRankConfig comm 0x1178f4f0 rank 0 nranks 1 cudaDev 0 nvmlDev 1 busId 200040 commId 0xc5bd82081bc4fe8c - Init COMPLETE
+modal:3850:3850 [0] NCCL INFO Init timings - ncclCommInitRankConfig: rank 0 nranks 1 total 0.78 (kernels 0.49, alloc 0.07, bootstrap 0.00, allgathers 0.01, topo 0.04, graphs 0.00, connections 0.16, rest 0.00)
+12/07/2026 14:47:38 - INFO - halo.runtime.process_group - World process group already has a >= timeout (0:30:00); not shortening to 0:30:00.
+12/07/2026 14:47:38 - INFO - halo.runtime.filesystem - Shared-filesystem scope: {'DIST_SHARED_FILESYSTEM': 'shared', 'DIST_INPUT_SHARED_FILESYSTEM': 'shared', 'DIST_OUTPUT_SHARED_FILESYSTEM': 'shared'} (set DIST_SHARED_FILESYSTEM=0 for per-node local storage).
+12/07/2026 14:47:38 - INFO - halo.runtime.process_group - Initialized distributed: backend=nccl timeout=0:30:00 world_size=1
+/usr/local/lib/python3.12/dist-packages/transformers/training_args.py:1541: FutureWarning: `gradient_checkpointing` is deprecated and will be removed in v6. Use `activation_checkpointing` instead.
+  warnings.warn(f"`{old}` is deprecated and will be removed in v6. Use `{new}` instead.", FutureWarning)
+/usr/local/lib/python3.12/dist-packages/transformers/training_args.py:1541: FutureWarning: `gradient_checkpointing_kwargs` is deprecated and will be removed in v6. Use `activation_checkpointing_kwargs` instead.
+  warnings.warn(f"`{old}` is deprecated and will be removed in v6. Use `{new}` instead.", FutureWarning)
+[INFO|training_args.py:1845] 2026-12-07 14:47:38,982 >> PyTorch: setting up devices
+12/07/2026 14:47:39 - INFO - halo.distributed.parallelism_config - ============================================================
+PARALLELISM: DATA PARALLEL
+  World: 1 (1 nodes × 1 GPUs)
+  Data parallel: 1 distinct batches
+  Gradient sync: 1 ranks
+============================================================
+[INFO|configuration_utils.py:1037] 2026-12-07 14:47:39,188 >> loading configuration file config.json from cache at /cache/hf/hub/models--Qwen--Qwen3-4B-Instruct-2507/snapshots/cdbee75f17c01a7cc42f958dc650907174af0554/config.json
+[INFO|configuration_utils.py:1109] 2026-12-07 14:47:39,190 >> Model config Qwen3Config {
+  "architectures": [
+    "Qwen3ForCausalLM"
+  ],
+  "attention_bias": false,
+  "attention_dropout": 0.0,
+  "bos_token_id": 151643,
+  "dtype": "bfloat16",
+  "eos_token_id": 151645,
+  "head_dim": 128,
+  "hidden_act": "silu",
+  "hidden_size": 2560,
+  "initializer_range": 0.02,
+  "intermediate_size": 9728,
+  "layer_types": [
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention"
+  ],
+  "max_position_embeddings": 262144,
+  "max_window_layers": 36,
+  "model_type": "qwen3",
+  "num_attention_heads": 32,
+  "num_hidden_layers": 36,
+  "num_key_value_heads": 8,
+  "pad_token_id": null,
+  "rms_norm_eps": 1e-06,
+  "rope_parameters": {
+    "rope_theta": 5000000,
+    "rope_type": "default"
+  },
+  "sliding_window": null,
+  "tie_word_embeddings": true,
+  "transformers_version": "5.24.1",
+  "use_cache": true,
+  "use_sliding_window": false,
+  "vocab_size": 151936
+}
+
+12/07/2026 14:47:39 - INFO - halo.data.pipeline.coordinated_map - [loading dataset open-r1/DAPO-Math-17k-Processed:en] Main (rank 0)...
+12/07/2026 14:47:39 - INFO - halo.data.sources.loading - Loading dataset from HuggingFace Hub: open-r1/DAPO-Math-17k-Processed (config=en)
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+12/07/2026 14:47:39 - WARNING - huggingface_hub.utils._http - Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+12/07/2026 14:47:39 - INFO - halo.data.pipeline.coordinated_map - [loading dataset open-r1/DAPO-Math-17k-Processed:en] Main (rank 0) completed
+12/07/2026 14:47:39 - INFO - halo.data.pipeline.coordinated_map - [filter operation (filtering empty prompt (train))] Main (rank 0)...
+12/07/2026 14:47:39 - INFO - halo.data.pipeline.coordinated_map - [filter operation (filtering empty prompt (train))] Main (rank 0) completed
+12/07/2026 14:47:39 - INFO - halo.data.pipeline.coordinated_map - [filter operation (filtering empty prompt (test))] Main (rank 0)...
+12/07/2026 14:47:39 - INFO - halo.data.pipeline.coordinated_map - [filter operation (filtering empty prompt (test))] Main (rank 0) completed
+12/07/2026 14:47:39 - INFO - halo.data.sources.loading - Training data after schema normalization: 13974
+12/07/2026 14:47:39 - INFO - halo.data.sources.loading - Columns in training dataset: ['prompt', 'solution', 'data_source', 'source_prompt', 'ability', 'reward_model', 'extra_info']
+12/07/2026 14:47:39 - INFO - halo.data.sources.loading - Test data after schema normalization: 142
+12/07/2026 14:47:39 - INFO - halo.data.sources.loading - Columns in test dataset: ['prompt', 'solution', 'data_source', 'source_prompt', 'ability', 'reward_model', 'extra_info']
+Fetching 13 files:   0%|          | 0/13 [00:00<?, ?it/s]Fetching 13 files: 100%|██████████| 13/13 [00:00<00:00, 1138.90it/s]
+[INFO|configuration_utils.py:1037] 2026-12-07 14:47:39,614 >> loading configuration file config.json from cache at /cache/hf/hub/models--Qwen--Qwen3-4B-Instruct-2507/snapshots/cdbee75f17c01a7cc42f958dc650907174af0554/config.json
+[INFO|configuration_utils.py:1109] 2026-12-07 14:47:39,616 >> Model config Qwen3Config {
+  "architectures": [
+    "Qwen3ForCausalLM"
+  ],
+  "attention_bias": false,
+  "attention_dropout": 0.0,
+  "bos_token_id": 151643,
+  "dtype": "bfloat16",
+  "eos_token_id": 151645,
+  "head_dim": 128,
+  "hidden_act": "silu",
+  "hidden_size": 2560,
+  "initializer_range": 0.02,
+  "intermediate_size": 9728,
+  "layer_types": [
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention"
+  ],
+  "max_position_embeddings": 262144,
+  "max_window_layers": 36,
+  "model_type": "qwen3",
+  "num_attention_heads": 32,
+  "num_hidden_layers": 36,
+  "num_key_value_heads": 8,
+  "pad_token_id": null,
+  "rms_norm_eps": 1e-06,
+  "rope_parameters": {
+    "rope_theta": 5000000,
+    "rope_type": "default"
+  },
+  "sliding_window": null,
+  "tie_word_embeddings": true,
+  "transformers_version": "5.24.1",
+  "use_cache": true,
+  "use_sliding_window": false,
+  "vocab_size": 151936
+}
+
+12/07/2026 14:47:39 - WARNING - halo.models.attention.backend_setup - cuDNN SDPA is off on this SM 9.0 GPU: cuDNN 9.19.0 returns NaN in the query gradient of a masked call at a key length 64 mod 128 (pytorch/pytorch#196678), which a padded batch hits as a skipped optimizer step. Masked SDPA calls run the mem-efficient kernel instead. cuDNN 9.26.0 lifts this.
+12/07/2026 14:47:39 - INFO - halo.model_loading.liger.dispatch - Applying Liger Kernel for qwen3: {'rope': True, 'cross_entropy': True, 'fused_linear_cross_entropy': False, 'rms_norm': True, 'swiglu': True}
+12/07/2026 14:47:39 - INFO - halo.model_loading.liger.dispatch - ✓ Liger Kernel applied for qwen3
+[INFO|configuration_utils.py:1037] 2026-12-07 14:47:39,651 >> loading configuration file config.json from cache at /cache/hf/hub/models--Qwen--Qwen3-4B-Instruct-2507/snapshots/cdbee75f17c01a7cc42f958dc650907174af0554/config.json
+[INFO|configuration_utils.py:1109] 2026-12-07 14:47:39,652 >> Model config Qwen3Config {
+  "architectures": [
+    "Qwen3ForCausalLM"
+  ],
+  "attention_bias": false,
+  "attention_dropout": 0.0,
+  "bos_token_id": 151643,
+  "dtype": "bfloat16",
+  "eos_token_id": 151645,
+  "head_dim": 128,
+  "hidden_act": "silu",
+  "hidden_size": 2560,
+  "initializer_range": 0.02,
+  "intermediate_size": 9728,
+  "layer_types": [
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention"
+  ],
+  "max_position_embeddings": 262144,
+  "max_window_layers": 36,
+  "model_type": "qwen3",
+  "num_attention_heads": 32,
+  "num_hidden_layers": 36,
+  "num_key_value_heads": 8,
+  "pad_token_id": null,
+  "rms_norm_eps": 1e-06,
+  "rope_parameters": {
+    "rope_theta": 5000000,
+    "rope_type": "default"
+  },
+  "sliding_window": null,
+  "tie_word_embeddings": true,
+  "transformers_version": "5.24.1",
+  "use_cache": true,
+  "use_sliding_window": false,
+  "vocab_size": 151936
+}
+
+[INFO|modeling_utils.py:764] 2026-12-07 14:47:40,619 >> loading weights file model.safetensors from cache at /cache/hf/hub/models--Qwen--Qwen3-4B-Instruct-2507/snapshots/cdbee75f17c01a7cc42f958dc650907174af0554/model.safetensors.index.json
+[INFO|configuration_utils.py:1154] 2026-12-07 14:47:40,624 >> Generate config GenerationConfig {
+  "bos_token_id": 151643,
+  "eos_token_id": 151645,
+  "output_attentions": false,
+  "output_hidden_states": false,
+  "use_cache": true
+}
+
+Loading weights:   0%|          | 0/398 [00:00<?, ?it/s]Loading weights:   0%|          | 1/398 [00:00<00:41,  9.50it/s]Loading weights:   7%|▋         | 27/398 [00:00<00:02, 152.60it/s]Loading weights:  15%|█▍        | 59/398 [00:00<00:01, 219.61it/s]Loading weights:  23%|██▎       | 91/398 [00:00<00:01, 255.48it/s]Loading weights:  30%|███       | 121/398 [00:00<00:01, 268.00it/s]Loading weights:  37%|███▋      | 148/398 [00:00<00:00, 260.07it/s]Loading weights:  44%|████▍     | 177/398 [00:00<00:00, 266.87it/s]Loading weights:  53%|█████▎    | 212/398 [00:00<00:00, 289.25it/s]Loading weights:  61%|██████    | 241/398 [00:00<00:00, 289.32it/s]Loading weights:  68%|██████▊   | 270/398 [00:01<00:00, 285.86it/s]Loading weights:  76%|███████▌  | 301/398 [00:01<00:00, 283.18it/s]Loading weights:  84%|████████▍ | 334/398 [00:01<00:00, 292.02it/s]Loading weights:  92%|█████████▏| 366/398 [00:01<00:00, 299.57it/s]Loading weights: 100%|█████████▉| 397/398 [00:01<00:00, 301.97it/s]Loading weights: 100%|██████████| 398/398 [00:01<00:00, 272.39it/s]
+[INFO|configuration_utils.py:1110] 2026-12-07 14:47:42,310 >> loading configuration file generation_config.json from cache at /cache/hf/hub/models--Qwen--Qwen3-4B-Instruct-2507/snapshots/cdbee75f17c01a7cc42f958dc650907174af0554/generation_config.json
+[INFO|configuration_utils.py:1154] 2026-12-07 14:47:42,310 >> Generate config GenerationConfig {
+  "bos_token_id": 151643,
+  "do_sample": true,
+  "eos_token_id": [
+    151645,
+    151643
+  ],
+  "pad_token_id": 151643,
+  "temperature": 0.7,
+  "top_k": 20,
+  "top_p": 0.8
+}
+
+12/07/2026 14:47:42 - INFO - halo.model_loading.buffer_repair - Fixed 1 rotary embedding inv_freq buffer(s) to float32
+12/07/2026 14:47:42 - INFO - halo.model_loading.parallel.loader - Model loaded with standard DDP
+12/07/2026 14:47:42 - INFO - halo.entrypoints.model_setup - Tokenizer: Qwen2Tokenizer(name_or_path='Qwen/Qwen3-4B-Instruct-2507', vocab_size=151643, model_max_length=2560, padding_side='right', truncation_side='right', special_tokens={'eos_token': '<|im_end|>', 'pad_token': '<|endoftext|>'}, added_tokens_decoder={
+	151643: AddedToken("<|endoftext|>", rstrip=False, lstrip=False, single_word=False, normalized=False, special=True),
+	151644: AddedToken("<|im_start|>", rstrip=False, lstrip=False, single_word=False, normalized=False, special=True),
+	151645: AddedToken("<|im_end|>", rstrip=False, lstrip=False, single_word=False, normalized=False, special=True),
+	151646: AddedToken("<|object_ref_start|>", rstrip=False, lstrip=False, single_word=False, normalized=False, special=True),
+	151647: AddedToken("<|object_ref_end|>", rstrip=False, lstrip=False, single_word=False, normalized=False, special=True),
+	151648: AddedToken("<|box_start|>", rstrip=False, lstrip=False, single_word=False, normalized=False, special=True),
+	151649: AddedToken("<|box_end|>", rstrip=False, lstrip=False, single_word=False, normalized=False, special=True),
+	151650: AddedToken("<|quad_start|>", rstrip=False, lstrip=False, single_word=False, normalized=False, special=True),
+	151651: AddedToken("<|quad_end|>", rstrip=False, lstrip=False, single_word=False, normalized=False, special=True),
+	151652: AddedToken("<|vision_start|>", rstrip=False, lstrip=False, single_word=False, normalized=False, special=True),
+	151653: AddedToken("<|vision_end|>", rstrip=False, lstrip=False, single_word=False, normalized=False, special=True),
+	151654: AddedToken("<|vision_pad|>", rstrip=False, lstrip=False, single_word=False, normalized=False, special=True),
+	151655: AddedToken("<|image_pad|>", rstrip=False, lstrip=False, single_word=False, normalized=False, special=True),
+	151656: AddedToken("<|video_pad|>", rstrip=False, lstrip=False, single_word=False, normalized=False, special=True),
+	151657: AddedToken("<tool_call>", rstrip=False, lstrip=False, single_word=False, normalized=False, special=False),
+	151658: AddedToken("</tool_call>", rstrip=False, lstrip=False, single_word=False, normalized=False, special=False),
+	151659: AddedToken("<|fim_prefix|>", rstrip=False, lstrip=False, single_word=False, normalized=False, special=False),
+	151660: AddedToken("<|fim_middle|>", rstrip=False, lstrip=False, single_word=False, normalized=False, special=False),
+	151661: AddedToken("<|fim_suffix|>", rstrip=False, lstrip=False, single_word=False, normalized=False, special=False),
+	151662: AddedToken("<|fim_pad|>", rstrip=False, lstrip=False, single_word=False, normalized=False, special=False),
+	151663: AddedToken("<|repo_name|>", rstrip=False, lstrip=False, single_word=False, normalized=False, special=False),
+	151664: AddedToken("<|file_sep|>", rstrip=False, lstrip=False, single_word=False, normalized=False, special=False),
+	151665: AddedToken("<tool_response>", rstrip=False, lstrip=False, single_word=False, normalized=False, special=False),
+	151666: AddedToken("</tool_response>", rstrip=False, lstrip=False, single_word=False, normalized=False, special=False),
+	151667: AddedToken("<think>", rstrip=False, lstrip=False, single_word=False, normalized=False, special=False),
+	151668: AddedToken("</think>", rstrip=False, lstrip=False, single_word=False, normalized=False, special=False),
+})
+12/07/2026 14:47:42 - INFO - halo.entrypoints.model_setup - Model config: Qwen3Config {
+  "_halo_liger_applied_config": {
+    "cross_entropy": true,
+    "fused_linear_cross_entropy": false,
+    "rms_norm": true,
+    "rope": true,
+    "swiglu": true
+  },
+  "_halo_sinks_reset": true,
+  "architectures": [
+    "Qwen3ForCausalLM"
+  ],
+  "attention_bias": false,
+  "attention_dropout": 0.0,
+  "bos_token_id": 151643,
+  "dtype": "bfloat16",
+  "eos_token_id": 151645,
+  "head_dim": 128,
+  "hidden_act": "silu",
+  "hidden_size": 2560,
+  "initializer_range": 0.02,
+  "intermediate_size": 9728,
+  "layer_types": [
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention"
+  ],
+  "max_position_embeddings": 262144,
+  "max_window_layers": 36,
+  "model_type": "qwen3",
+  "num_attention_heads": 32,
+  "num_hidden_layers": 36,
+  "num_key_value_heads": 8,
+  "pad_token_id": 151643,
+  "rms_norm_eps": 1e-06,
+  "rope_parameters": {
+    "rope_theta": 5000000,
+    "rope_type": "default"
+  },
+  "sliding_window": null,
+  "tie_word_embeddings": true,
+  "transformers_version": "5.24.1",
+  "use_cache": true,
+  "use_sliding_window": false,
+  "vocab_size": 151936
+}
+
+12/07/2026 14:47:42 - WARNING - halo.data.pipeline.map_cache_key - Dataset-map cache fingerprint for build_rlvr_row_fn.<locals>.process_for_rlvr skips a value of type OnlineGRPOScriptArguments it cannot fingerprint — changes to that value will NOT invalidate the cache. If it affects the map output, thread it through cache_key_extras.
+12/07/2026 14:47:42 - INFO - halo.data.pipeline.coordinated_map - [map operation (Processing dataset for RLVR Online GRPO)] Main (rank 0)...
+12/07/2026 14:47:44 - INFO - halo.data.pipeline.coordinated_map - [map operation (Processing dataset for RLVR Online GRPO)] Main (rank 0) completed
+12/07/2026 14:47:44 - INFO - halo.data.pipeline.coordinated_map - [filter operation (filtering rejected prompt)] Main (rank 0)...
+12/07/2026 14:47:44 - INFO - halo.data.pipeline.coordinated_map - [filter operation (filtering rejected prompt)] Main (rank 0) completed
+12/07/2026 14:47:44 - INFO - halo.data.pipeline.rejected_rows - Filtered out 51/14116 examples (0.4%) rejected during processing (checked via prompt)
+12/07/2026 14:47:44 - INFO - halo.entrypoints.data_setup - Example(s) from train dataset:
+12/07/2026 14:47:44 - INFO - halo.entrypoints.data_setup - {'prompt': '<|im_start|>system\nSolve the problem step by step and put your final numeric answer in \\boxed{}.<|im_end|>\n<|im_start|>user\nLet $N$ be the number of functions $f:\\{1,2,3,4,5,6,7,8,9,10\\} \\rightarrow \\{1,2,3,4,5\\}$ that have the property that for $1\\leq x\\leq 5$ it is true that $f(f(x))=x$. Given that $N$ can be written in the form $5^a\\cdot b$ for positive integers $a$ and $b$ with $b$ not divisible by $5$, find $a+b$.<|im_end|>\n<|im_start|>assistant\n', 'conversation': [{'role': 'system', 'content': 'Solve the problem step by step and put your final numeric answer in \\boxed{}.'}, {'role': 'user', 'content': 'Let $N$ be the number of functions $f:\\{1,2,3,4,5,6,7,8,9,10\\} \\rightarrow \\{1,2,3,4,5\\}$ that have the property that for $1\\leq x\\leq 5$ it is true that $f(f(x))=x$. Given that $N$ can be written in the form $5^a\\cdot b$ for positive integers $a$ and $b$ with $b$ not divisible by $5$, find $a+b$.'}], 'answer': '31'}
+12/07/2026 14:47:44 - INFO - halo.entrypoints.data_setup - Example(s) from test dataset:
+12/07/2026 14:47:44 - INFO - halo.entrypoints.data_setup - {'prompt': '<|im_start|>system\nSolve the problem step by step and put your final numeric answer in \\boxed{}.<|im_end|>\n<|im_start|>user\nTriangle $ABC$ has sides $AB = 4$, $AC = 5$, and $BC = 6$. An angle bisector is drawn from angle $A$ and meets $BC$ at point $M$. Find the nearest integer to $100 \\frac{AM}{CM}$.<|im_end|>\n<|im_start|>assistant\n', 'conversation': [{'role': 'system', 'content': 'Solve the problem step by step and put your final numeric answer in \\boxed{}.'}, {'role': 'user', 'content': 'Triangle $ABC$ has sides $AB = 4$, $AC = 5$, and $BC = 6$. An angle bisector is drawn from angle $A$ and meets $BC$ at point $M$. Find the nearest integer to $100 \\frac{AM}{CM}$.'}], 'answer': '100'}
+12/07/2026 14:47:44 - INFO - halo.weight_sync.clients.base - vLLM server is up
+12/07/2026 14:47:44 - INFO - halo.weight_sync.clients.base - vLLM server is up
+12/07/2026 14:47:44 - INFO - halo.trainers.grpo.rollout.engine_preflight - Rollout server http://127.0.0.1:8000: max_model_len=4096
+12/07/2026 14:47:44 - INFO - halo.weight_sync.clients.base - vLLM server is up
+12/07/2026 14:47:44 - INFO - halo.weight_sync.clients.base - vLLM server is up
+12/07/2026 14:47:58 - INFO - halo.trainers.grpo.rollout.engine_preflight - Rollout server http://127.0.0.1:8000: launch flags ServerFlags(toolkit_image=True, engine_build='0.32.0', moe_backend='triton', reasoning_parser='', tool_call_parser=None, strict_tool_calling=False, captures_routing=False, torch_compile=None, dtype='torch.bfloat16', quantization='', instance_id='1796654754738785046', pipeline_stages=1, patches=frozenset(), queued_request_cap=None, disaggregation_mode=None, scales_llama_4_queries=False, draft=ServedDraft(method='eagle3', num_tokens=3, model='/cache/heads/head-full1', topk=1), extras={'tensor_parallel_size': 1, 'data_parallel_size': 1, 'pipeline_parallel_size': 1, 'expert_parallel': False, 'max_num_seqs': 1024, 'max_num_batched_tokens': 8192, 'attention_backend': None, 'compilation_mode': 3, 'cudagraph_mode': [2, 1], 'enable_lora': False, 'runtime_adapter_routes': False})
+12/07/2026 14:47:58 - INFO - halo.weight_sync.clients.base - vLLM server is up
+[INFO|configuration_utils.py:1037] 2026-12-07 14:47:58,336 >> loading configuration file config.json from cache at /cache/hf/hub/models--Qwen--Qwen3-4B-Instruct-2507/snapshots/cdbee75f17c01a7cc42f958dc650907174af0554/config.json
+[INFO|configuration_utils.py:1109] 2026-12-07 14:47:58,338 >> Model config Qwen3Config {
+  "architectures": [
+    "Qwen3ForCausalLM"
+  ],
+  "attention_bias": false,
+  "attention_dropout": 0.0,
+  "bos_token_id": 151643,
+  "dtype": "bfloat16",
+  "eos_token_id": 151645,
+  "head_dim": 128,
+  "hidden_act": "silu",
+  "hidden_size": 2560,
+  "initializer_range": 0.02,
+  "intermediate_size": 9728,
+  "layer_types": [
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention",
+    "full_attention"
+  ],
+  "max_position_embeddings": 262144,
+  "max_window_layers": 36,
+  "model_type": "qwen3",
+  "num_attention_heads": 32,
+  "num_hidden_layers": 36,
+  "num_key_value_heads": 8,
+  "pad_token_id": null,
+  "rms_norm_eps": 1e-06,
+  "rope_parameters": {
+    "rope_theta": 5000000,
+    "rope_type": "default"
+  },
+  "sliding_window": null,
+  "tie_word_embeddings": true,
+  "transformers_version": "5.24.1",
+  "use_cache": true,
+  "use_sliding_window": false,
+  "vocab_size": 151936
+}
+
+12/07/2026 14:47:59 - WARNING - accelerate.utils.other - Detected kernel version 4.19.0, which is below the recommended minimum of 5.5.0; this can cause the process to hang. It is recommended to upgrade the kernel to the minimum version or higher.
+12/07/2026 14:47:59 - INFO - halo.trainers.construction.accelerator - Created Accelerator with distributed_type: DistributedType.MULTI_GPU
+12/07/2026 14:47:59 - INFO - halo.trainers.construction.accelerator - Disabled native_amp to prevent fp32 output conversion (avoids OOM for long sequences)
+[INFO|trainer.py:727] 2026-12-07 14:47:59,682 >> max_steps is given, it will override any value given in num_train_epochs
+12/07/2026 14:47:59 - INFO - halo.weight_sync.clients.base - vLLM server is up
+12/07/2026 14:47:59 - INFO - halo.weight_sync.clients.base - NCCL init: inference_ws=1, master=127.0.0.1:51216, listening on 127.0.0.1
+12/07/2026 14:47:59 - INFO - halo.weight_sync.transport.pynccl - NCCL version: 2.31.2
+modal:3850:4494 [0] NCCL INFO Initialized NET plugin Libfabric
+modal:3850:4494 [0] NCCL INFO NET/OFI No NIC info for dev 0. Supplying default values for NIC properties.
+modal:3850:4494 [0] NCCL INFO Assigned NET plugin Libfabric to comm
+modal:3850:4494 [0] NCCL INFO RMA/Plugin: Failed to initialize any plugin
+modal:3850:4494 [0] NCCL INFO GIN/Plugin: Failed to initialize any GIN plugin
+modal:3850:4494 [0] NCCL INFO Using network Libfabric
+modal:3850:4494 [0] NCCL INFO DMA-BUF is available on GPU device 0
+modal:3850:4494 [0] NCCL INFO [Rank 0] ncclCommInitRank comm 0x2b8dbc0188f0 rank 0 nranks 2 cudaDev 0 nvmlDev 1 busId 200040 commId 0xacd3c9a8566fddf9 - Init START
+modal:3850:4494 [0] NCCL INFO MNNVL busId 0x200040 fabric UUID 0.0 cliqueId 0x0 state 3 healthMask 0x0
+modal:3850:4494 [0] NCCL INFO NET/OFI No NIC info for dev 0. Supplying default values for NIC properties.
+modal:3850:4494 [0] NCCL INFO NET/Libfabric : GPU Direct RDMA Disabled for HCA 0 'eth0'
+modal:3850:4494 [0] NCCL INFO ncclTopoGetCpuAffinity: Affinity for GPU 1 is empty, ignoring. (GPU affinity =  ; CPU affinity = 0-27).
+modal:3850:4494 [0] NCCL INFO NVLS multicast support is available on dev 0
+modal:3850:4494 [0] NCCL INFO Rank 0: 1 Net devices
+modal:3850:4494 [0] NCCL INFO Rank 0: 0 CollNet devices
+modal:3850:4494 [0] NCCL INFO Local Net device counts across ranks: min 1 max 1
+modal:3850:4494 [0] NCCL INFO Local CollNet device counts across ranks: min 0 max 0
+modal:3850:4494 [0] NCCL INFO comm 0x2b8dbc0188f0 rank 0 nRanks 2 nNodes 1 localRanks 2 localRank 0 MNNVL 0
+modal:3850:4494 [0] NCCL INFO NVLS tuning: nChannels 16 chunkSize 131072 treeMaxChunkSize 131072
+modal:3850:4494 [0] NCCL INFO Channel 00/24 : 0 1
+modal:3850:4494 [0] NCCL INFO Channel 01/24 : 0 1
+modal:3850:4494 [0] NCCL INFO Channel 02/24 : 0 1
+modal:3850:4494 [0] NCCL INFO Channel 03/24 : 0 1
+modal:3850:4494 [0] NCCL INFO Channel 04/24 : 0 1
+modal:3850:4494 [0] NCCL INFO Channel 05/24 : 0 1
+modal:3850:4494 [0] NCCL INFO Channel 06/24 : 0 1
+modal:3850:4494 [0] NCCL INFO Channel 07/24 : 0 1
+modal:3850:4494 [0] NCCL INFO Channel 08/24 : 0 1
+modal:3850:4494 [0] NCCL INFO Channel 09/24 : 0 1
+modal:3850:4494 [0] NCCL INFO Channel 10/24 : 0 1
+modal:3850:4494 [0] NCCL INFO Channel 11/24 : 0 1
+modal:3850:4494 [0] NCCL INFO Channel 12/24 : 0 1
+modal:3850:4494 [0] NCCL INFO Channel 13/24 : 0 1
+modal:3850:4494 [0] NCCL INFO Channel 14/24 : 0 1
+modal:3850:4494 [0] NCCL INFO Channel 15/24 : 0 1
+modal:3850:4494 [0] NCCL INFO Channel 16/24 : 0 1
+modal:3850:4494 [0] NCCL INFO Channel 17/24 : 0 1
+modal:3850:4494 [0] NCCL INFO Channel 18/24 : 0 1
+modal:3850:4494 [0] NCCL INFO Channel 19/24 : 0 1
+modal:3850:4494 [0] NCCL INFO Channel 20/24 : 0 1
+modal:3850:4494 [0] NCCL INFO Channel 21/24 : 0 1
+modal:3850:4494 [0] NCCL INFO Channel 22/24 : 0 1
+modal:3850:4494 [0] NCCL INFO Channel 23/24 : 0 1
+modal:3850:4494 [0] NCCL INFO Trees [0] 1/-1/-1->0->-1 [1] 1/-1/-1->0->-1 [2] 1/-1/-1->0->-1 [3] 1/-1/-1->0->-1 [4] 1/-1/-1->0->-1 [5] 1/-1/-1->0->-1 [6] -1/-1/-1->0->1 [7] -1/-1/-1->0->1 [8] -1/-1/-1->0->1 [9] -1/-1/-1->0->1 [10] -1/-1/-1->0->1 [11] -1/-1/-1->0->1 [12] 1/-1/-1->0->-1 [13] 1/-1/-1->0->-1 [14] 1/-1/-1->0->-1 [15] 1/-1/-1->0->-1 [16] 1/-1/-1->0->-1 [17] 1/-1/-1->0->-1 [18] -1/-1/-1->0->1 [19] -1/-1/-1->0->1 [20] -1/-1/-1->0->1 [21] -1/-1/-1->0->1 [22] -1/-1/-1->0->1 [23] -1/-1/-1->0->1
+modal:3850:4494 [0] NCCL INFO P2P Chunksize set to 524288
+modal:3850:4494 [0] NCCL INFO Check P2P Type isAllDirectP2p 1 directMode 0 isAllCudaP2p 1
+modal:3850:4497 [0] NCCL INFO [Proxy Service] Device 0 CPU core 17
+modal:3850:4498 [0] NCCL INFO [Proxy Service UDS] Device 0 CPU core 18
+modal:3850:4497 [0] NCCL INFO proxy listening socket at 172.20.1.231<36097>
+modal:3850:4494 [0] NCCL INFO NET/OFI NCCL_OFI_TUNER is not available because platform type is unavailable.
+modal:3850:4494 [0] NCCL INFO threadThresholds 8/8/64 | 16/8/64 | 512 | 512
+modal:3850:4494 [0] NCCL INFO 24 coll channels, 24 collnet channels, 16 nvls channels, 32 p2p channels, 32 p2p channels per peer
+modal:3850:4494 [0] NCCL INFO symmetricSupport 1, cuMemEnable 1, globalGinSupport 0, cuMemGdrSupport 1, contiguousRanksPerHost 2, crossNicSupport 1
+modal:3850:4494 [0] NCCL INFO CC Off, workFifoBytes 1048576
+modal:3850:4494 [0] NCCL INFO ncclCommInitRank comm 0x2b8dbc0188f0 rank 0 nranks 2 cudaDev 0 nvmlDev 1 busId 200040 commId 0xacd3c9a8566fddf9 - Init COMPLETE
+modal:3850:4494 [0] NCCL INFO Init timings - ncclCommInitRank: rank 0 nranks 2 total 0.72 (kernels 0.00, alloc 0.00, bootstrap 0.53, allgathers 0.00, topo 0.03, graphs 0.01, connections 0.15, rest 0.01)
+modal:3850:4494 [0] NCCL INFO Symmetric VA size=80GB
+modal:3850:4497 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x30d400000 size 10485760 ipcDesc 0x2b8db400ef70
+modal:3850:4497 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x30e000000 size 10485760 ipcDesc 0x2b8db400ea60
+modal:3850:4497 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x30ea00000 size 10485760 ipcDesc 0x2b8db4006aa0
+modal:3850:4497 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x30f400000 size 10485760 ipcDesc 0x2b8db4012190
+modal:3850:4497 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x310000000 size 10485760 ipcDesc 0x2b8db400bd40
+modal:3850:4497 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x310a00000 size 10485760 ipcDesc 0x2b8db40248e0
+modal:3850:4497 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x311400000 size 10485760 ipcDesc 0x2b8db4026130
+modal:3850:4497 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x312000000 size 10485760 ipcDesc 0x2b8db4027940
+modal:3850:4497 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x312a00000 size 10485760 ipcDesc 0x2b8db4027940
+modal:3850:4497 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x313400000 size 10485760 ipcDesc 0x2b8db4027940
+modal:3850:4497 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x314000000 size 10485760 ipcDesc 0x2b8db4027940
+modal:3850:4497 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x314a00000 size 10485760 ipcDesc 0x2b8db4027940
+modal:3850:4497 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x315400000 size 10485760 ipcDesc 0x2b8db4027940
+modal:3850:4497 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x316000000 size 10485760 ipcDesc 0x2b8db4027940
+modal:3850:4497 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x316a00000 size 10485760 ipcDesc 0x2b8db4027940
+modal:3850:4497 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x317400000 size 10485760 ipcDesc 0x2b8db4027940
+modal:3850:4497 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x318000000 size 10485760 ipcDesc 0x2b8db4027940
+modal:3850:4497 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x318a00000 size 10485760 ipcDesc 0x2b8db4027940
+modal:3850:4497 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x319400000 size 10485760 ipcDesc 0x2b8db4027940
+modal:3850:4497 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x31a000000 size 10485760 ipcDesc 0x2b8db4027940
+modal:3850:4497 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x31aa00000 size 10485760 ipcDesc 0x2b8db4027940
+modal:3850:4497 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x31b400000 size 10485760 ipcDesc 0x2b8db4027940
+modal:3850:4497 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x31c000000 size 10485760 ipcDesc 0x2b8db4027940
+modal:3850:4497 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x31ca00000 size 10485760 ipcDesc 0x2b8db4027940
+modal:3850:4494 [0] NCCL INFO Channel 00/0 : 0[1] -> 1[0] via P2P/CUMEM
+modal:3850:4497 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x31d400000 size 2097152 ipcDesc 0x2b8db4027940
+modal:3850:4494 [0] NCCL INFO Channel 01/0 : 0[1] -> 1[0] via P2P/CUMEM
+modal:3850:4497 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x31d600000 size 2097152 ipcDesc 0x2b8db4027940
+modal:3850:4494 [0] NCCL INFO Channel 02/0 : 0[1] -> 1[0] via P2P/CUMEM
+modal:3850:4497 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x31d800000 size 2097152 ipcDesc 0x2b8db4045fe0
+modal:3850:4494 [0] NCCL INFO Channel 03/0 : 0[1] -> 1[0] via P2P/CUMEM
+modal:3850:4497 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x31da00000 size 2097152 ipcDesc 0x2b8db4045fe0
+modal:3850:4494 [0] NCCL INFO Channel 04/0 : 0[1] -> 1[0] via P2P/CUMEM
+modal:3850:4497 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x31dc00000 size 2097152 ipcDesc 0x2b8db4045fe0
+modal:3850:4494 [0] NCCL INFO Channel 05/0 : 0[1] -> 1[0] via P2P/CUMEM
+modal:3850:4497 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x31de00000 size 2097152 ipcDesc 0x2b8db4045fe0
+modal:3850:4494 [0] NCCL INFO Channel 06/0 : 0[1] -> 1[0] via P2P/CUMEM
+modal:3850:4497 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x31be00000 size 2097152 ipcDesc 0x2b8db4045fe0
+modal:3850:4494 [0] NCCL INFO Channel 07/0 : 0[1] -> 1[0] via P2P/CUMEM
+modal:3850:4497 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x319e00000 size 2097152 ipcDesc 0x2b8db4045fe0
+modal:3850:4494 [0] NCCL INFO Channel 08/0 : 0[1] -> 1[0] via P2P/CUMEM
+modal:3850:4497 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x317e00000 size 2097152 ipcDesc 0x2b8db4045fe0
+modal:3850:4494 [0] NCCL INFO Channel 09/0 : 0[1] -> 1[0] via P2P/CUMEM
+modal:3850:4497 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x315e00000 size 2097152 ipcDesc 0x2b8db4045fe0
+modal:3850:4494 [0] NCCL INFO Channel 10/0 : 0[1] -> 1[0] via P2P/CUMEM
+modal:3850:4497 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x313e00000 size 2097152 ipcDesc 0x2b8db4045fe0
+modal:3850:4494 [0] NCCL INFO Channel 11/0 : 0[1] -> 1[0] via P2P/CUMEM
+modal:3850:4497 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x311e00000 size 2097152 ipcDesc 0x2b8db4045fe0
+modal:3850:4494 [0] NCCL INFO Channel 12/0 : 0[1] -> 1[0] via P2P/CUMEM
+modal:3850:4497 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x30fe00000 size 2097152 ipcDesc 0x2b8db4045fe0
+modal:3850:4494 [0] NCCL INFO Channel 13/0 : 0[1] -> 1[0] via P2P/CUMEM
+modal:3850:4497 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x30de00000 size 2097152 ipcDesc 0x2b8db4045fe0
+modal:3850:4494 [0] NCCL INFO Channel 14/0 : 0[1] -> 1[0] via P2P/CUMEM
+modal:3850:4497 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x31e000000 size 2097152 ipcDesc 0x2b8db4045fe0
+modal:3850:4494 [0] NCCL INFO Channel 15/0 : 0[1] -> 1[0] via P2P/CUMEM
+modal:3850:4497 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x31e200000 size 2097152 ipcDesc 0x2b8db4045fe0
+modal:3850:4494 [0] NCCL INFO Channel 16/0 : 0[1] -> 1[0] via P2P/CUMEM
+modal:3850:4497 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x31e400000 size 2097152 ipcDesc 0x2b8db4045fe0
+modal:3850:4494 [0] NCCL INFO Channel 17/0 : 0[1] -> 1[0] via P2P/CUMEM
+modal:3850:4497 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x31e600000 size 2097152 ipcDesc 0x2b8db4045fe0
+modal:3850:4494 [0] NCCL INFO Channel 18/0 : 0[1] -> 1[0] via P2P/CUMEM
+modal:3850:4497 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x31e800000 size 2097152 ipcDesc 0x2b8db4045fe0
+modal:3850:4494 [0] NCCL INFO Channel 19/0 : 0[1] -> 1[0] via P2P/CUMEM
+modal:3850:4497 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x31ea00000 size 2097152 ipcDesc 0x2b8db4045fe0
+modal:3850:4494 [0] NCCL INFO Channel 20/0 : 0[1] -> 1[0] via P2P/CUMEM
+modal:3850:4497 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x31ec00000 size 2097152 ipcDesc 0x2b8db4045fe0
+modal:3850:4494 [0] NCCL INFO Channel 21/0 : 0[1] -> 1[0] via P2P/CUMEM
+modal:3850:4497 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x31ee00000 size 2097152 ipcDesc 0x2b8db4045fe0
+modal:3850:4494 [0] NCCL INFO Channel 22/0 : 0[1] -> 1[0] via P2P/CUMEM
+modal:3850:4497 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x31f000000 size 2097152 ipcDesc 0x2b8db4045fe0
+modal:3850:4494 [0] NCCL INFO Channel 23/0 : 0[1] -> 1[0] via P2P/CUMEM
+modal:3850:4497 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x31f200000 size 2097152 ipcDesc 0x2b8db4045fe0
+modal:3850:4494 [0] NCCL INFO UDS converted handle 0x2b7b7800bd30 to fd 86 on remote peer 1
+modal:3850:4494 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 10485760 ptr 0x31f400000
+modal:3850:4494 [0] NCCL INFO UDS converted handle 0x2b7b78033810 to fd 86 on remote peer 1
+modal:3850:4494 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 2097152 ptr 0x31fe00000
+modal:3850:4494 [0] NCCL INFO UDS converted handle 0x2b7b7800d870 to fd 90 on remote peer 1
+modal:3850:4494 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 10485760 ptr 0x5260000000
+modal:3850:4494 [0] NCCL INFO UDS converted handle 0x2b7b78034f30 to fd 90 on remote peer 1
+modal:3850:4494 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 2097152 ptr 0x5260a00000
+modal:3850:4494 [0] NCCL INFO UDS converted handle 0x2b7b7800f390 to fd 90 on remote peer 1
+modal:3850:4494 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 10485760 ptr 0x5260c00000
+modal:3850:4494 [0] NCCL INFO UDS converted handle 0x2b7b78036830 to fd 90 on remote peer 1
+modal:3850:4494 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 2097152 ptr 0x5261600000
+modal:3850:4494 [0] NCCL INFO UDS converted handle 0x2b7b78010e90 to fd 90 on remote peer 1
+modal:3850:4494 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 10485760 ptr 0x5262000000
+modal:3850:4494 [0] NCCL INFO UDS converted handle 0x2b7b78038090 to fd 90 on remote peer 1
+modal:3850:4494 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 2097152 ptr 0x5262a00000
+modal:3850:4494 [0] NCCL INFO UDS converted handle 0x2b7b78012970 to fd 86 on remote peer 1
+modal:3850:4494 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 10485760 ptr 0x5262c00000
+modal:3850:4494 [0] NCCL INFO UDS converted handle 0x2b7b780398f0 to fd 90 on remote peer 1
+modal:3850:4494 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 2097152 ptr 0x5263600000
+modal:3850:4494 [0] NCCL INFO UDS converted handle 0x2b7b78014450 to fd 90 on remote peer 1
+modal:3850:4494 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 10485760 ptr 0x5264000000
+modal:3850:4494 [0] NCCL INFO UDS converted handle 0x2b7b7803b050 to fd 90 on remote peer 1
+modal:3850:4494 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 2097152 ptr 0x5264a00000
+modal:3850:4494 [0] NCCL INFO UDS converted handle 0x2b7b78015f30 to fd 90 on remote peer 1
+modal:3850:4494 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 10485760 ptr 0x5264c00000
+modal:3850:4494 [0] NCCL INFO UDS converted handle 0x2b7b7803c730 to fd 90 on remote peer 1
+modal:3850:4494 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 2097152 ptr 0x5265600000
+modal:3850:4494 [0] NCCL INFO UDS converted handle 0x2b7b780179d0 to fd 90 on remote peer 1
+modal:3850:4494 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 10485760 ptr 0x5266000000
+modal:3850:4494 [0] NCCL INFO UDS converted handle 0x2b7b7803e030 to fd 90 on remote peer 1
+modal:3850:4494 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 2097152 ptr 0x5266a00000
+modal:3850:4494 [0] NCCL INFO UDS converted handle 0x2b7b78019410 to fd 90 on remote peer 1
+modal:3850:4494 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 10485760 ptr 0x5266c00000
+modal:3850:4494 [0] NCCL INFO UDS converted handle 0x2b7b7803f890 to fd 90 on remote peer 1
+modal:3850:4494 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 2097152 ptr 0x5267600000
+modal:3850:4494 [0] NCCL INFO UDS converted handle 0x2b7b7801ae50 to fd 86 on remote peer 1
+modal:3850:4494 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 10485760 ptr 0x5268000000
+modal:3850:4494 [0] NCCL INFO UDS converted handle 0x2b7b780410f0 to fd 90 on remote peer 1
+modal:3850:4494 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 2097152 ptr 0x5268a00000
+modal:3850:4494 [0] NCCL INFO UDS converted handle 0x2b7b7801c890 to fd 90 on remote peer 1
+modal:3850:4494 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 10485760 ptr 0x5268c00000
+modal:3850:4494 [0] NCCL INFO UDS converted handle 0x2b7b78042810 to fd 86 on remote peer 1
+modal:3850:4494 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 2097152 ptr 0x5269600000
+modal:3850:4494 [0] NCCL INFO UDS converted handle 0x2b7b7801e2d0 to fd 90 on remote peer 1
+modal:3850:4494 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 10485760 ptr 0x526a000000
+modal:3850:4494 [0] NCCL INFO UDS converted handle 0x2b7b78043f30 to fd 90 on remote peer 1
+modal:3850:4494 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 2097152 ptr 0x526aa00000
+modal:3850:4494 [0] NCCL INFO UDS converted handle 0x2b7b7801fd10 to fd 90 on remote peer 1
+modal:3850:4494 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 10485760 ptr 0x526ac00000
+modal:3850:4494 [0] NCCL INFO UDS converted handle 0x2b7b78045830 to fd 86 on remote peer 1
+modal:3850:4494 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 2097152 ptr 0x526b600000
+modal:3850:4494 [0] NCCL INFO UDS converted handle 0x2b7b78021750 to fd 90 on remote peer 1
+modal:3850:4494 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 10485760 ptr 0x526c000000
+modal:3850:4494 [0] NCCL INFO UDS converted handle 0x2b7b78047090 to fd 90 on remote peer 1
+modal:3850:4494 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 2097152 ptr 0x526ca00000
+modal:3850:4494 [0] NCCL INFO UDS converted handle 0x2b7b78023190 to fd 90 on remote peer 1
+modal:3850:4494 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 10485760 ptr 0x526cc00000
+modal:3850:4494 [0] NCCL INFO UDS converted handle 0x2b7b780488f0 to fd 90 on remote peer 1
+modal:3850:4494 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 2097152 ptr 0x526d600000
+modal:3850:4494 [0] NCCL INFO UDS converted handle 0x2b7b78024bd0 to fd 90 on remote peer 1
+modal:3850:4494 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 10485760 ptr 0x526e000000
+modal:3850:4494 [0] NCCL INFO UDS converted handle 0x2b7b7804a050 to fd 90 on remote peer 1
+modal:3850:4494 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 2097152 ptr 0x526ea00000
+modal:3850:4494 [0] NCCL INFO UDS converted handle 0x2b7b78026610 to fd 90 on remote peer 1
+modal:3850:4494 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 10485760 ptr 0x526ec00000
+modal:3850:4494 [0] NCCL INFO UDS converted handle 0x2b7b7804b730 to fd 86 on remote peer 1
+modal:3850:4494 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 2097152 ptr 0x526f600000
+modal:3850:4494 [0] NCCL INFO UDS converted handle 0x2b7b78028050 to fd 90 on remote peer 1
+modal:3850:4494 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 10485760 ptr 0x5270000000
+modal:3850:4494 [0] NCCL INFO UDS converted handle 0x2b7b7804d030 to fd 90 on remote peer 1
+modal:3850:4494 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 2097152 ptr 0x5270a00000
+modal:3850:4494 [0] NCCL INFO UDS converted handle 0x2b7b78029a90 to fd 90 on remote peer 1
+modal:3850:4494 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 10485760 ptr 0x5270c00000
+modal:3850:4494 [0] NCCL INFO UDS converted handle 0x2b7b7804e890 to fd 86 on remote peer 1
+modal:3850:4494 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 2097152 ptr 0x5271600000
+modal:3850:4494 [0] NCCL INFO UDS converted handle 0x2b7b7802b4d0 to fd 90 on remote peer 1
+modal:3850:4494 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 10485760 ptr 0x5272000000
+modal:3850:4494 [0] NCCL INFO UDS converted handle 0x2b7b780500f0 to fd 86 on remote peer 1
+modal:3850:4494 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 2097152 ptr 0x5272a00000
+modal:3850:4494 [0] NCCL INFO UDS converted handle 0x2b7b7802cf10 to fd 90 on remote peer 1
+modal:3850:4494 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 10485760 ptr 0x5272c00000
+modal:3850:4494 [0] NCCL INFO UDS converted handle 0x2b7b78051810 to fd 90 on remote peer 1
+modal:3850:4494 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 2097152 ptr 0x5273600000
+modal:3850:4494 [0] NCCL INFO UDS converted handle 0x2b7b7802e950 to fd 90 on remote peer 1
+modal:3850:4494 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 10485760 ptr 0x5274000000
+modal:3850:4494 [0] NCCL INFO UDS converted handle 0x2b7b78052f30 to fd 86 on remote peer 1
+modal:3850:4494 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 2097152 ptr 0x5274a00000
+modal:3850:4494 [0] NCCL INFO UDS converted handle 0x2b7b78030390 to fd 90 on remote peer 1
+modal:3850:4494 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 10485760 ptr 0x5274c00000
+modal:3850:4494 [0] NCCL INFO UDS converted handle 0x2b7b78054830 to fd 86 on remote peer 1
+modal:3850:4494 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 2097152 ptr 0x5275600000
+modal:3850:4494 [0] NCCL INFO UDS converted handle 0x2b7b78031dd0 to fd 90 on remote peer 1
+modal:3850:4494 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 10485760 ptr 0x5276000000
+modal:3850:4494 [0] NCCL INFO UDS converted handle 0x2b7b78056090 to fd 90 on remote peer 1
+modal:3850:4494 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 2097152 ptr 0x5276a00000
+modal:3850:4494 [0] NCCL INFO Connected all rings, use ring PXN 0 GDR 1
+12/07/2026 14:48:01 - INFO - halo.weight_sync.clients.base - NCCL weight transfer initialized
+12/07/2026 14:48:01 - INFO - halo.trainers.distributed_trainer -   Optimizer: AdamWBF16 (stochastic rounding, 6B/param)
+12/07/2026 14:48:01 - INFO - halo.trainers.grpo.online - Installed distributed-aware vLLM weight sync (ep=False, tp=False, expert_tp=False)
+12/07/2026 14:48:01 - INFO - halo.trainers.grpo.on_policy - On-policy RL: disabling dropout for importance-sampling / vLLM consistency.
+12/07/2026 14:48:01 - INFO - halo.entrypoints.script - Starting RLVR Online GRPO training (mode: gmm)...
+12/07/2026 14:48:01 - INFO - halo.entrypoints.script -   DP size: 1
+12/07/2026 14:48:01 - INFO - halo.entrypoints.script -   Attention: flash_attention_2
+12/07/2026 14:48:01 - INFO - halo.entrypoints.script -   Reward functions: ['accuracy']
+12/07/2026 14:48:01 - INFO - halo.entrypoints.script -   Reward weights: [1.0]
+12/07/2026 14:48:01 - INFO - halo.optimizers.adamw_bf16 - ✓ AdamWBF16 optimizer: 4022.5M bf16 params (SR, fused Triton step, up to 1 per launch), 0.0M fp32 params (standard)
+[INFO|trainer.py:1618] 2026-12-07 14:48:01,530 >> ***** Running training *****
+[INFO|trainer.py:1619] 2026-12-07 14:48:01,531 >>   Num examples = 13,924
+[INFO|trainer.py:1620] 2026-12-07 14:48:01,531 >>   Num Epochs = 1
+[INFO|trainer.py:1621] 2026-12-07 14:48:01,531 >>   Num update steps per epoch = 3,481
+[INFO|trainer.py:1622] 2026-12-07 14:48:01,531 >>   Instantaneous batch size per device = 4
+[INFO|trainer.py:1625] 2026-12-07 14:48:01,531 >>   Total train batch size (w. parallel, distributed & accumulation) = 16
+[INFO|trainer.py:1626] 2026-12-07 14:48:01,531 >>   Gradient Accumulation steps = 4
+[INFO|trainer.py:1627] 2026-12-07 14:48:01,531 >>   Total optimization steps = 12
+[INFO|trainer.py:1628] 2026-12-07 14:48:01,532 >>   Number of trainable parameters = 4,022,468,096
+12/07/2026 14:48:01 - INFO - halo.callbacks.parameter_stats - 
+===== Model view inside Trainer =====
+12/07/2026 14:48:01 - INFO - halo.callbacks.parameter_stats - Qwen3ForCausalLM(
+  (model): Qwen3Model(
+    (embed_tokens): Embedding(151936, 2560)
+    (layers): ModuleList(
+      (0-35): 36 x Qwen3DecoderLayer(
+        (self_attn): Qwen3Attention(
+          (q_proj): Linear(in_features=2560, out_features=4096, bias=False)
+          (k_proj): Linear(in_features=2560, out_features=1024, bias=False)
+          (v_proj): Linear(in_features=2560, out_features=1024, bias=False)
+          (o_proj): Linear(in_features=4096, out_features=2560, bias=False)
+          (q_norm): LigerRMSNorm(weight_shape=(128,), eps=1e-06, offset=0.0, in_place=True, row_mode=None)
+          (k_norm): LigerRMSNorm(weight_shape=(128,), eps=1e-06, offset=0.0, in_place=True, row_mode=None)
+        )
+        (mlp): LigerSwiGLUMLP(
+          (gate_proj): Linear(in_features=2560, out_features=9728, bias=False)
+          (up_proj): Linear(in_features=2560, out_features=9728, bias=False)
+          (down_proj): Linear(in_features=9728, out_features=2560, bias=False)
+        )
+        (input_layernorm): LigerRMSNorm(weight_shape=(2560,), eps=1e-06, offset=0.0, in_place=True, row_mode=None)
+        (post_attention_layernorm): LigerRMSNorm(weight_shape=(2560,), eps=1e-06, offset=0.0, in_place=True, row_mode=None)
+      )
+    )
+    (norm): LigerRMSNorm(weight_shape=(2560,), eps=1e-06, offset=0.0, in_place=True, row_mode=None)
+    (rotary_emb): Qwen3RotaryEmbedding()
+  )
+  (lm_head): Linear(in_features=2560, out_features=151936, bias=False)
+)
+12/07/2026 14:48:01 - INFO - halo.callbacks.parameter_stats - Total number of parameters (this rank): 4,022,468,096
+12/07/2026 14:48:01 - INFO - halo.callbacks.parameter_stats - Number of trainable parameters (this rank): 4,022,468,096
+12/07/2026 14:48:01 - INFO - halo.callbacks.parameter_stats - Percentage of trainable parameters: 100.00%
+
+12/07/2026 14:48:01 - INFO - halo.callbacks.parameter_stats - 
+===== Model parameter statistics (per rank) =====
+12/07/2026 14:48:01 - INFO - halo.callbacks.parameter_stats - List of module groups with normalized names:
+12/07/2026 14:48:01 - INFO - halo.callbacks.parameter_stats -   model.embed_tokens.weight      - trainable: 388,956,160 / 388,956,160 (100.00%)
+12/07/2026 14:48:01 - INFO - halo.callbacks.parameter_stats -   model.layers.X.self_attn.q_proj.weight - trainable: 377,487,360 / 377,487,360 (100.00%)
+12/07/2026 14:48:01 - INFO - halo.callbacks.parameter_stats -   model.layers.X.self_attn.k_proj.weight - trainable: 94,371,840 / 94,371,840 (100.00%)
+12/07/2026 14:48:01 - INFO - halo.callbacks.parameter_stats -   model.layers.X.self_attn.v_proj.weight - trainable: 94,371,840 / 94,371,840 (100.00%)
+12/07/2026 14:48:01 - INFO - halo.callbacks.parameter_stats -   model.layers.X.self_attn.o_proj.weight - trainable: 377,487,360 / 377,487,360 (100.00%)
+12/07/2026 14:48:01 - INFO - halo.callbacks.parameter_stats -   model.layers.X.self_attn.q_norm.weight - trainable: 4,608 / 4,608 (100.00%)
+12/07/2026 14:48:01 - INFO - halo.callbacks.parameter_stats -   model.layers.X.self_attn.k_norm.weight - trainable: 4,608 / 4,608 (100.00%)
+12/07/2026 14:48:01 - INFO - halo.callbacks.parameter_stats -   model.layers.X.mlp.gate_proj.weight - trainable: 896,532,480 / 896,532,480 (100.00%)
+12/07/2026 14:48:01 - INFO - halo.callbacks.parameter_stats -   model.layers.X.mlp.up_proj.weight - trainable: 896,532,480 / 896,532,480 (100.00%)
+12/07/2026 14:48:01 - INFO - halo.callbacks.parameter_stats -   model.layers.X.mlp.down_proj.weight - trainable: 896,532,480 / 896,532,480 (100.00%)
+12/07/2026 14:48:01 - INFO - halo.callbacks.parameter_stats -   model.layers.X.input_layernorm.weight - trainable: 92,160 / 92,160 (100.00%)
+12/07/2026 14:48:01 - INFO - halo.callbacks.parameter_stats -   model.layers.X.post_attention_layernorm.weight - trainable: 92,160 / 92,160 (100.00%)
+12/07/2026 14:48:01 - INFO - halo.callbacks.parameter_stats -   model.norm.weight              - trainable: 2,560 / 2,560 (100.00%)
+12/07/2026 14:48:01 - INFO - halo.callbacks.parameter_stats - 
+===== Model parameter dtypes =====
+12/07/2026 14:48:01 - INFO - halo.callbacks.parameter_stats - Parameter dtypes breakdown:
+12/07/2026 14:48:01 - INFO - halo.callbacks.parameter_stats -   torch.bfloat16  - total: 4,022,468,096 params, trainable: 4,022,468,096 (100.00%), memory: 7.49 GB
+12/07/2026 14:48:01 - INFO - halo.callbacks.parameter_stats - Total parameter memory: 7.49 GB
+12/07/2026 14:48:01 - INFO - halo.callbacks.parameter_stats - ========================================
+
+  0%|          | 0/12 [00:00<?, ?it/s][WARNING|tokenization_utils_base.py:3013] 2026-12-07 14:48:01,924 >> Token indices sequence length is longer than the specified maximum sequence length for this model (9129 > 2560). Running this sequence through the model will result in indexing errors
+12/07/2026 14:48:03 - WARNING - liger_kernel.backends.registry - Backend impl 'liger_kernel.ops.backends._ascend.rope' for op 'rope' could not be imported: ImportError: cannot import name 'tanh' from 'triton.language.math' (/usr/local/lib/python3.12/dist-packages/triton/language/math.py)
+12/07/2026 14:48:03 - INFO - halo.trainers.grpo.rollout.push_parity - Weight-sync parity probe: the engine's log-probs sit 0.000 nats from the trainer's
+/usr/local/lib/python3.12/dist-packages/transformers/modeling_utils.py:3312: FutureWarning: `is_gradient_checkpointing` is deprecated and will be removed in v6. Use `is_activation_checkpointing` instead.
+  warnings.warn(
+/usr/local/lib/python3.12/dist-packages/transformers/modeling_utils.py:3289: FutureWarning: `gradient_checkpointing_disable` is deprecated and will be removed in v6. Use `activation_checkpointing_disable` instead.
+  warnings.warn(
+/usr/local/lib/python3.12/dist-packages/transformers/modeling_utils.py:3204: FutureWarning: `gradient_checkpointing_enable` is deprecated and will be removed in v6. Use `activation_checkpointing_enable` instead.
+  warnings.warn(
+  8%|▊         | 1/12 [00:11<02:06, 11.46s/it]                                              {'loss': '-0.08474', 'grad_norm': '0.6445', 'learning_rate': '1e-06', 'phase_time/build_max_s': '0.2276', 'phase_time/build_s': '0.2276', 'phase_time/loss_forward_max_s': '0.621', 'phase_time/loss_forward_s': '0.621', 'phase_time/micro_step_max_s': '1.73', 'phase_time/micro_step_s': '1.73', 'phase_time/no_grad_max_s': '2.212', 'phase_time/no_grad_s': '2.212', 'phase_time/optimizer_max_s': '0.1413', 'phase_time/optimizer_s': '0.1413', 'phase_time/post_backward_finish_max_s': '0.00126', 'phase_time/post_backward_finish_s': '0.00126', 'phase_time/reduce_max_s': '0.05433', 'phase_time/reduce_s': '0.05433', 'phase_time/rollout_max_s': '6.101', 'phase_time/rollout_s': '6.101', 'phase_time/sync_max_s': '0.354', 'phase_time/sync_s': '0.354', 'phase_time/unaccounted_max_s': '0.01638', 'phase_time/unaccounted_s': '0.01638', 'parallelism/dp_size': 1, 'prefetch/wait_s': '5.543', 'prefetch/rollout_s': '5.544', 'num_tokens': '3.453e+04', 'completions/mean_length': '2048', 'completions/min_length': '2048', 'completions/max_length': '2048', 'completions/clipped_ratio': '1', 'completions/mean_terminated_length': '0', 'completions/min_terminated_length': '0', 'completions/max_terminated_length': '0', 'rewards/accuracy/mean': '0.0625', 'rewards/accuracy/std': '0.25', 'reward': '0.0625', 'reward_std': '0.25', 'frac_reward_zero_std': '0.75', 'sampling/sampling_logp_difference/mean': '0.009095', 'sampling/sampling_logp_difference/max': '0.5645', 'sampling/importance_sampling_ratio/min': '0', 'sampling/importance_sampling_ratio/mean': '0.8855', 'sampling/importance_sampling_ratio/max': '2.475', 'advantage/net_token_mass': '0.2699', 'prefetch/drift_mean': '0', 'prefetch/drift_max': '0', 'entropy': '0.237', 'clip_ratio/low_mean': '0', 'clip_ratio/high_mean': '0', 'clip_ratio/region_mean': '0', 'clip_ratio/low_min': '0', 'clip_ratio/high_max': '0', 'step_time': '11.16', 'epoch': '0.0002873'}
+  8%|▊         | 1/12 [00:11<02:06, 11.46s/it] 17%|█▋        | 2/12 [00:18<01:28,  8.81s/it]                                              {'loss': '-0.06481', 'grad_norm': '0.4004', 'learning_rate': '1e-06', 'phase_time/build_max_s': '0.04914', 'phase_time/build_s': '0.04914', 'phase_time/log_emit_max_s': '0.05435', 'phase_time/log_emit_s': '0.05435', 'phase_time/loss_forward_max_s': '1.06', 'phase_time/loss_forward_s': '1.06', 'phase_time/micro_step_max_s': '1.595', 'phase_time/micro_step_s': '1.595', 'phase_time/no_grad_max_s': '0.5612', 'phase_time/no_grad_s': '0.5612', 'phase_time/optimizer_max_s': '0.02464', 'phase_time/optimizer_s': '0.02464', 'phase_time/post_backward_finish_max_s': '1.254e-05', 'phase_time/post_backward_finish_s': '1.254e-05', 'phase_time/reduce_max_s': '0.01093', 'phase_time/reduce_s': '0.01093', 'phase_time/rollout_max_s': '3.348', 'phase_time/rollout_s': '3.348', 'phase_time/sync_max_s': '0.2566', 'phase_time/sync_s': '0.2566', 'phase_time/unaccounted_max_s': '0.0002527', 'phase_time/unaccounted_s': '0.0002527', 'parallelism/dp_size': 1, 'prefetch/wait_s': '1.744', 'prefetch/rollout_s': '5.216', 'num_tokens': '6.778e+04', 'completions/mean_length': '1975', 'completions/min_length': '945', 'completions/max_length': '2048', 'completions/clipped_ratio': '0.8125', 'completions/mean_terminated_length': '1661', 'completions/min_terminated_length': '945', 'completions/max_terminated_length': '2032', 'rewards/accuracy/mean': '0.1875', 'rewards/accuracy/std': '0.4031', 'reward': '0.1875', 'reward_std': '0.4031', 'frac_reward_zero_std': '0.75', 'sampling/sampling_logp_difference/mean': '0.008241', 'sampling/sampling_logp_difference/max': '0.4787', 'sampling/importance_sampling_ratio/min': '0', 'sampling/importance_sampling_ratio/mean': '0.5698', 'sampling/importance_sampling_ratio/max': '2.37', 'advantage/net_token_mass': '0.1926', 'prefetch/drift_mean': '0.00981', 'prefetch/drift_max': '0.6245', 'entropy': '0.1978', 'clip_ratio/low_mean': '0.0006714', 'clip_ratio/high_mean': '0.001636', 'clip_ratio/region_mean': '0.002307', 'clip_ratio/low_min': '0', 'clip_ratio/high_max': '0.002461', 'step_time': '6.789', 'draft/ce': '2.059', 'draft/top1': '0.8061', 'draft/scored_positions': '3.437e+04', 'draft/finish_s': '1.575', 'epoch': '0.0005745'}
+ 17%|█▋        | 2/12 [00:18<01:28,  8.81s/it] 25%|██▌       | 3/12 [00:23<01:01,  6.88s/it]                                              {'loss': '0', 'grad_norm': '0', 'learning_rate': '1e-06', 'phase_time/build_max_s': '0.045', 'phase_time/build_s': '0.045', 'phase_time/log_emit_max_s': '0.05755', 'phase_time/log_emit_s': '0.05755', 'phase_time/loss_forward_max_s': '0.5486', 'phase_time/loss_forward_s': '0.5486', 'phase_time/micro_step_max_s': '1.482', 'phase_time/micro_step_s': '1.482', 'phase_time/no_grad_max_s': '0.5383', 'phase_time/no_grad_s': '0.5383', 'phase_time/optimizer_max_s': '0.02464', 'phase_time/optimizer_s': '0.02464', 'phase_time/post_backward_finish_max_s': '1.274e-05', 'phase_time/post_backward_finish_s': '1.274e-05', 'phase_time/reduce_max_s': '0.0109', 'phase_time/reduce_s': '0.0109', 'phase_time/rollout_max_s': '1.656', 'phase_time/rollout_s': '1.656', 'phase_time/sync_max_s': '0.2229', 'phase_time/sync_s': '0.2229', 'phase_time/unaccounted_max_s': '0.000396', 'phase_time/unaccounted_s': '0.000396', 'parallelism/dp_size': 1, 'prefetch/wait_s': '0.2391', 'prefetch/rollout_s': '5.2', 'num_tokens': '9.616e+04', 'completions/mean_length': '1685', 'completions/min_length': '714', 'completions/max_length': '2048', 'completions/clipped_ratio': '0.5', 'completions/mean_terminated_length': '1322', 'completions/min_terminated_length': '714', 'completions/max_terminated_length': '1965', 'rewards/accuracy/mean': '0.5', 'rewards/accuracy/std': '0.5164', 'reward': '0.5', 'reward_std': '0.5164', 'frac_reward_zero_std': '1', 'sampling/sampling_logp_difference/mean': '0.007978', 'sampling/sampling_logp_difference/max': '0.5123', 'sampling/importance_sampling_ratio/min': '0', 'sampling/importance_sampling_ratio/mean': '0.4446', 'sampling/importance_sampling_ratio/max': '1.744', 'advantage/net_token_mass': '0', 'prefetch/drift_mean': '0.008596', 'prefetch/drift_max': '0.5019', 'entropy': '0.192', 'clip_ratio/low_mean': '0', 'clip_ratio/high_mean': '0', 'clip_ratio/region_mean': '0', 'clip_ratio/low_min': '0', 'clip_ratio/high_max': '0', 'step_time': '4.416', 'draft/ce': '1.912', 'draft/top1': '0.8123', 'draft/scored_positions': '3.309e+04', 'draft/finish_s': '1.384', 'epoch': '0.0008618'}
+ 25%|██▌       | 3/12 [00:23<01:01,  6.88s/it] 33%|███▎      | 4/12 [00:28<00:50,  6.31s/it]                                              {'loss': '0.006455', 'grad_norm': '0.6836', 'learning_rate': '1e-06', 'phase_time/build_max_s': '0.04721', 'phase_time/build_s': '0.04721', 'phase_time/log_emit_max_s': '0.04603', 'phase_time/log_emit_s': '0.04603', 'phase_time/loss_forward_max_s': '0.5681', 'phase_time/loss_forward_s': '0.5681', 'phase_time/micro_step_max_s': '1.591', 'phase_time/micro_step_s': '1.591', 'phase_time/no_grad_max_s': '0.5607', 'phase_time/no_grad_s': '0.5607', 'phase_time/optimizer_max_s': '0.02497', 'phase_time/optimizer_s': '0.02497', 'phase_time/post_backward_finish_max_s': '1.219e-05', 'phase_time/post_backward_finish_s': '1.219e-05', 'phase_time/reduce_max_s': '0.01103', 'phase_time/reduce_s': '0.01103', 'phase_time/rollout_max_s': '2.365', 'phase_time/rollout_s': '2.365', 'phase_time/sync_max_s': '0.2245', 'phase_time/sync_s': '0.2245', 'phase_time/unaccounted_max_s': '0.002817', 'phase_time/unaccounted_s': '0.002817', 'parallelism/dp_size': 1, 'prefetch/wait_s': '0.9729', 'prefetch/rollout_s': '5.084', 'num_tokens': '1.275e+05', 'completions/mean_length': '1850', 'completions/min_length': '1012', 'completions/max_length': '2048', 'completions/clipped_ratio': '0.625', 'completions/mean_terminated_length': '1520', 'completions/min_terminated_length': '1012', 'completions/max_terminated_length': '1943', 'rewards/accuracy/mean': '0.3125', 'rewards/accuracy/std': '0.4787', 'reward': '0.3125', 'reward_std': '0.4787', 'frac_reward_zero_std': '0.5', 'sampling/sampling_logp_difference/mean': '0.008021', 'sampling/sampling_logp_difference/max': '0.5609', 'sampling/importance_sampling_ratio/min': '0.03646', 'sampling/importance_sampling_ratio/mean': '0.4344', 'sampling/importance_sampling_ratio/max': '1.305', 'advantage/net_token_mass': '-0.03774', 'prefetch/drift_mean': '0.008052', 'prefetch/drift_max': '0.5075', 'entropy': '0.1844', 'clip_ratio/low_mean': '0.0009645', 'clip_ratio/high_mean': '0.00212', 'clip_ratio/region_mean': '0.003084', 'clip_ratio/low_min': '0', 'clip_ratio/high_max': '0.004639', 'step_time': '5.272', 'draft/ce': '2.005', 'draft/top1': '0.8023', 'draft/scored_positions': '2.825e+04', 'draft/finish_s': '1.355', 'epoch': '0.001149'}
+ 33%|███▎      | 4/12 [00:28<00:50,  6.31s/it] 42%|████▏     | 5/12 [00:33<00:40,  5.72s/it]                                              {'loss': '-0.01264', 'grad_norm': '0.7227', 'learning_rate': '1e-06', 'phase_time/build_max_s': '0.0408', 'phase_time/build_s': '0.0408', 'phase_time/log_emit_max_s': '0.04277', 'phase_time/log_emit_s': '0.04277', 'phase_time/loss_forward_max_s': '0.5203', 'phase_time/loss_forward_s': '0.5203', 'phase_time/micro_step_max_s': '1.421', 'phase_time/micro_step_s': '1.421', 'phase_time/no_grad_max_s': '0.5015', 'phase_time/no_grad_s': '0.5015', 'phase_time/optimizer_max_s': '0.02455', 'phase_time/optimizer_s': '0.02455', 'phase_time/post_backward_finish_max_s': '1.219e-05', 'phase_time/post_backward_finish_s': '1.219e-05', 'phase_time/reduce_max_s': '0.01089', 'phase_time/reduce_s': '0.01089', 'phase_time/rollout_max_s': '1.823', 'phase_time/rollout_s': '1.823', 'phase_time/sync_max_s': '0.2657', 'phase_time/sync_s': '0.2657', 'phase_time/unaccounted_max_s': '0.005066', 'phase_time/unaccounted_s': '0.005066', 'parallelism/dp_size': 1, 'prefetch/wait_s': '0.4134', 'prefetch/rollout_s': '4.65', 'num_tokens': '1.507e+05', 'completions/mean_length': '1371', 'completions/min_length': '435', 'completions/max_length': '2048', 'completions/clipped_ratio': '0.375', 'completions/mean_terminated_length': '964.1', 'completions/min_terminated_length': '435', 'completions/max_terminated_length': '1344', 'rewards/accuracy/mean': '0.375', 'rewards/accuracy/std': '0.5', 'reward': '0.375', 'reward_std': '0.5', 'frac_reward_zero_std': '0.75', 'sampling/sampling_logp_difference/mean': '0.007281', 'sampling/sampling_logp_difference/max': '0.6601', 'sampling/importance_sampling_ratio/min': '0.0865', 'sampling/importance_sampling_ratio/mean': '0.973', 'sampling/importance_sampling_ratio/max': '2.668', 'advantage/net_token_mass': '-0.1766', 'prefetch/drift_mean': '0.007307', 'prefetch/drift_max': '0.4845', 'entropy': '0.1489', 'clip_ratio/low_mean': '0.001362', 'clip_ratio/high_mean': '0.0006146', 'clip_ratio/region_mean': '0.001977', 'clip_ratio/low_min': '0', 'clip_ratio/high_max': '0.001932', 'step_time': '4.498', 'draft/ce': '1.81', 'draft/top1': '0.8233', 'draft/scored_positions': '3.12e+04', 'draft/finish_s': '1.375', 'epoch': '0.001436'}
+ 42%|████▏     | 5/12 [00:33<00:40,  5.72s/it] 50%|█████     | 6/12 [00:39<00:36,  6.10s/it]                                              {'loss': '0.02854', 'grad_norm': '0.09131', 'learning_rate': '1e-06', 'phase_time/build_max_s': '0.04944', 'phase_time/build_s': '0.04944', 'phase_time/log_emit_max_s': '0.04857', 'phase_time/log_emit_s': '0.04857', 'phase_time/loss_forward_max_s': '1.123', 'phase_time/loss_forward_s': '1.123', 'phase_time/micro_step_max_s': '1.565', 'phase_time/micro_step_s': '1.565', 'phase_time/no_grad_max_s': '0.5622', 'phase_time/no_grad_s': '0.5622', 'phase_time/optimizer_max_s': '0.02461', 'phase_time/optimizer_s': '0.02461', 'phase_time/post_backward_finish_max_s': '1.251e-05', 'phase_time/post_backward_finish_s': '1.251e-05', 'phase_time/reduce_max_s': '0.01093', 'phase_time/reduce_s': '0.01093', 'phase_time/rollout_max_s': '3.23', 'phase_time/rollout_s': '3.23', 'phase_time/sync_max_s': '0.2224', 'phase_time/sync_s': '0.2224', 'phase_time/unaccounted_max_s': '0.00428', 'phase_time/unaccounted_s': '0.00428', 'parallelism/dp_size': 1, 'prefetch/wait_s': '1.838', 'prefetch/rollout_s': '5.814', 'num_tokens': '1.828e+05', 'completions/mean_length': '1887', 'completions/min_length': '1157', 'completions/max_length': '2048', 'completions/clipped_ratio': '0.6875', 'completions/mean_terminated_length': '1532', 'completions/min_terminated_length': '1157', 'completions/max_terminated_length': '1875', 'rewards/accuracy/mean': '0.3125', 'rewards/accuracy/std': '0.4787', 'reward': '0.3125', 'reward_std': '0.4787', 'frac_reward_zero_std': '0.75', 'sampling/sampling_logp_difference/mean': '0.008758', 'sampling/sampling_logp_difference/max': '1.646', 'sampling/importance_sampling_ratio/min': '0.03474', 'sampling/importance_sampling_ratio/mean': '0.5716', 'sampling/importance_sampling_ratio/max': '2.235', 'advantage/net_token_mass': '-0.5597', 'prefetch/drift_mean': '0.008809', 'prefetch/drift_max': '0.5797', 'entropy': '0.2031', 'clip_ratio/low_mean': '0.0008907', 'clip_ratio/high_mean': '0.0004053', 'clip_ratio/region_mean': '0.001296', 'clip_ratio/low_min': '0', 'clip_ratio/high_max': '0.001733', 'step_time': '6.675', 'draft/ce': '1.749', 'draft/top1': '0.8247', 'draft/scored_positions': '2.298e+04', 'draft/finish_s': '1.359', 'epoch': '0.001724'}
+ 50%|█████     | 6/12 [00:39<00:36,  6.10s/it] 58%|█████▊    | 7/12 [00:44<00:28,  5.66s/it]                                              {'loss': '0.00941', 'grad_norm': '0.3438', 'learning_rate': '1e-06', 'phase_time/build_max_s': '0.04755', 'phase_time/build_s': '0.04755', 'phase_time/log_emit_max_s': '0.04521', 'phase_time/log_emit_s': '0.04521', 'phase_time/loss_forward_max_s': '0.5798', 'phase_time/loss_forward_s': '0.5798', 'phase_time/micro_step_max_s': '1.567', 'phase_time/micro_step_s': '1.567', 'phase_time/no_grad_max_s': '0.5541', 'phase_time/no_grad_s': '0.5541', 'phase_time/optimizer_max_s': '0.02464', 'phase_time/optimizer_s': '0.02464', 'phase_time/post_backward_finish_max_s': '1.306e-05', 'phase_time/post_backward_finish_s': '1.306e-05', 'phase_time/reduce_max_s': '0.01089', 'phase_time/reduce_s': '0.01089', 'phase_time/rollout_max_s': '1.703', 'phase_time/rollout_s': '1.703', 'phase_time/sync_max_s': '0.2302', 'phase_time/sync_s': '0.2302', 'phase_time/unaccounted_max_s': '0.006206', 'phase_time/unaccounted_s': '0.006206', 'parallelism/dp_size': 1, 'prefetch/wait_s': '0.2804', 'prefetch/rollout_s': '5.051', 'num_tokens': '2.106e+05', 'completions/mean_length': '1560', 'completions/min_length': '564', 'completions/max_length': '2048', 'completions/clipped_ratio': '0.5', 'completions/mean_terminated_length': '1071', 'completions/min_terminated_length': '564', 'completions/max_terminated_length': '1665', 'rewards/accuracy/mean': '0.4375', 'rewards/accuracy/std': '0.5123', 'reward': '0.4375', 'reward_std': '0.5123', 'frac_reward_zero_std': '0.75', 'sampling/sampling_logp_difference/mean': '0.008945', 'sampling/sampling_logp_difference/max': '1.037', 'sampling/importance_sampling_ratio/min': '0', 'sampling/importance_sampling_ratio/mean': '0.4869', 'sampling/importance_sampling_ratio/max': '1.196', 'advantage/net_token_mass': '-0.04212', 'prefetch/drift_mean': '0.008686', 'prefetch/drift_max': '0.5411', 'entropy': '0.195', 'clip_ratio/low_mean': '0.0001476', 'clip_ratio/high_mean': '0.0006634', 'clip_ratio/region_mean': '0.000811', 'clip_ratio/low_min': '0', 'clip_ratio/high_max': '0.002767', 'step_time': '4.605', 'draft/ce': '1.936', 'draft/top1': '0.8055', 'draft/scored_positions': '3.196e+04', 'draft/finish_s': '1.382', 'epoch': '0.002011'}
+ 58%|█████▊    | 7/12 [00:44<00:28,  5.66s/it] 67%|██████▋   | 8/12 [00:50<00:23,  5.84s/it]                                              {'loss': '-0.04905', 'grad_norm': '0.2227', 'learning_rate': '1e-06', 'phase_time/build_max_s': '0.04966', 'phase_time/build_s': '0.04966', 'phase_time/log_emit_max_s': '0.04565', 'phase_time/log_emit_s': '0.04565', 'phase_time/loss_forward_max_s': '0.5866', 'phase_time/loss_forward_s': '0.5866', 'phase_time/micro_step_max_s': '1.601', 'phase_time/micro_step_s': '1.601', 'phase_time/no_grad_max_s': '0.5729', 'phase_time/no_grad_s': '0.5729', 'phase_time/optimizer_max_s': '0.02453', 'phase_time/optimizer_s': '0.02453', 'phase_time/post_backward_finish_max_s': '1.251e-05', 'phase_time/post_backward_finish_s': '1.251e-05', 'phase_time/reduce_max_s': '0.01089', 'phase_time/reduce_s': '0.01089', 'phase_time/rollout_max_s': '3.112', 'phase_time/rollout_s': '3.112', 'phase_time/sync_max_s': '0.2246', 'phase_time/sync_s': '0.2246', 'phase_time/unaccounted_max_s': '0.003949', 'phase_time/unaccounted_s': '0.003949', 'parallelism/dp_size': 1, 'prefetch/wait_s': '1.488', 'prefetch/rollout_s': '5.739', 'num_tokens': '2.429e+05', 'completions/mean_length': '1902', 'completions/min_length': '1098', 'completions/max_length': '2048', 'completions/clipped_ratio': '0.8125', 'completions/mean_terminated_length': '1267', 'completions/min_terminated_length': '1098', 'completions/max_terminated_length': '1513', 'rewards/accuracy/mean': '0.1875', 'rewards/accuracy/std': '0.4031', 'reward': '0.1875', 'reward_std': '0.4031', 'frac_reward_zero_std': '0.75', 'sampling/sampling_logp_difference/mean': '0.01085', 'sampling/sampling_logp_difference/max': '0.7091', 'sampling/importance_sampling_ratio/min': '0.0512', 'sampling/importance_sampling_ratio/mean': '0.4034', 'sampling/importance_sampling_ratio/max': '1.42', 'advantage/net_token_mass': '0.1844', 'prefetch/drift_mean': '0.01043', 'prefetch/drift_max': '0.6134', 'entropy': '0.2535', 'clip_ratio/low_mean': '0.0003052', 'clip_ratio/high_mean': '0.0005447', 'clip_ratio/region_mean': '0.0008499', 'clip_ratio/low_min': '0', 'clip_ratio/high_max': '0.001943', 'step_time': '6.061', 'draft/ce': '2.08', 'draft/top1': '0.7975', 'draft/scored_positions': '2.761e+04', 'draft/finish_s': '1.592', 'epoch': '0.002298'}
+ 67%|██████▋   | 8/12 [00:50<00:23,  5.84s/it] 75%|███████▌  | 9/12 [00:56<00:16,  5.63s/it]                                              {'loss': '0.0956', 'grad_norm': '0.3945', 'learning_rate': '1e-06', 'phase_time/build_max_s': '0.04672', 'phase_time/build_s': '0.04672', 'phase_time/log_emit_max_s': '0.04695', 'phase_time/log_emit_s': '0.04695', 'phase_time/loss_forward_max_s': '0.5763', 'phase_time/loss_forward_s': '0.5763', 'phase_time/micro_step_max_s': '1.549', 'phase_time/micro_step_s': '1.549', 'phase_time/no_grad_max_s': '0.5644', 'phase_time/no_grad_s': '0.5644', 'phase_time/optimizer_max_s': '0.02458', 'phase_time/optimizer_s': '0.02458', 'phase_time/post_backward_finish_max_s': '1.206e-05', 'phase_time/post_backward_finish_s': '1.206e-05', 'phase_time/reduce_max_s': '0.0109', 'phase_time/reduce_s': '0.0109', 'phase_time/rollout_max_s': '2.036', 'phase_time/rollout_s': '2.036', 'phase_time/sync_max_s': '0.2839', 'phase_time/sync_s': '0.2839', 'phase_time/unaccounted_max_s': '0.006446', 'phase_time/unaccounted_s': '0.006446', 'parallelism/dp_size': 1, 'prefetch/wait_s': '0.5371', 'prefetch/rollout_s': '5.052', 'num_tokens': '2.725e+05', 'completions/mean_length': '1768', 'completions/min_length': '793', 'completions/max_length': '2048', 'completions/clipped_ratio': '0.625', 'completions/mean_terminated_length': '1300', 'completions/min_terminated_length': '793', 'completions/max_terminated_length': '2028', 'rewards/accuracy/mean': '0.3125', 'rewards/accuracy/std': '0.4787', 'reward': '0.3125', 'reward_std': '0.4787', 'frac_reward_zero_std': '0.75', 'sampling/sampling_logp_difference/mean': '0.008045', 'sampling/sampling_logp_difference/max': '0.625', 'sampling/importance_sampling_ratio/min': '0', 'sampling/importance_sampling_ratio/mean': '0.8292', 'sampling/importance_sampling_ratio/max': '2.794', 'advantage/net_token_mass': '-0.8438', 'prefetch/drift_mean': '0.007816', 'prefetch/drift_max': '0.3889', 'entropy': '0.1878', 'clip_ratio/low_mean': '0.0009318', 'clip_ratio/high_mean': '0.0003964', 'clip_ratio/region_mean': '0.001328', 'clip_ratio/low_min': '0', 'clip_ratio/high_max': '0.001356', 'step_time': '4.976', 'draft/ce': '2.161', 'draft/top1': '0.7816', 'draft/scored_positions': '3.209e+04', 'draft/finish_s': '1.405', 'epoch': '0.002585'}
+ 75%|███████▌  | 9/12 [00:56<00:16,  5.63s/it] 83%|████████▎ | 10/12 [01:01<00:11,  5.57s/it]                                               {'loss': '-0.03495', 'grad_norm': '0.1123', 'learning_rate': '1e-06', 'phase_time/build_max_s': '0.04326', 'phase_time/build_s': '0.04326', 'phase_time/log_emit_max_s': '0.05446', 'phase_time/log_emit_s': '0.05446', 'phase_time/loss_forward_max_s': '0.5627', 'phase_time/loss_forward_s': '0.5627', 'phase_time/micro_step_max_s': '1.509', 'phase_time/micro_step_s': '1.509', 'phase_time/no_grad_max_s': '0.5486', 'phase_time/no_grad_s': '0.5486', 'phase_time/optimizer_max_s': '0.02451', 'phase_time/optimizer_s': '0.02451', 'phase_time/post_backward_finish_max_s': '1.226e-05', 'phase_time/post_backward_finish_s': '1.226e-05', 'phase_time/reduce_max_s': '0.01088', 'phase_time/reduce_s': '0.01088', 'phase_time/rollout_max_s': '2.488', 'phase_time/rollout_s': '2.488', 'phase_time/sync_max_s': '0.216', 'phase_time/sync_s': '0.216', 'phase_time/unaccounted_max_s': '0.002491', 'phase_time/unaccounted_s': '0.002491', 'parallelism/dp_size': 1, 'prefetch/wait_s': '1.092', 'prefetch/rollout_s': '5.416', 'num_tokens': '2.994e+05', 'completions/mean_length': '1580', 'completions/min_length': '580', 'completions/max_length': '2048', 'completions/clipped_ratio': '0.5625', 'completions/mean_terminated_length': '979.3', 'completions/min_terminated_length': '580', 'completions/max_terminated_length': '1265', 'rewards/accuracy/mean': '0.4375', 'rewards/accuracy/std': '0.5123', 'reward': '0.4375', 'reward_std': '0.5123', 'frac_reward_zero_std': '0.75', 'sampling/sampling_logp_difference/mean': '0.008553', 'sampling/sampling_logp_difference/max': '0.4854', 'sampling/importance_sampling_ratio/min': '0', 'sampling/importance_sampling_ratio/mean': '0.5282', 'sampling/importance_sampling_ratio/max': '2.111', 'advantage/net_token_mass': '1', 'prefetch/drift_mean': '0.008464', 'prefetch/drift_max': '0.4139', 'entropy': '0.1931', 'clip_ratio/low_mean': '0.0003327', 'clip_ratio/high_mean': '0.001155', 'clip_ratio/region_mean': '0.001488', 'clip_ratio/low_min': '0', 'clip_ratio/high_max': '0.005888', 'step_time': '5.293', 'draft/ce': '1.809', 'draft/top1': '0.8221', 'draft/scored_positions': '2.948e+04', 'draft/finish_s': '1.358', 'epoch': '0.002873'}
+ 83%|████████▎ | 10/12 [01:01<00:11,  5.57s/it] 92%|█████████▏| 11/12 [01:06<00:05,  5.38s/it]                                               {'loss': '0.1603', 'grad_norm': '0.4824', 'learning_rate': '1e-06', 'phase_time/build_max_s': '0.04947', 'phase_time/build_s': '0.04947', 'phase_time/log_emit_max_s': '0.039', 'phase_time/log_emit_s': '0.039', 'phase_time/loss_forward_max_s': '0.5796', 'phase_time/loss_forward_s': '0.5796', 'phase_time/micro_step_max_s': '1.591', 'phase_time/micro_step_s': '1.591', 'phase_time/no_grad_max_s': '0.5674', 'phase_time/no_grad_s': '0.5674', 'phase_time/optimizer_max_s': '0.02458', 'phase_time/optimizer_s': '0.02458', 'phase_time/post_backward_finish_max_s': '1.242e-05', 'phase_time/post_backward_finish_s': '1.242e-05', 'phase_time/reduce_max_s': '0.01089', 'phase_time/reduce_s': '0.01089', 'phase_time/rollout_max_s': '1.848', 'phase_time/rollout_s': '1.848', 'phase_time/sync_max_s': '0.2157', 'phase_time/sync_s': '0.2157', 'phase_time/unaccounted_max_s': '0.00497', 'phase_time/unaccounted_s': '0.00497', 'parallelism/dp_size': 1, 'prefetch/wait_s': '0.4153', 'prefetch/rollout_s': '4.549', 'num_tokens': '3.322e+05', 'completions/mean_length': '1922', 'completions/min_length': '1155', 'completions/max_length': '2048', 'completions/clipped_ratio': '0.5', 'completions/mean_terminated_length': '1796', 'completions/min_terminated_length': '1155', 'completions/max_terminated_length': '2039', 'rewards/accuracy/mean': '0.625', 'rewards/accuracy/std': '0.5', 'reward': '0.625', 'reward_std': '0.5', 'frac_reward_zero_std': '0.75', 'sampling/sampling_logp_difference/mean': '0.005839', 'sampling/sampling_logp_difference/max': '0.7389', 'sampling/importance_sampling_ratio/min': '0.06702', 'sampling/importance_sampling_ratio/mean': '0.726', 'sampling/importance_sampling_ratio/max': '2.91', 'advantage/net_token_mass': '-0.6613', 'prefetch/drift_mean': '0.00574', 'prefetch/drift_max': '0.4521', 'entropy': '0.1167', 'clip_ratio/low_mean': '0.0007461', 'clip_ratio/high_mean': '0.0005958', 'clip_ratio/region_mean': '0.001342', 'clip_ratio/low_min': '0', 'clip_ratio/high_max': '0.002355', 'step_time': '4.768', 'draft/ce': '2.027', 'draft/top1': '0.8009', 'draft/scored_positions': '2.674e+04', 'draft/finish_s': '1.393', 'epoch': '0.00316'}
+ 92%|█████████▏| 11/12 [01:06<00:05,  5.38s/it]100%|██████████| 12/12 [01:11<00:00,  5.26s/it]                                               {'loss': '0.006221', 'grad_norm': '0.2471', 'learning_rate': '1e-06', 'phase_time/build_max_s': '0.0461', 'phase_time/build_s': '0.0461', 'phase_time/log_emit_max_s': '0.03705', 'phase_time/log_emit_s': '0.03705', 'phase_time/loss_forward_max_s': '0.5639', 'phase_time/loss_forward_s': '0.5639', 'phase_time/micro_step_max_s': '1.554', 'phase_time/micro_step_s': '1.554', 'phase_time/no_grad_max_s': '0.5463', 'phase_time/no_grad_s': '0.5463', 'phase_time/optimizer_max_s': '0.02468', 'phase_time/optimizer_s': '0.02468', 'phase_time/post_backward_finish_max_s': '1.245e-05', 'phase_time/post_backward_finish_s': '1.245e-05', 'phase_time/reduce_max_s': '0.01096', 'phase_time/reduce_s': '0.01096', 'phase_time/rollout_max_s': '1.988', 'phase_time/rollout_s': '1.988', 'phase_time/sync_max_s': '0.2103', 'phase_time/sync_s': '0.2103', 'phase_time/unaccounted_max_s': '0.004386', 'phase_time/unaccounted_s': '0.004386', 'parallelism/dp_size': 1, 'prefetch/wait_s': '0.5624', 'prefetch/rollout_s': '4.854', 'num_tokens': '3.629e+05', 'completions/mean_length': '1836', 'completions/min_length': '1319', 'completions/max_length': '2048', 'completions/clipped_ratio': '0.5', 'completions/mean_terminated_length': '1625', 'completions/min_terminated_length': '1319', 'completions/max_terminated_length': '2004', 'rewards/accuracy/mean': '0.5625', 'rewards/accuracy/std': '0.5123', 'reward': '0.5625', 'reward_std': '0.5123', 'frac_reward_zero_std': '0.5', 'sampling/sampling_logp_difference/mean': '0.006481', 'sampling/sampling_logp_difference/max': '1.061', 'sampling/importance_sampling_ratio/min': '0.02544', 'sampling/importance_sampling_ratio/mean': '0.3191', 'sampling/importance_sampling_ratio/max': '0.8488', 'advantage/net_token_mass': '-0.2071', 'prefetch/drift_mean': '0.006399', 'prefetch/drift_max': '0.5291', 'entropy': '0.1446', 'clip_ratio/low_mean': '0.001011', 'clip_ratio/high_mean': '0.00128', 'clip_ratio/region_mean': '0.00229', 'clip_ratio/low_min': '0', 'clip_ratio/high_max': '0.003517', 'step_time': '4.827', 'draft/ce': '1.601', 'draft/top1': '0.8364', 'draft/scored_positions': '3.257e+04', 'draft/finish_s': '1.389', 'epoch': '0.003447'}
+100%|██████████| 12/12 [01:11<00:00,  5.26s/it][INFO|trainer.py:2003] 2026-12-07 14:49:13,063 >> 
+
+Training completed. Do not forget to share your model on huggingface.co/models =)
+
+
+                                               {'train_runtime': '71.53', 'train_samples_per_second': '2.684', 'train_steps_per_second': '0.168', 'train_loss': '0.005027', 'parallelism/dp_size': 1, 'epoch': '0.003447'}
+100%|██████████| 12/12 [01:11<00:00,  5.26s/it]100%|██████████| 12/12 [01:11<00:00,  5.96s/it]
+12/07/2026 14:49:13 - INFO - halo.entrypoints.script - RLVR Online GRPO training completed successfully!
+modal:3850:3850 [0] NCCL INFO ncclOsSocketProgressOpt: abort called
+modal:3850:3850 [0] NCCL INFO ncclOsSocketProgressOpt: abort called
+modal:3850:4497 [0] NCCL INFO ncclOsSocketProgressOpt: abort called
+modal:3850:4497 [0] NCCL INFO misc/socket.cc:707 (ncclSocketTryRecv) -> 3
+modal:3850:3850 [0] NCCL INFO Unloading plugin libnccl-net.so
