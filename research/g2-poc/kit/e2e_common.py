@@ -18,8 +18,9 @@ HALO_IMAGE = "public.ecr.aws/whitecircle/halo:hopper-1.3.0"
 VLLM_VERSION = "0.32.0"
 VENV = "/opt/vllm-venv"
 VLLM_ENV = "/opt/halo/vllm_env.sh"
-KIT = "/opt/online_e2e"
-WORKSPACE = "/workspace"
+KIT = os.environ.get("G2_KIT", "/opt/online_e2e")
+WORKSPACE = os.environ.get("G2_WORKSPACE", "/workspace")
+TARGET = os.environ.get("G2_TARGET", "qwen")  # "glimmer": the opt-meta track (HF Jobs, hfjob_run.py)
 CONFIG = f"{KIT}/qwen3-4b-online-grpo-1gpu.yaml"
 
 MODEL = "Qwen/Qwen3-4B-Instruct-2507"
@@ -33,8 +34,22 @@ HEADS = {
     "full1": ("/cache/heads/head-full1", None),
 }
 DRAFT_TOKENS = 3
+DRAFT_METHOD = "eagle3"
 PORT = 8000
 SERVER_ARGS = ["--gpu-memory-utilization", "0.85", "--max-model-len", "2048"]
+if TARGET == "glimmer":
+    # opt-meta: Muse Glimmer 30B + the release's own DFlash drafter (a block drafter, one chain of at most 15 tokens;
+    # vLLM 0.32.0 maps MuseGlimmerAssistantModel to dflash natively). The server serves the recipe's chat template and
+    # parsers (agent-docs/models/muse-glimmer.md, Rollout engines); --max-model-len stays last (server_cmd rewrites it).
+    MODEL = "meta-models/Muse-Glimmer-30B"
+    MODEL_REV = "1297fd7dfeac4598948a5d15886968435c81c2b7"
+    HEADS = {"assistant": ("meta-models/Muse-Glimmer-30B-assistant", "c676cce91658f9568aaf264a416211e2782735b7")}
+    DRAFT_METHOD = "dflash"
+    DRAFT_TOKENS = 15
+    SERVER_ARGS = ["--gpu-memory-utilization", "0.85", "--enable-auto-tool-choice", "--tool-call-parser", "muse_glimmer",
+                   "--reasoning-parser", "muse_glimmer", "--chat-template",
+                   f"{WORKSPACE}/jinja-templates/muse-glimmer/muse-glimmer-reasoning-effort.jinja",
+                   "--max-model-len", "2048"]
 # Arms: plain (no draft), frozen (the public head, never pushed), online (the head trained off the critical path,
 # rollout_draft_overlap, and pushed after each policy push), online_inline (trained inside the loss forward, as the
 # 2026-12-04 drift run did).
@@ -94,7 +109,7 @@ SETTINGS = {
 # drafts only through HALO_ROLLOUT_DRAFT (the base ignores it) and against a drafting server. Arms of the entry
 # setting: plain = base tree + plain server, frozen = base tree + drafting server (vLLM drafts with the public head,
 # nothing trains or pushes it), online = head tree + drafting server + HALO_ROLLOUT_DRAFT.
-BASE = "/base"
+BASE = os.environ.get("G2_BASE", "/base")
 ENTRY_CONFIG = "scripts/benchmarks/rollout_draft/configs/qwen3-4b-online-grpo.yaml"
 ENTRY_DRAFT = "scripts/benchmarks/rollout_draft/configs/qwen3-4b-online-draft.yaml"
 # "go drift proof" (Ben, 2026-12-04): one long online run on a task the policy really learns, then the replay at
@@ -207,6 +222,27 @@ SETTINGS["headline"] = {**_LONG12, "arms": ("plain", "online_custom_async"), "ro
 SETTINGS["ablation"] = {**_LONG12, "arms": ("frozen_public", "online_public", "online_custom_sync"), "rounds": 4,
                         "step_s": 9.5,
                         "judge_pairs": (("frozen_public", "online_public"), ("online_public", "online_custom_sync"))}
+# opt-meta (HF Jobs h200x2: GPU 0 the vLLM server, GPU 1 the LoRA trainer; hfjob_run.py). One config for every arm.
+_GCFG = "scripts/benchmarks/rollout_draft/configs"
+GLIMMER_CONFIG = f"{_GCFG}/glimmer-30b-online-grpo-lora8.yaml"
+GLIMMER_ARM_SPECS = {
+    "plain": {"tree": "base", "draft": None, "server": None},
+    "dflash_sync": {"tree": "base", "draft": None, "server": "assistant"},
+    "dflash_async": {"tree": "head", "draft": f"{_GCFG}/glimmer-30b-draft-async.yaml", "server": "assistant"},
+    "async_only": {"tree": "head", "draft": f"{_GCFG}/glimmer-30b-async-only.yaml", "server": None},
+}
+# step_s / overhead_s are placeholders until the smoke measures them.
+_GLM = {**SETTINGS["entry_long"], "entry_config": GLIMMER_CONFIG, "arm_specs": GLIMMER_ARM_SPECS, "head": "assistant",
+        "policy_lr": 1e-5, "server_max_len": 2048, "overhead_s": 400, "step_s": 20.0, "push_every": 1}
+SETTINGS["glimmer_smoke"] = {**_GLM, "steps": 4, "rounds": 1, "arms": ("dflash_async", "plain"),
+                             "sequence": (("dflash_async", 1), ("plain", 1)), "max_steps_override": True,
+                             "cap_min": 30, "judge_pairs": ()}
+SETTINGS["glimmer_headline"] = {**_GLM, "steps": 8, "rounds": 3, "arms": ("plain", "dflash_async"),
+                                "sequence": tuple((a, r) for r in range(1, 4) for a in ("plain", "dflash_async")),
+                                "cap_min": 55, "judge_pairs": (("plain", "dflash_async"),)}
+SETTINGS["glimmer_ablation"] = {**_GLM, "steps": 8, "rounds": 3, "arms": ("dflash_sync", "async_only", "dflash_async"),
+                                "sequence": tuple((a, r) for r in range(1, 4) for a in ("dflash_sync", "async_only", "dflash_async")),
+                                "cap_min": 55, "judge_pairs": (("dflash_sync", "dflash_async"),)}
 COLD_MIN = 5  # container start, image from cache, model + head prefetch
 
 
@@ -299,7 +335,7 @@ VENV_DONE = f"{VENV}/.online_e2e_built"
 
 def draft_spec(head: str) -> dict:
     model, rev = HEADS[head]
-    spec = {"method": "eagle3", "model": model, "num_speculative_tokens": DRAFT_TOKENS}
+    spec = {"method": DRAFT_METHOD, "model": model, "num_speculative_tokens": DRAFT_TOKENS}
     if rev:
         spec["revision"] = rev
     return spec

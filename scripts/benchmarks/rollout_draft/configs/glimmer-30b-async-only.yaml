@@ -1,0 +1,2 @@
+# opt-meta ablation: one-step rollout prefetch on a plain server (no draft).
+rollout_draft_prefetch: true
