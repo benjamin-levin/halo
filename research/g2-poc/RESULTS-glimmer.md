@@ -36,9 +36,9 @@ Three interleaved launches per arm, one job (HF job `6b16f62aee3e16bc21b00471`, 
 | drafter + async | 2 | 0.749 ± 0.007 | 2.45x | 0.729 | 0.01072 | 503 |
 | drafter + async (headline job) | 3 | 0.766 ± 0.010 | 2.50x | 0.715 | 0.01069 | 509 |
 
-- Drafter alone: 1.61x; the rollout is 17 s of a ~25 s plain step on this task (completions average ~500 tokens), acceptance length 4.8.
-- Async alone: 1.58x; the rollout is hidden behind training, so the step is trainer-bound (~9 s).
-- Combined: async over drafter-only 1.52x (0.493 to 0.749); the step shrinks to ~10 s. Rows from different jobs are mixed in the cumulative column; within each job the comparison is clean.
+- Drafter alone: 1.61x; the rollout is ~17 s of a ~26 s plain step on this task (completions average ~500 tokens), acceptance length 4.8.
+- Async alone: 1.58x; the ~9 s of training is hidden behind the ~17 s rollout, so the step (~16.5 s) is rollout-bound; the drafter shortens exactly that.
+- Combined: async over drafter-only 1.52x (0.493 to 0.749); the step shrinks to ~10 s (drafter-only ~16 s). Rows from different jobs are mixed in the cumulative column; within each job the comparison is clean.
 - Online draft training is not applicable: Halo trains EAGLE-3 heads only, and Glimmer ships a DFlash drafter.
 - The kit's own judge pairs came out empty for the ablation (fewer than three launches on one arm); the numbers above are from the per-launch rl_metrics.
 - Raw data: `results/glimmer-ablation/`.
