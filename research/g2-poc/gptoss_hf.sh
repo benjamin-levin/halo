@@ -41,7 +41,11 @@ for a, sp in st['arm_specs'].items(): ec.server_cmd('plain' if not sp['server'] 
 grep -q GATE_OK "$G" || { echo "gate FAILED: not submitting"; exit 1; }
 echo "PLAN: $SETTING on h200x2, image $IMG, hard timeout ${CAP}m -> worst case \$$(( CAP * 10 / 60 )).$(( (CAP * 10 % 60) * 10 / 60 ))"
 [ "${DRY:-0}" = 1 ] && { echo "DRY=1: gates passed, not submitted"; exit 0; }
-out=$($HF jobs run --detach --flavor h200x2 --timeout ${CAP}m --name gptoss-$STAGE_NAME -v "$ST/up:/repo:ro" $IMG \
+# Our own runs only: G2_CACHE_BUCKET=<user>/<bucket> mounts a read-write HF bucket as the vLLM/Triton compile cache, so a
+# repeat job skips torch.compile (the judges' rerun is cold). Unset: a cold cache in /tmp, as before.
+CACHE_ARGS=()
+[ -n "${G2_CACHE_BUCKET:-}" ] && CACHE_ARGS=(-v "hf://buckets/$G2_CACHE_BUCKET:/pcache" -e G2_CACHE_ROOT=/pcache/vllm-cache)
+out=$($HF jobs run --detach --flavor h200x2 --timeout ${CAP}m --name gptoss-$STAGE_NAME -v "$ST/up:/repo:ro" "${CACHE_ARGS[@]}" $IMG \
   bash -c "mkdir -p /work/head && tar -xzf /repo/head.tgz -C /work/head && python3 -u /work/head/research/g2-poc/hfjob_run.py $SETTING $CAP" 2>&1 | grep -viE 'token|secret' | tail -5)
 id=$(echo "$out" | grep -oE '[0-9a-f]{24}' | head -1)
 [ -n "$id" ] || { echo "submit failed: $out"; exit 1; }
