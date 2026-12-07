@@ -1,0 +1,304 @@
+✓ Initialized. View run at 
+https://modal.com/apps/benjamin-levin/main/ap-nKMSzNkTIuviPpFYa37VvJ
+✓ Created objects.
+├── ✓ Uploaded /var/tmp/powerhouse/halo-ministral/research/g2-poc/g2_poc.py
+├── ✓ Uploaded /var/tmp/powerhouse/halo-ministral/research/g2-poc/kit
+├── ✓ Uploaded PythonPackage:fastmodal, PythonPackage:fastmodal_multi
+├── ✓ Uploaded 
+│   /var/tmp/powerhouse/halo-ministral/research/g2-poc/kit/vllm_env.sh
+├── ✓ Uploaded /var/tmp/powerhouse/halo-ministral
+├── ✓ Uploaded 
+│   /var/tmp/powerhouse/claude-1000/-var-tmp-powerhouse-bonsai-private-storage-p
+│   reparation-20261006-parallel-bonsai-owners-20261007-prompt-review/d142f484-d
+│   d69-46e5-a81a-795a5ffe4c14/scratchpad/ministral-base-db5cca3f
+├── ✓ Uploaded /var/tmp/powerhouse/halo-ministral/docker/engine_source_patch.py
+├── ✓ Uploaded /var/tmp/powerhouse/halo-ministral/docker/nccl_pin.py
+├── ✓ Uploaded /var/tmp/powerhouse/halo-ministral/uv.lock
+├── ✓ Uploaded 
+│   /var/tmp/powerhouse/halo-ministral/docker/vllm/patches/patch_vllm_source.py
+├── ✓ Uploaded /var/tmp/powerhouse/halo-ministral/docker/vllm/verify_image.py
+├── ✓ Uploaded 
+│   /var/tmp/powerhouse/halo-ministral/docker/vllm/patches/verify_topp_split_gua
+│   rd.py
+├── ✓ Uploaded /var/tmp/powerhouse/halo-ministral/docker/vllm/parity
+├── ✓ Uploaded 
+│   /var/tmp/powerhouse/halo-ministral/docker/vllm/patches/sitecustomize.py
+├── ✓ Uploaded 
+│   /var/tmp/powerhouse/halo-ministral/docker/vllm/patches/vllm_layerwise_reload
+│   _patch.py
+├── ✓ Uploaded 
+│   /var/tmp/powerhouse/halo-ministral/docker/vllm/patches/vllm_weight_transfer_
+│   reinit_patch.py
+├── ✓ Uploaded 
+│   /var/tmp/powerhouse/halo-ministral/docker/vllm/patches/vllm_reasoning_forced
+│   _end_patch.py
+├── ✓ Uploaded 
+│   /var/tmp/powerhouse/halo-ministral/docker/vllm/patches/vllm_thinking_budget_
+│   completion_patch.py
+├── ✓ Uploaded 
+│   /var/tmp/powerhouse/halo-ministral/docker/vllm/patches/vllm_image_identity_p
+│   atch.py
+├── ✓ Uploaded 
+│   /var/tmp/powerhouse/halo-ministral/docker/vllm/patches/vllm_topp_split_guard
+│   _patch.py
+├── ✓ Created Function e2e_ref.
+├── ✓ Created Function e2e_drift.
+├── ✓ Created Function e2e_combo.
+├── ✓ Created Function e2e_gsm_combo.
+├── ✓ Created Function e2e_gsm_stable.
+├── ✓ Created Function e2e_clean_speed.
+├── ✓ Created Function e2e_longdoc.
+├── ✓ Created Function e2e_drift_clean.
+├── ✓ Created Function e2e_drift_proof.
+├── ✓ Created Function e2e_replay.
+├── ✓ Created Function e2e_entry.
+├── ✓ Created Function e2e_entry_fix.
+├── ✓ Created Function e2e_entry_full.
+├── ✓ Created Function e2e_entry_long.
+├── ✓ Created Function e2e_entry_long_plain.
+├── ✓ Created Function e2e_entry_long_async.
+├── ✓ Created Function e2e_headline.
+├── ✓ Created Function e2e_ablation.
+├── ✓ Created Function e2e_ministral_smoke.
+├── ✓ Created Function e2e_ministral_headline.
+├── ✓ Created Function e2e_ministral_ablation.
+├── ✓ Created Function e2e_entry_long_smoke.
+├── ✓ Created Function e2e_combo_fill.
+└── ✓ Created Function probe_remote.
+{
+ "setting": "ministral_ablation",
+ "policy_lr": 1e-06,
+ "steps": 12,
+ "rounds": 3,
+ "arms": [
+  "frozen_econ",
+  "online_sync"
+ ],
+ "data": {},
+ "entry": true,
+ "push_every": 4,
+ "step_s": 16.0,
+ "cap_min": 55,
+ "entry_config": "scripts/benchmarks/rollout_draft/configs/ministral3-8b-online-grpo-lora12.yaml",
+ "entry_draft": "scripts/benchmarks/rollout_draft/configs/qwen3-4b-online-draft-long.yaml",
+ "server_max_len": 4096,
+ "overhead_s": 220,
+ "arm_specs": {
+  "plain": {
+   "tree": "base",
+   "draft": null,
+   "server": null
+  },
+  "frozen_econ": {
+   "tree": "base",
+   "draft": null,
+   "server": "econ"
+  },
+  "online_sync": {
+   "tree": "head",
+   "draft": "scripts/benchmarks/rollout_draft/configs/ministral3-8b-draft-econ-online-sync.yaml",
+   "server": "econ"
+  },
+  "online_async": {
+   "tree": "head",
+   "draft": "scripts/benchmarks/rollout_draft/configs/ministral3-8b-draft-econ-online-async.yaml",
+   "server": "econ"
+  }
+ },
+ "head": "econ",
+ "model": "mistralai/Ministral-3-8B-Instruct-2512-BF16",
+ "model_rev": "fb3313d27dd71163eb24636a1845883489b542f2",
+ "server_extra": [
+  "--config-format",
+  "hf",
+  "--load-format",
+  "hf",
+  "--tokenizer-mode",
+  "hf"
+ ],
+ "convert_heads": [
+  "econ"
+ ],
+ "judge_pairs": [
+  [
+   "frozen_econ",
+   "online_sync"
+  ]
+ ],
+ "draft_lr": 1e-05,
+ "draft": {
+  "method": "eagle3",
+  "model": "/cache/heads/econ-ministral8b",
+  "num_speculative_tokens": 3
+ }
+}
+sequence: frozen_econ-r1 online_sync-r1 frozen_econ-r2 online_sync-r2 frozen_econ-r3 online_sync-r3
+[frozen_econ] server:  /opt/halo/vllm_env.sh vllm serve mistralai/Ministral-3-8B-Instruct-2512-BF16 --port 8000 --dtype auto --weight-transfer-config '{"backend": "nccl"}' --moe-backend triton --return-tokens-as-token-ids --logprobs-mode processed_logprobs --no-enable-prefix-caching --gpu-memory-utilization 0.85 --max-model-len 4096 --config-format hf --load-format hf --tokenizer-mode hf --revision fb3313d27dd71163eb24636a1845883489b542f2 --speculative-config '{"method": "eagle3", "model": "/cache/heads/econ-ministral8b", "num_speculative_tokens": 3}'
+[frozen_econ] trainer: (cd /base)  torchrun --standalone --nproc_per_node=1 scripts/training/grpo/online.py scripts/benchmarks/rollout_draft/configs/ministral3-8b-online-grpo-lora12.yaml '--output_dir=/cache/g2_poc/<stamp>/frozen_econ/run'
+[online_sync] server:  /opt/halo/vllm_env.sh vllm serve mistralai/Ministral-3-8B-Instruct-2512-BF16 --port 8000 --dtype auto --weight-transfer-config '{"backend": "nccl"}' --moe-backend triton --return-tokens-as-token-ids --logprobs-mode processed_logprobs --no-enable-prefix-caching --gpu-memory-utilization 0.85 --max-model-len 4096 --config-format hf --load-format hf --tokenizer-mode hf --revision fb3313d27dd71163eb24636a1845883489b542f2 --speculative-config '{"method": "eagle3", "model": "/cache/heads/econ-ministral8b", "num_speculative_tokens": 3}'
+[online_sync] trainer: (cd /workspace) HALO_ROLLOUT_DRAFT=scripts/benchmarks/rollout_draft/configs/ministral3-8b-draft-econ-online-sync.yaml torchrun --standalone --nproc_per_node=1 scripts/training/grpo/online.py scripts/benchmarks/rollout_draft/configs/ministral3-8b-online-grpo-lora12.yaml '--output_dir=/cache/g2_poc/<stamp>/online_sync/run'
+expected: ~46 min -> ~$7.64; worst case (hard timeout) 55 min -> $9.09  (2x H100 + 12 cores + 96 GiB at $9.92/h)
+{"gpus": 0, "topo": 255, "shm": 0, "cpu": 0, "trainer": 0, "server": 0, "prefetch": 0}
+=== frozen_econ-r1 (3143s left)
+[frozen_econ-r1] server: /opt/halo/vllm_env.sh vllm serve mistralai/Ministral-3-8B-Instruct-2512-BF16 --port 8000 --dtype auto --weight-transfer-config '{"backend": "nccl"}' --moe-backend triton --return-tokens-as-token-ids --logprobs-mode processed_logprobs --no-enable-prefix-caching --gpu-memory-utilization 0.85 --max-model-len 4096 --config-format hf --load-format hf --tokenizer-mode hf --revision fb3313d27dd71163eb24636a1845883489b542f2 --speculative-config '{"method": "eagle3", "model": "/cache/heads/econ-ministral8b", "num_speculative_tokens": 3}'
+[frozen_econ-r1] trainer: torchrun --standalone --nproc_per_node=1 scripts/training/grpo/online.py scripts/benchmarks/rollout_draft/configs/ministral3-8b-online-grpo-lora12.yaml --output_dir=/cache/g2_poc/ministral_ablation-20261207-133423/frozen_econ-r1/run
+=== online_sync-r1 (2743s left)
+[online_sync-r1] server: /opt/halo/vllm_env.sh vllm serve mistralai/Ministral-3-8B-Instruct-2512-BF16 --port 8000 --dtype auto --weight-transfer-config '{"backend": "nccl"}' --moe-backend triton --return-tokens-as-token-ids --logprobs-mode processed_logprobs --no-enable-prefix-caching --gpu-memory-utilization 0.85 --max-model-len 4096 --config-format hf --load-format hf --tokenizer-mode hf --revision fb3313d27dd71163eb24636a1845883489b542f2 --speculative-config '{"method": "eagle3", "model": "/cache/heads/econ-ministral8b", "num_speculative_tokens": 3}'
+[online_sync-r1] trainer: torchrun --standalone --nproc_per_node=1 scripts/training/grpo/online.py scripts/benchmarks/rollout_draft/configs/ministral3-8b-online-grpo-lora12.yaml --output_dir=/cache/g2_poc/ministral_ablation-20261207-133423/online_sync-r1/run
+=== frozen_econ-r2 (2413s left)
+[frozen_econ-r2] server: /opt/halo/vllm_env.sh vllm serve mistralai/Ministral-3-8B-Instruct-2512-BF16 --port 8000 --dtype auto --weight-transfer-config '{"backend": "nccl"}' --moe-backend triton --return-tokens-as-token-ids --logprobs-mode processed_logprobs --no-enable-prefix-caching --gpu-memory-utilization 0.85 --max-model-len 4096 --config-format hf --load-format hf --tokenizer-mode hf --revision fb3313d27dd71163eb24636a1845883489b542f2 --speculative-config '{"method": "eagle3", "model": "/cache/heads/econ-ministral8b", "num_speculative_tokens": 3}'
+[frozen_econ-r2] trainer: torchrun --standalone --nproc_per_node=1 scripts/training/grpo/online.py scripts/benchmarks/rollout_draft/configs/ministral3-8b-online-grpo-lora12.yaml --output_dir=/cache/g2_poc/ministral_ablation-20261207-133423/frozen_econ-r2/run
+=== online_sync-r2 (2085s left)
+[online_sync-r2] server: /opt/halo/vllm_env.sh vllm serve mistralai/Ministral-3-8B-Instruct-2512-BF16 --port 8000 --dtype auto --weight-transfer-config '{"backend": "nccl"}' --moe-backend triton --return-tokens-as-token-ids --logprobs-mode processed_logprobs --no-enable-prefix-caching --gpu-memory-utilization 0.85 --max-model-len 4096 --config-format hf --load-format hf --tokenizer-mode hf --revision fb3313d27dd71163eb24636a1845883489b542f2 --speculative-config '{"method": "eagle3", "model": "/cache/heads/econ-ministral8b", "num_speculative_tokens": 3}'
+[online_sync-r2] trainer: torchrun --standalone --nproc_per_node=1 scripts/training/grpo/online.py scripts/benchmarks/rollout_draft/configs/ministral3-8b-online-grpo-lora12.yaml --output_dir=/cache/g2_poc/ministral_ablation-20261207-133423/online_sync-r2/run
+=== frozen_econ-r3 (1778s left)
+[frozen_econ-r3] server: /opt/halo/vllm_env.sh vllm serve mistralai/Ministral-3-8B-Instruct-2512-BF16 --port 8000 --dtype auto --weight-transfer-config '{"backend": "nccl"}' --moe-backend triton --return-tokens-as-token-ids --logprobs-mode processed_logprobs --no-enable-prefix-caching --gpu-memory-utilization 0.85 --max-model-len 4096 --config-format hf --load-format hf --tokenizer-mode hf --revision fb3313d27dd71163eb24636a1845883489b542f2 --speculative-config '{"method": "eagle3", "model": "/cache/heads/econ-ministral8b", "num_speculative_tokens": 3}'
+[frozen_econ-r3] trainer: torchrun --standalone --nproc_per_node=1 scripts/training/grpo/online.py scripts/benchmarks/rollout_draft/configs/ministral3-8b-online-grpo-lora12.yaml --output_dir=/cache/g2_poc/ministral_ablation-20261207-133423/frozen_econ-r3/run
+=== online_sync-r3 (1470s left)
+[online_sync-r3] server: /opt/halo/vllm_env.sh vllm serve mistralai/Ministral-3-8B-Instruct-2512-BF16 --port 8000 --dtype auto --weight-transfer-config '{"backend": "nccl"}' --moe-backend triton --return-tokens-as-token-ids --logprobs-mode processed_logprobs --no-enable-prefix-caching --gpu-memory-utilization 0.85 --max-model-len 4096 --config-format hf --load-format hf --tokenizer-mode hf --revision fb3313d27dd71163eb24636a1845883489b542f2 --speculative-config '{"method": "eagle3", "model": "/cache/heads/econ-ministral8b", "num_speculative_tokens": 3}'
+[online_sync-r3] trainer: torchrun --standalone --nproc_per_node=1 scripts/training/grpo/online.py scripts/benchmarks/rollout_draft/configs/ministral3-8b-online-grpo-lora12.yaml --output_dir=/cache/g2_poc/ministral_ablation-20261207-133423/online_sync-r3/run
+[cost] g2-poc ministral_ablation head=taobao lr=1e-05: 33.3 min on 2xH100, about $5.50 (upper bound, ok)
+== frozen_econ (frozen_econ-r1, frozen_econ-r2, frozen_econ-r3)
+  samples_per_second_per_gpu       0.5036 [0.5018, 0.5055]
+  trained_tokens_per_s_per_gpu     992.3 [979.8, 1005]
+  step_ms_per_generated_token      0.5039 [0.4975, 0.5102]
+  rollout_ms_per_decode_step       4.54 [4.502, 4.578]
+  rollout_ms_per_generated_token   0.2949 [0.2919, 0.298]
+  generation_length_window_mean    1970 [1940, 2001]
+  clipped_ratio_window_mean        0.8187 [0.7777, 0.8598]
+  loss_forward_per_step            1.463 [1.451, 1.475]
+  sync_per_step                    0.3858 [0.3724, 0.3991]
+  logprob_gap_window_mean          0.005565 [0.005386, 0.005744]
+  reward_window_mean               0.1854 [0.1765, 0.1944]
+  acceptance slope / version         +0.0053 [-0.0074, +0.0180]  (mean 2.404, n=36)
+== online_sync (online_sync-r1, online_sync-r2, online_sync-r3)
+  samples_per_second_per_gpu       0.506 [0.502, 0.5099]
+  trained_tokens_per_s_per_gpu     994.3 [976.7, 1012]
+  step_ms_per_generated_token      0.5029 [0.4939, 0.5118]
+  rollout_ms_per_decode_step       4.49 [4.453, 4.528]
+  rollout_ms_per_generated_token   0.2925 [0.2882, 0.2968]
+  generation_length_window_mean    1965 [1930, 2001]
+  clipped_ratio_window_mean        0.8271 [0.8034, 0.8508]
+  loss_forward_per_step            1.47 [1.422, 1.518]
+  sync_per_step                    0.3988 [0.3813, 0.4163]
+  logprob_gap_window_mean          0.005604 [0.005543, 0.005665]
+  reward_window_mean               0.1687 [0.1419, 0.1956]
+  acceptance slope / version         +0.0109 [-0.0026, +0.0245]  (mean 2.426, n=36)
+{
+ "verdict": {
+  "frozen_econ-r1: all 12 steps": {
+   "pass": true,
+   "rc": 0,
+   "steps": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ]
+  },
+  "online_sync-r1: all 12 steps": {
+   "pass": true,
+   "rc": 0,
+   "steps": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ]
+  },
+  "frozen_econ-r2: all 12 steps": {
+   "pass": true,
+   "rc": 0,
+   "steps": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ]
+  },
+  "online_sync-r2: all 12 steps": {
+   "pass": true,
+   "rc": 0,
+   "steps": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ]
+  },
+  "frozen_econ-r3: all 12 steps": {
+   "pass": true,
+   "rc": 0,
+   "steps": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ]
+  },
+  "online_sync-r3: all 12 steps": {
+   "pass": true,
+   "rc": 0,
+   "steps": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ]
+  },
+  "ALL": true
+ }
+}
+KIT online_sync vs frozen_econ: base 0.5032 head 0.5060 speedup 1.000 margin 0.011 checks {"workload": true, "reward": true, "logprob_gap": true, "generation_length": true}
+saved /var/tmp/powerhouse/halo-ministral/research/g2-poc/g2_poc_ministral_ablation_result_20261207-090734.json | volume dir /cache/g2_poc/ministral_ablation-20261207-133423
+Stopping app - local entrypoint completed.
+✓ App completed. View run at 
+https://modal.com/apps/benjamin-levin/main/ap-nKMSzNkTIuviPpFYa37VvJ
