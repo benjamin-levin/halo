@@ -39,6 +39,6 @@ def checks(r):
 
 if __name__ == "__main__":
     h = load(sys.argv[1])
-    print(table(h, ["plain", "online_public_async"], "plain")); print(); print(checks(h))
+    print(table(h, ["plain", "dflash_async"], "plain")); print(); print(checks(h))
     if len(sys.argv) > 2:
-        a = load(sys.argv[2]); print(); print(table(a, ["frozen_public", "online_public_sync", "online_public_async"], "frozen_public")); print(); print(checks(a))
+        a = load(sys.argv[2]); print(); print(table(a, ["plain", "dflash_sync", "async_only", "dflash_async"], "dflash_sync")); print(); print(checks(a))
