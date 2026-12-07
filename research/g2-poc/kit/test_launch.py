@@ -35,6 +35,12 @@ def test_cache_root_is_persistent_only_when_asked():
     assert container.cache_dir(per, "plain-r1") == container.cache_dir(per, "plain-r2") == "/cache/vllm-cache/k/plain"
     assert container.cache_dir(per, "online_custom_async-r1") != container.cache_dir(per, "plain-r1")
     assert container.cache_env("/c")["VLLM_CACHE_ROOT"] == "/c"
+    import os
+    os.environ["G2_CACHE_ROOT"] = "/pcache/vllm"
+    try:
+        assert container.cache_dir({}, "plain-r1") == "/pcache/vllm"
+    finally:
+        del os.environ["G2_CACHE_ROOT"]
     assert ec.SETTINGS["headline"]["persist_cache"] == "shared" and ec.SETTINGS["headline"]["server_graphs"] == ec.GRAPHS
 
 
