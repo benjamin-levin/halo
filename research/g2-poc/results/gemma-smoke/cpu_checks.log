@@ -1,0 +1,32 @@
+# CPU checks, Halo image hopper-1.3.0 on local Docker (--memory 8g --cpus 4), 2026-12-07
+
+## config parse (online.py arguments), head tree ab6ad8ef-ish and base db5cca3f, same config file
+== head draft=
+OK google/gemma-4-26B-A4B-it steps 12 {'rollout_draft_method': None, 'rollout_draft_model': None, 'rollout_draft_tokens': 3, 'rollout_draft_prefetch': False, 'rollout_draft_online': False} peft True
+== head draft=draft-async
+OK google/gemma-4-26B-A4B-it steps 12 {'rollout_draft_method': 'mtp', 'rollout_draft_model': 'google/gemma-4-26B-A4B-it-assistant', 'rollout_draft_tokens': 3, 'rollout_draft_prefetch': True, 'rollout_draft_online': False} peft True
+== head draft=async-only
+OK google/gemma-4-26B-A4B-it steps 12 {'rollout_draft_method': None, 'rollout_draft_model': None, 'rollout_draft_tokens': 3, 'rollout_draft_prefetch': True, 'rollout_draft_online': False} peft True
+== base draft=
+OK google/gemma-4-26B-A4B-it steps 12 {'rollout_draft_method': 'n/a', 'rollout_draft_model': 'n/a', 'rollout_draft_tokens': 'n/a', 'rollout_draft_prefetch': 'n/a', 'rollout_draft_online': 'n/a'} peft True
+== base draft=draft-async
+OK google/gemma-4-26B-A4B-it steps 12 {'rollout_draft_method': 'n/a', 'rollout_draft_model': 'n/a', 'rollout_draft_tokens': 'n/a', 'rollout_draft_prefetch': 'n/a', 'rollout_draft_online': 'n/a'} peft True
+== base draft=async-only
+OK google/gemma-4-26B-A4B-it steps 12 {'rollout_draft_method': 'n/a', 'rollout_draft_model': 'n/a', 'rollout_draft_tokens': 'n/a', 'rollout_draft_prefetch': 'n/a', 'rollout_draft_online': 'n/a'} peft True
+
+## pytest (-n 2): prefetch, draft config/online draft, weight sync, peft, engine flags, draft bench
+            raise RuntimeError("the prefetched rollout request failed") from box["error"]
+FAILED tests/cpu/grpo/test_online_prefetch.py::test_each_step_scores_last_steps_round_under_its_sampling_weights_while_the_next_one_rolls_out
+1 failed, 186 passed, 57 warnings in 63.08s (0:01:03)
+(the one failure, test_online_prefetch.py::test_each_step_scores_last_steps_round..., fails at entry-async 775d8e55 itself: its host stub has no _lookahead_loader, which the fixed prefetch 796d407a reads. Test is stale, not a Gemma matter.)
+
+## Gemma gate (research/g2-poc/kit/gemma_cpu_gate.py)
+GATE reject_unsyncable_config(26B-A4B, vllm, merged push): passes; Gemma4Config ['Gemma4ForConditionalGeneration']
+GATE draft request accepted for the 26B-A4B config; online head: False (no DraftForwardTerm is built, so its inputs_embeds guard is not on this path)
+GATE --speculative-config {"method":"mtp","num_speculative_tokens":3,"model":"google/gemma-4-26B-A4B-it-assistant","revision":"6e5aaaf4c42b98394530b8fda2e95cadd65c151c"}
+GATE tiny model class: Gemma4ForConditionalGeneration
+GATE excluded (vision) modules: 4 ['model.vision_tower.encoder.layers.0.self_attn.k_proj', 'model.vision_tower.encoder.layers.0.self_attn.o_proj', 'model.vision_tower.encoder.layers.0.self_attn.q_proj']
+GATE adapted modules: 7 all language-model: True
+GATE pushed tensors: 68 | attention projections 7 differing from PEFT's merge: 0 | moved off the base by the adapters: 7 | every other tensor changed: 0 []
+GATE pushed names absent from the hub checkpoint: ['model.language_model.embed_tokens_per_layer.weight', 'model.language_model.layers.N.per_layer_input_gate.weight', 'model.language_model.layers.N.per_layer_projection.weight', 'model.language_model.layers.N.post_per_layer_input_norm.weight', 'model.language_model.per_layer_model_projection.weight', 'model.language_model.per_layer_projection_norm.weight']
+GATE adapter-named tensors pushed: []

@@ -1,0 +1,471 @@
+[hfjob] start 18:24:20 argv ['gemma_smoke', '30']
+[hfjob] $ tar -xzf /repo/base.tgz -C /work/base
+[hfjob]   rc=0 in 1s
+[hfjob] $ nvidia-smi --query-gpu=index,name,memory.total --format=csv; nproc; free -g | head -2; df -h /tmp | tail -1
+index, name, memory.total [MiB]
+0, NVIDIA H200, 143771 MiB
+1, NVIDIA H200, 143771 MiB
+192
+               total        used        free      shared  buff/cache   available
+Mem:            1999         147         684          71        1249        1852
+overlay          28T  1.2T   27T   5% /
+[hfjob]   rc=0 in 0s
+[hfjob] $ command -v python >/dev/null || ln -sf "$(command -v python3)" /usr/local/bin/python
+[hfjob]   rc=0 in 0s
+[setup] $ [ -x /opt/vllm-venv/bin/python ] || env -u UV_SYSTEM_PYTHON -u UV_BREAK_SYSTEM_PACKAGES uv venv /opt/vllm-venv --python /usr/bin/python3
+Using CPython 3.12.3 interpreter at: /usr/bin/python3
+Creating virtual environment at: /opt/vllm-venv
+Activate with: source /opt/vllm-venv/bin/activate
+[setup] $ LD_LIBRARY_PATH= env -u UV_SYSTEM_PYTHON -u UV_BREAK_SYSTEM_PACKAGES uv pip install --python /opt/vllm-venv/bin/python vllm==0.32.0
+Using Python 3.12.3 environment at: /opt/vllm-venv
+Resolved 198 packages in 1.05s
+Downloading nvidia-nvjitlink (45.1MiB)
+Downloading instanttensor (7.0MiB)
+Downloading cryptography (4.7MiB)
+Downloading hf-xet (4.1MiB)
+Downloading nvidia-cuda-cccl (3.9MiB)
+Downloading opencv-python-headless (60.8MiB)
+Downloading uvloop (4.3MiB)
+Downloading sympy (6.0MiB)
+Downloading nvidia-cusolver (191.6MiB)
+Downloading llvmlite (53.7MiB)
+Downloading cuda-bindings (8.0MiB)
+Downloading pycountry (7.7MiB)
+Downloading grpcio (7.0MiB)
+Downloading nvidia-cusparselt-cu13 (162.3MiB)
+Downloading nvidia-cutlass-dsl-libs-base (2.9MiB)
+Downloading nvidia-cuda-cupti (10.2MiB)
+Downloading pillow (6.8MiB)
+Downloading llguidance (2.9MiB)
+Downloading numpy (15.8MiB)
+Downloading nvidia-cuda-nvcc (45.6MiB)
+Downloading nvidia-nvshmem-cu13 (57.6MiB)
+Downloading nvidia-nvvm (72.8MiB)
+Downloading nvidia-cuda-nvrtc (86.0MiB)
+Downloading nvidia-curand (56.8MiB)
+Downloading torch (502.2MiB)
+Downloading nvidia-cufft (204.2MiB)
+Downloading nvidia-cusparse (139.2MiB)
+Downloading nvidia-cutlass-dsl-libs-cu12 (87.5MiB)
+Downloading nvidia-cudnn-cu13 (349.2MiB)
+Downloading nvidia-nccl-cu13 (240.7MiB)
+Downloading nccl4py (3.5MiB)
+Downloading vllm (311.4MiB)
+Downloading nvidia-cublas (419.0MiB)
+Downloading numba (3.6MiB)
+Downloading triton (188.6MiB)
+Downloading torchcodec (9.5MiB)
+Downloading pynvvideocodec (41.2MiB)
+Downloading flashinfer-python (32.1MiB)
+Downloading transformers (12.0MiB)
+Downloading torchvision (7.3MiB)
+Downloading nvidia-cutlass-dsl-libs-cu13 (87.7MiB)
+Downloading oss-harmony (3.4MiB)
+Downloading nccl-extensions (25.7MiB)
+Downloading cuda-core (6.3MiB)
+Downloading tilelang (48.2MiB)
+Downloading nvidia-cudnn-frontend (28.3MiB)
+Downloading z3-solver (27.9MiB)
+Downloading mistral-common (6.3MiB)
+ Downloaded nvidia-cutlass-dsl-libs-base
+Downloading anthropic (2.8MiB)
+ Downloaded llguidance
+Downloading fastsafetensors (2.6MiB)
+Downloading apache-tvm-ffi (2.6MiB)
+ Downloaded oss-harmony
+Downloading openai (2.4MiB)
+ Downloaded nccl4py
+Downloading outlines-core (2.2MiB)
+ Downloaded numba
+Downloading pydantic-core (2.2MiB)
+ Downloaded hf-xet
+Downloading nvidia-cuda-runtime (2.1MiB)
+ Downloaded uvloop
+Downloading networkx (2.0MiB)
+ Downloaded cryptography
+Downloading aiohttp (1.8MiB)
+ Downloaded fastsafetensors
+Downloading torchaudio (1.7MiB)
+ Downloaded nvidia-cuda-cccl
+Downloading sentencepiece (1.6MiB)
+ Downloaded pydantic-core
+Downloading nvidia-cutlass-dsl-libs-core (1.6MiB)
+ Downloaded outlines-core
+ Downloaded apache-tvm-ffi
+Downloading xgrammar (1.3MiB)
+Downloading pygments (1.2MiB)
+ Downloaded sympy
+Downloading nvidia-cufile (1.2MiB)
+ Downloaded nvidia-cuda-runtime
+ Downloaded mistral-common
+Downloading setuptools (1.0MiB)
+ Downloaded networkx
+ Downloaded cuda-core
+ Downloaded openai
+ Downloaded aiohttp
+ Downloaded instanttensor
+ Downloaded pillow
+ Downloaded grpcio
+ Downloaded pygments
+ Downloaded nvidia-cufile
+ Downloaded xgrammar
+ Downloaded torchaudio
+ Downloaded nvidia-cutlass-dsl-libs-core
+ Downloaded sentencepiece
+ Downloaded torchvision
+ Downloaded pycountry
+ Downloaded cuda-bindings
+ Downloaded setuptools
+ Downloaded torchcodec
+ Downloaded anthropic
+ Downloaded nvidia-cuda-cupti
+ Downloaded transformers
+ Downloaded numpy
+ Downloaded nccl-extensions
+ Downloaded z3-solver
+ Downloaded nvidia-cudnn-frontend
+ Downloaded flashinfer-python
+ Downloaded pynvvideocodec
+ Downloaded nvidia-nvjitlink
+ Downloaded nvidia-cuda-nvcc
+ Downloaded tilelang
+ Downloaded llvmlite
+ Downloaded nvidia-curand
+ Downloaded nvidia-nvshmem-cu13
+ Downloaded opencv-python-headless
+ Downloaded nvidia-nvvm
+ Downloaded nvidia-cuda-nvrtc
+ Downloaded nvidia-cutlass-dsl-libs-cu12
+ Downloaded nvidia-cutlass-dsl-libs-cu13
+ Downloaded nvidia-cusparse
+ Downloaded nvidia-cusparselt-cu13
+ Downloaded nvidia-cusolver
+ Downloaded triton
+ Downloaded nvidia-cufft
+ Downloaded nvidia-nccl-cu13
+ Downloaded nvidia-cudnn-cu13
+ Downloaded nvidia-cublas
+ Downloaded vllm
+ Downloaded torch
+Prepared 197 packages in 25.35s
+Installed 198 packages in 2.32s
+ + agent-detector==2.0.0
+ + aiohappyeyeballs==2.7.1
+ + aiohttp==3.14.5
+ + aiosignal==1.4.0
+ + annotated-doc==0.0.7
+ + annotated-types==0.8.0
+ + anthropic==2.17.0
+ + anyio==4.16.0
+ + apache-tvm-ffi==0.1.11
+ + astor==0.8.1
+ + attrs==26.1.0
+ + blake3==1.0.12
+ + cachetools==8.0.5
+ + cbor2==6.3.0
+ + certifi==2026.11.20
+ + cffi==2.1.1
+ + charset-normalizer==3.5.3
+ + click==8.5.1
+ + cloudpickle==3.1.3
+ + compressed-tensors==0.17.0
+ + cryptography==51.0.1
+ + cuda-bindings==13.5.0
+ + cuda-core==1.2.2
+ + cuda-pathfinder==1.9.1
+ + cuda-python==13.5.0
+ + cuda-tile==1.8.1
+ + cuda-toolkit==13.0.3.0
+ + depyf==0.20.0
+ + detect-installer==0.2.1
+ + dill==0.4.1
+ + dnspython==2.9.2
+ + docstring-parser==0.18.0
+ + einops==0.8.2
+ + email-validator==2.4.0
+ + fastapi==0.136.3
+ + fastapi-cli==0.0.34
+ + fastapi-cloud-cli==0.29.0
+ + fastar==0.12.0
+ + fastsafetensors==0.5.0
+ + filelock==4.3.3
+ + flashinfer-python==0.7.0.post1
+ + frozenlist==1.8.0
+ + fsspec==2026.9.0
+ + googleapis-common-protos==1.76.0
+ + grpcio==1.86.0
+ + h11==0.16.0
+ + hf-xet==1.8.0
+ + httpcore==1.0.9
+ + httpcore2==2.18.1
+ + httptools==0.9.0
+ + httpx==0.29.0
+ + httpx2==2.18.1
+ + huggingface-hub==2.6.0
+ + humming-kernels==0.1.17
+ + idna==3.21
+ + ijson==3.6.0
+ + instanttensor==0.2.3
+ + interegular==0.3.3
+ + jinja2==3.1.6
+ + jiter==0.19.0
+ + jmespath==1.1.0
+ + jsonschema==4.26.0
+ + jsonschema-specifications==2025.9.1
+ + lark==1.2.2
+ + llguidance==1.7.6
+ + llvmlite==0.47.0
+ + lm-format-enforcer==0.11.3
+ + loguru==0.8.0
+ + markdown-it-py==4.3.0
+ + markupsafe==3.0.4
+ + mcp==2.3.0
+ + mcp-types==2.3.0
+ + mdurl==0.1.2
+ + mistral-common==1.13.1
+ + ml-dtypes==0.7.0
+ + model-hosting-container-standards==0.1.16
+ + mpmath==1.3.0
+ + msgspec==0.23.0
+ + multidict==7.2.1
+ + nccl-extensions==0.3.0
+ + nccl4py==0.7.0
+ + networkx==3.7
+ + ninja==1.13.2
+ + numba==0.65.0
+ + numpy==2.3.5
+ + nvidia-cublas==13.8.0.4
+ + nvidia-cuda-cccl==13.3.5.0.6
+ + nvidia-cuda-crt==13.5.79
+ + nvidia-cuda-cupti==13.0.85
+ + nvidia-cuda-nvcc==13.5.79
+ + nvidia-cuda-nvrtc==13.0.88
+ + nvidia-cuda-runtime==13.0.96
+ + nvidia-cudnn-cu13==9.20.0.48
+ + nvidia-cudnn-frontend==1.34.0
+ + nvidia-cufft==12.0.0.61
+ + nvidia-cufile==1.15.1.6
+ + nvidia-curand==10.4.0.35
+ + nvidia-cusolver==12.0.4.66
+ + nvidia-cusparse==12.6.3.3
+ + nvidia-cusparselt-cu13==0.8.1
+ + nvidia-cutlass-dsl==4.8.0
+ + nvidia-cutlass-dsl-libs-base==4.8.0
+ + nvidia-cutlass-dsl-libs-core==4.8.0
+ + nvidia-cutlass-dsl-libs-cu12==4.8.0
+ + nvidia-cutlass-dsl-libs-cu13==4.8.0
+ + nvidia-ml-py==13.615.71
+ + nvidia-nccl-cu13==2.31.2
+ + nvidia-nvjitlink==13.5.79
+ + nvidia-nvshmem-cu13==3.4.5
+ + nvidia-nvtx==13.0.85
+ + nvidia-nvvm==13.5.79
+ + nvtx==0.2.15
+ + openai==3.65.0
+ + opencv-python-headless==5.1.0.95
+ + opentelemetry-api==1.46.1
+ + opentelemetry-exporter-http-transport==0.67b1
+ + opentelemetry-exporter-otlp==1.46.1
+ + opentelemetry-exporter-otlp-common==0.67b1
+ + opentelemetry-exporter-otlp-proto-common==1.46.1
+ + opentelemetry-exporter-otlp-proto-grpc==1.46.1
+ + opentelemetry-exporter-otlp-proto-http==1.46.1
+ + opentelemetry-proto==1.46.1
+ + opentelemetry-sdk==1.46.1
+ + opentelemetry-semantic-conventions==0.67b1
+ + opentelemetry-semantic-conventions-ai==0.5.1
+ + oss-harmony==0.0.12
+ + outlines-core==0.2.14
+ + packaging==26.4
+ + partial-json-parser==0.2.1.1.post7
+ + pillow==13.0.0
+ + prometheus-client==0.26.0
+ + prometheus-fastapi-instrumentator==8.1.0
+ + propcache==0.5.4
+ + protobuf==7.36.2
+ + psutil==7.2.2
+ + py-cpuinfo==9.0.0
+ + pybase64==1.5.2
+ + pycountry==26.2.16
+ + pycparser==3.12
+ + pydantic==2.14.4
+ + pydantic-core==2.50.5
+ + pydantic-extra-types==2.11.1
+ + pydantic-settings==2.16.4
+ + pygments==2.21.0
+ + pyjwt==2.15.1
+ + pynvvideocodec==2.0.4
+ + python-dotenv==1.2.4
+ + python-json-logger==4.2.0
+ + python-multipart==0.0.34
+ + pyyaml==6.0.4
+ + pyzmq==27.3.0
+ + quack-kernels==0.6.5
+ + referencing==0.37.0
+ + regex==2026.12.6
+ + requests==2.34.2
+ + rich==15.0.0
+ + rich-toolkit==0.20.6
+ + rignore==0.8.1
+ + rpds-py==2026.9.1
+ + safetensors==0.8.0
+ + sentencepiece==0.2.3
+ + sentry-sdk==3.0.2
+ + setproctitle==1.3.8
+ + setuptools==80.10.2
+ + shellingham==1.5.4
+ + six==1.17.0
+ + sniffio==1.3.1
+ + sse-starlette==3.7.1
+ + starlette==1.10.0
+ + supervisor==4.3.0
+ + sympy==1.14.0
+ + tabulate==0.10.0
+ + tilelang==0.1.12
+ + torch==2.13.0
+ + torch-c-dlpack-ext==0.1.5
+ + torchaudio==2.11.0
+ + torchcodec==1.0.0
+ + torchvision==0.28.0
+ + tqdm==4.70.1
+ + transformers==5.19.0
+ + triton==3.7.1
+ + truststore==0.10.5
+ + typer==0.29.3
+ + typing-extensions==4.16.0
+ + typing-inspection==0.4.5
+ + urllib3==2.8.0
+ + uvicorn==0.56.0
+ + uvloop==0.23.0
+ + vllm==0.32.0
+ + watchfiles==1.3.0
+ + websockets==17.4
+ + xgrammar==0.2.8
+ + yarl==1.25.1
+ + z3-solver==4.15.4.0
+[setup] $ /opt/halo/vllm_env.sh python /opt/halo/patch_vllm_source.py
+vllm: 10 source edits applied
+[setup] $ NCCL_V=$(python3 /opt/halo/nccl_pin.py /opt/halo/uv.lock) && LD_LIBRARY_PATH= env -u UV_SYSTEM_PYTHON -u UV_BREAK_SYSTEM_PACKAGES uv pip install --python /opt/vllm-venv/bin/python --reinstall --no-deps "nvidia-nccl-cu13==${NCCL_V}"
+Using Python 3.12.3 environment at: /opt/vllm-venv
+Resolved 1 package in 35ms
+Prepared 1 package in 0.29ms
+Uninstalled 1 package in 1ms
+Installed 1 package in 12ms
+ ~ nvidia-nccl-cu13==2.31.2
+[setup] done
+[hfjob] venv ready at 31s
+[hfjob] setting gemma_smoke: sequence [('mtp_async', 1), ('plain', 1)] budget 1569s
+{"gpus": 0, "topo": 0, "shm": 0, "cpu": 0, "trainer": 0, "server": 0, "prefetch": 0}
+=== mtp_async-r1 (1513s left)
+[mtp_async-r1] trainer: torchrun --standalone --nproc_per_node=1 scripts/training/grpo/online.py scripts/benchmarks/rollout_draft/configs/gemma4-26b-a4b-online-grpo-lora12.yaml --output_dir=/tmp/g2out/gemma_smoke-20261207-182451/mtp_async-r1/run --max_steps=4
+LOGGREP mtp_async-r1 trainer 35 hits (last 60)
+j-benjamin-levin-6b16f9ccd4e4160c761b8557-kcfkz19y-97f5d-xzmwz:2299:2299 [0] NCCL INFO Unable to use GIN: Peermem is not supported, nor DMA-BUF.
+j-benjamin-levin-6b16f9ccd4e4160c761b8557-kcfkz19y-97f5d-xzmwz:2299:2299 [0] NCCL INFO symmetricSupport 1, cuMemEnable 1, globalGinSupport 0, cuMemGdrSupport 1, contiguousRanksPerHost 1, crossNicSupport 1
+12/07/2026 18:30:32 - WARNING - halo.models.attention.backend_setup - cuDNN SDPA is off on this SM 9.0 GPU: cuDNN 9.19.0 returns NaN in the query gradient of a masked call at a key length 64 mod 128 (pytorch/pytorch#196678), which a padded batch hits as a skipped optimizer step. Masked SDPA calls run the mem-efficient kernel instead. cuDNN 9.26.0 lifts this.
+12/07/2026 18:30:32 - WARNING - halo.models.attention.backend_setup - Wide-head SDPA patch: forcing mem-efficient SDPA and use_gqa_in_sdpa=False PROCESS-GLOBALLY — every other sdpa model in this process (e.g. a frozen teacher beside a narrower-headed policy) takes the manual-KV-repeat path too (numerics identical; perf/memory only).
+12/07/2026 18:30:32 - INFO - halo.models.attention.backend_setup - Forced mem-efficient SDPA + manual KV repeat for heads wider than 256 (unlocks seq>20k by avoiding the math kernel's score matrix)
+12/07/2026 18:30:32 - INFO - halo.models.attention.sdpa_flex_sliding - Registered attention 'sdpa_flex_sliding': masked causal layers (sliding windows, packed documents) on compiled block-sparse FlexAttention, mem-efficient-only global layers on matmul attention or, on packed rows past its budget, per-document mem-efficient attention, the rest on SDPA.
+12/07/2026 18:31:03 - INFO - halo.trainers.construction.accelerator - Disabled native_amp to prevent fp32 output conversion (avoids OOM for long sequences)
+j-benjamin-levin-6b16f9ccd4e4160c761b8557-kcfkz19y-97f5d-xzmwz:2299:3179 [0] NCCL INFO symmetricSupport 1, cuMemEnable 1, globalGinSupport 0, cuMemGdrSupport 1, contiguousRanksPerHost 2, crossNicSupport 1
+j-benjamin-levin-6b16f9ccd4e4160c761b8557-kcfkz19y-97f5d-xzmwz:2299:3179 [0] NCCL INFO Channel 00/0 : 0[1] -> 1[0] via P2P/CUMEM
+j-benjamin-levin-6b16f9ccd4e4160c761b8557-kcfkz19y-97f5d-xzmwz:2299:3179 [0] NCCL INFO Channel 01/0 : 0[1] -> 1[0] via P2P/CUMEM
+j-benjamin-levin-6b16f9ccd4e4160c761b8557-kcfkz19y-97f5d-xzmwz:2299:3179 [0] NCCL INFO Channel 02/0 : 0[1] -> 1[0] via P2P/CUMEM
+j-benjamin-levin-6b16f9ccd4e4160c761b8557-kcfkz19y-97f5d-xzmwz:2299:3179 [0] NCCL INFO Channel 03/0 : 0[1] -> 1[0] via P2P/CUMEM
+j-benjamin-levin-6b16f9ccd4e4160c761b8557-kcfkz19y-97f5d-xzmwz:2299:3179 [0] NCCL INFO Channel 04/0 : 0[1] -> 1[0] via P2P/CUMEM
+j-benjamin-levin-6b16f9ccd4e4160c761b8557-kcfkz19y-97f5d-xzmwz:2299:3179 [0] NCCL INFO Channel 05/0 : 0[1] -> 1[0] via P2P/CUMEM
+j-benjamin-levin-6b16f9ccd4e4160c761b8557-kcfkz19y-97f5d-xzmwz:2299:3179 [0] NCCL INFO Channel 06/0 : 0[1] -> 1[0] via P2P/CUMEM
+j-benjamin-levin-6b16f9ccd4e4160c761b8557-kcfkz19y-97f5d-xzmwz:2299:3179 [0] NCCL INFO Channel 07/0 : 0[1] -> 1[0] via P2P/CUMEM
+j-benjamin-levin-6b16f9ccd4e4160c761b8557-kcfkz19y-97f5d-xzmwz:2299:3179 [0] NCCL INFO Channel 08/0 : 0[1] -> 1[0] via P2P/CUMEM
+j-benjamin-levin-6b16f9ccd4e4160c761b8557-kcfkz19y-97f5d-xzmwz:2299:3179 [0] NCCL INFO Channel 09/0 : 0[1] -> 1[0] via P2P/CUMEM
+j-benjamin-levin-6b16f9ccd4e4160c761b8557-kcfkz19y-97f5d-xzmwz:2299:3179 [0] NCCL INFO Channel 10/0 : 0[1] -> 1[0] via P2P/CUMEM
+j-benjamin-levin-6b16f9ccd4e4160c761b8557-kcfkz19y-97f5d-xzmwz:2299:3179 [0] NCCL INFO Channel 11/0 : 0[1] -> 1[0] via P2P/CUMEM
+j-benjamin-levin-6b16f9ccd4e4160c761b8557-kcfkz19y-97f5d-xzmwz:2299:3179 [0] NCCL INFO Channel 12/0 : 0[1] -> 1[0] via P2P/CUMEM
+j-benjamin-levin-6b16f9ccd4e4160c761b8557-kcfkz19y-97f5d-xzmwz:2299:3179 [0] NCCL INFO Channel 13/0 : 0[1] -> 1[0] via P2P/CUMEM
+j-benjamin-levin-6b16f9ccd4e4160c761b8557-kcfkz19y-97f5d-xzmwz:2299:3179 [0] NCCL INFO Channel 14/0 : 0[1] -> 1[0] via P2P/CUMEM
+j-benjamin-levin-6b16f9ccd4e4160c761b8557-kcfkz19y-97f5d-xzmwz:2299:3179 [0] NCCL INFO Channel 15/0 : 0[1] -> 1[0] via P2P/CUMEM
+j-benjamin-levin-6b16f9ccd4e4160c761b8557-kcfkz19y-97f5d-xzmwz:2299:3179 [0] NCCL INFO Channel 16/0 : 0[1] -> 1[0] via P2P/CUMEM
+j-benjamin-levin-6b16f9ccd4e4160c761b8557-kcfkz19y-97f5d-xzmwz:2299:3179 [0] NCCL INFO Channel 17/0 : 0[1] -> 1[0] via P2P/CUMEM
+j-benjamin-levin-6b16f9ccd4e4160c761b8557-kcfkz19y-97f5d-xzmwz:2299:3179 [0] NCCL INFO Channel 18/0 : 0[1] -> 1[0] via P2P/CUMEM
+j-benjamin-levin-6b16f9ccd4e4160c761b8557-kcfkz19y-97f5d-xzmwz:2299:3179 [0] NCCL INFO Channel 19/0 : 0[1] -> 1[0] via P2P/CUMEM
+j-benjamin-levin-6b16f9ccd4e4160c761b8557-kcfkz19y-97f5d-xzmwz:2299:3179 [0] NCCL INFO Channel 20/0 : 0[1] -> 1[0] via P2P/CUMEM
+j-benjamin-levin-6b16f9ccd4e4160c761b8557-kcfkz19y-97f5d-xzmwz:2299:3179 [0] NCCL INFO Channel 21/0 : 0[1] -> 1[0] via P2P/CUMEM
+j-benjamin-levin-6b16f9ccd4e4160c761b8557-kcfkz19y-97f5d-xzmwz:2299:3179 [0] NCCL INFO Channel 22/0 : 0[1] -> 1[0] via P2P/CUMEM
+j-benjamin-levin-6b16f9ccd4e4160c761b8557-kcfkz19y-97f5d-xzmwz:2299:3179 [0] NCCL INFO Channel 23/0 : 0[1] -> 1[0] via P2P/CUMEM
+12/07/2026 18:31:05 - INFO - halo.callbacks.parameter_stats -   torch.bfloat16  - total: 25,817,423,152 params, trainable: 11,489,280 (0.04%), memory: 48.09 GB
+12/07/2026 18:31:05 - INFO - halo.callbacks.parameter_stats - Total parameter memory: 48.09 GB
+LOGGREP mtp_async-r1 server 22 hits (last 60)
+(APIServer pid=1025) INFO 12-07 18:26:43 [speculative.py:1669] Overriding draft model max model len from 262144 to 2048
+(EngineCore pid=1644) INFO 12-07 18:27:24 [speculator.py:166] Gemma4 MTP: draft layer 0 (sliding_attention) -> language_model.model.layers.28.self_attn.attn
+(EngineCore pid=1644) INFO 12-07 18:27:24 [speculator.py:166] Gemma4 MTP: draft layer 1 (sliding_attention) -> language_model.model.layers.28.self_attn.attn
+(EngineCore pid=1644) INFO 12-07 18:27:24 [speculator.py:166] Gemma4 MTP: draft layer 2 (sliding_attention) -> language_model.model.layers.28.self_attn.attn
+(EngineCore pid=1644) INFO 12-07 18:27:24 [speculator.py:166] Gemma4 MTP: draft layer 3 (full_attention) -> language_model.model.layers.29.self_attn.attn
+(EngineCore pid=1644) WARNING 12-07 18:27:24 [speculator.py:243] Draft model Gemma4MTP does not support external multimodal embeddings. Embeddings from the target model will not be passed to the drafter; using text-only draft inputs instead.
+(EngineCore pid=1644) INFO 12-07 18:29:26 [speculator.py:110] Capturing model for speculator...
+(EngineCore pid=1644) INFO 12-07 18:30:00 [speculator.py:110] Capturing model for speculator...
+j-benjamin-levin-6b16f9ccd4e4160c761b8557-kcfkz19y-97f5d-xzmwz:1644:1644 [0] NCCL INFO NET/OFI Configuring AWS-specific options
+=== plain-r1 (1125s left)
+[plain-r1] trainer: torchrun --standalone --nproc_per_node=1 scripts/training/grpo/online.py scripts/benchmarks/rollout_draft/configs/gemma4-26b-a4b-online-grpo-lora12.yaml --output_dir=/tmp/g2out/gemma_smoke-20261207-182451/plain-r1/run --max_steps=4
+LOGGREP plain-r1 trainer 35 hits (last 60)
+j-benjamin-levin-6b16f9ccd4e4160c761b8557-kcfkz19y-97f5d-xzmwz:4514:4514 [0] NCCL INFO Unable to use GIN: Peermem is not supported, nor DMA-BUF.
+j-benjamin-levin-6b16f9ccd4e4160c761b8557-kcfkz19y-97f5d-xzmwz:4514:4514 [0] NCCL INFO symmetricSupport 1, cuMemEnable 1, globalGinSupport 0, cuMemGdrSupport 1, contiguousRanksPerHost 1, crossNicSupport 1
+12/07/2026 18:35:46 - WARNING - halo.models.attention.backend_setup - cuDNN SDPA is off on this SM 9.0 GPU: cuDNN 9.19.0 returns NaN in the query gradient of a masked call at a key length 64 mod 128 (pytorch/pytorch#196678), which a padded batch hits as a skipped optimizer step. Masked SDPA calls run the mem-efficient kernel instead. cuDNN 9.26.0 lifts this.
+12/07/2026 18:35:46 - WARNING - halo.models.attention.backend_setup - Wide-head SDPA patch: forcing mem-efficient SDPA and use_gqa_in_sdpa=False PROCESS-GLOBALLY — every other sdpa model in this process (e.g. a frozen teacher beside a narrower-headed policy) takes the manual-KV-repeat path too (numerics identical; perf/memory only).
+12/07/2026 18:35:46 - INFO - halo.models.attention.backend_setup - Forced mem-efficient SDPA + manual KV repeat for heads wider than 256 (unlocks seq>20k by avoiding the math kernel's score matrix)
+12/07/2026 18:35:46 - INFO - halo.models.attention.sdpa_flex_sliding - Registered attention 'sdpa_flex_sliding': masked causal layers (sliding windows, packed documents) on compiled block-sparse FlexAttention, mem-efficient-only global layers on matmul attention or, on packed rows past its budget, per-document mem-efficient attention, the rest on SDPA.
+12/07/2026 18:36:10 - INFO - halo.trainers.construction.accelerator - Disabled native_amp to prevent fp32 output conversion (avoids OOM for long sequences)
+j-benjamin-levin-6b16f9ccd4e4160c761b8557-kcfkz19y-97f5d-xzmwz:4514:4757 [0] NCCL INFO symmetricSupport 1, cuMemEnable 1, globalGinSupport 0, cuMemGdrSupport 1, contiguousRanksPerHost 2, crossNicSupport 1
+j-benjamin-levin-6b16f9ccd4e4160c761b8557-kcfkz19y-97f5d-xzmwz:4514:4757 [0] NCCL INFO Channel 00/0 : 0[1] -> 1[0] via P2P/CUMEM
+j-benjamin-levin-6b16f9ccd4e4160c761b8557-kcfkz19y-97f5d-xzmwz:4514:4757 [0] NCCL INFO Channel 01/0 : 0[1] -> 1[0] via P2P/CUMEM
+j-benjamin-levin-6b16f9ccd4e4160c761b8557-kcfkz19y-97f5d-xzmwz:4514:4757 [0] NCCL INFO Channel 02/0 : 0[1] -> 1[0] via P2P/CUMEM
+j-benjamin-levin-6b16f9ccd4e4160c761b8557-kcfkz19y-97f5d-xzmwz:4514:4757 [0] NCCL INFO Channel 03/0 : 0[1] -> 1[0] via P2P/CUMEM
+j-benjamin-levin-6b16f9ccd4e4160c761b8557-kcfkz19y-97f5d-xzmwz:4514:4757 [0] NCCL INFO Channel 04/0 : 0[1] -> 1[0] via P2P/CUMEM
+j-benjamin-levin-6b16f9ccd4e4160c761b8557-kcfkz19y-97f5d-xzmwz:4514:4757 [0] NCCL INFO Channel 05/0 : 0[1] -> 1[0] via P2P/CUMEM
+j-benjamin-levin-6b16f9ccd4e4160c761b8557-kcfkz19y-97f5d-xzmwz:4514:4757 [0] NCCL INFO Channel 06/0 : 0[1] -> 1[0] via P2P/CUMEM
+j-benjamin-levin-6b16f9ccd4e4160c761b8557-kcfkz19y-97f5d-xzmwz:4514:4757 [0] NCCL INFO Channel 07/0 : 0[1] -> 1[0] via P2P/CUMEM
+j-benjamin-levin-6b16f9ccd4e4160c761b8557-kcfkz19y-97f5d-xzmwz:4514:4757 [0] NCCL INFO Channel 08/0 : 0[1] -> 1[0] via P2P/CUMEM
+j-benjamin-levin-6b16f9ccd4e4160c761b8557-kcfkz19y-97f5d-xzmwz:4514:4757 [0] NCCL INFO Channel 09/0 : 0[1] -> 1[0] via P2P/CUMEM
+j-benjamin-levin-6b16f9ccd4e4160c761b8557-kcfkz19y-97f5d-xzmwz:4514:4757 [0] NCCL INFO Channel 10/0 : 0[1] -> 1[0] via P2P/CUMEM
+j-benjamin-levin-6b16f9ccd4e4160c761b8557-kcfkz19y-97f5d-xzmwz:4514:4757 [0] NCCL INFO Channel 11/0 : 0[1] -> 1[0] via P2P/CUMEM
+j-benjamin-levin-6b16f9ccd4e4160c761b8557-kcfkz19y-97f5d-xzmwz:4514:4757 [0] NCCL INFO Channel 12/0 : 0[1] -> 1[0] via P2P/CUMEM
+j-benjamin-levin-6b16f9ccd4e4160c761b8557-kcfkz19y-97f5d-xzmwz:4514:4757 [0] NCCL INFO Channel 13/0 : 0[1] -> 1[0] via P2P/CUMEM
+j-benjamin-levin-6b16f9ccd4e4160c761b8557-kcfkz19y-97f5d-xzmwz:4514:4757 [0] NCCL INFO Channel 14/0 : 0[1] -> 1[0] via P2P/CUMEM
+j-benjamin-levin-6b16f9ccd4e4160c761b8557-kcfkz19y-97f5d-xzmwz:4514:4757 [0] NCCL INFO Channel 15/0 : 0[1] -> 1[0] via P2P/CUMEM
+j-benjamin-levin-6b16f9ccd4e4160c761b8557-kcfkz19y-97f5d-xzmwz:4514:4757 [0] NCCL INFO Channel 16/0 : 0[1] -> 1[0] via P2P/CUMEM
+j-benjamin-levin-6b16f9ccd4e4160c761b8557-kcfkz19y-97f5d-xzmwz:4514:4757 [0] NCCL INFO Channel 17/0 : 0[1] -> 1[0] via P2P/CUMEM
+j-benjamin-levin-6b16f9ccd4e4160c761b8557-kcfkz19y-97f5d-xzmwz:4514:4757 [0] NCCL INFO Channel 18/0 : 0[1] -> 1[0] via P2P/CUMEM
+j-benjamin-levin-6b16f9ccd4e4160c761b8557-kcfkz19y-97f5d-xzmwz:4514:4757 [0] NCCL INFO Channel 19/0 : 0[1] -> 1[0] via P2P/CUMEM
+j-benjamin-levin-6b16f9ccd4e4160c761b8557-kcfkz19y-97f5d-xzmwz:4514:4757 [0] NCCL INFO Channel 20/0 : 0[1] -> 1[0] via P2P/CUMEM
+j-benjamin-levin-6b16f9ccd4e4160c761b8557-kcfkz19y-97f5d-xzmwz:4514:4757 [0] NCCL INFO Channel 21/0 : 0[1] -> 1[0] via P2P/CUMEM
+j-benjamin-levin-6b16f9ccd4e4160c761b8557-kcfkz19y-97f5d-xzmwz:4514:4757 [0] NCCL INFO Channel 22/0 : 0[1] -> 1[0] via P2P/CUMEM
+j-benjamin-levin-6b16f9ccd4e4160c761b8557-kcfkz19y-97f5d-xzmwz:4514:4757 [0] NCCL INFO Channel 23/0 : 0[1] -> 1[0] via P2P/CUMEM
+12/07/2026 18:36:12 - INFO - halo.callbacks.parameter_stats -   torch.bfloat16  - total: 25,817,423,152 params, trainable: 11,489,280 (0.04%), memory: 48.09 GB
+12/07/2026 18:36:12 - INFO - halo.callbacks.parameter_stats - Total parameter memory: 48.09 GB
+LOGGREP plain-r1 server 9 hits (last 60)
+j-benjamin-levin-6b16f9ccd4e4160c761b8557-kcfkz19y-97f5d-xzmwz:3981:3981 [0] NCCL INFO NET/OFI Configuring AWS-specific options
+BLOB_BEGIN gemma_smoke 9640
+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
+BLOB_END gemma_smoke
+== mtp_async (mtp_async-r1)
+  samples_per_second_per_gpu       1.172
+  rollout_ms_per_decode_step       3.06
+  generation_length_window_mean    772
+  clipped_ratio_window_mean        0.25
+  loss_forward_per_step            0.6682
+  sync_per_step                    1.009
+  logprob_gap_window_mean          0.009022
+  reward_window_mean               0.75
+  acceptance slope / version         +0.0457 [-0.0557, +0.1471]  (mean 3.414, n=4)
+== plain (plain-r1)
+  samples_per_second_per_gpu       0.6349
+  rollout_ms_per_decode_step       8.67
+  generation_length_window_mean    789
+  clipped_ratio_window_mean        0.3438
+  loss_forward_per_step            0.6748
+  sync_per_step                    1.01
+  logprob_gap_window_mean          0.008564
+  reward_window_mean               0.6562
+mtp_async vs plain: samples_per_second_per_gpu: 1.8465
+mtp_async vs plain: rollout_ms_per_decode_step: 2.8330
+[hfjob] done at 778s
