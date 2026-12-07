@@ -287,12 +287,16 @@ class DistributedOnlineGRPOTrainer(
         prompts = copy.deepcopy([row["prompt"] for row in self._prefetch_next])
         self._launch_round(self._tokenize_prompts(prompts)[0], num_generations, self._prefetch_next)
         with torch.no_grad():
-            for live, behavior in zip(self.model.parameters(), self._behavior_weights, strict=True):
+            for live, behavior in zip(self._trainable_parameters(), self._behavior_weights, strict=True):
                 current = live.detach().clone()
                 live.detach().copy_(behavior)
                 behavior.copy_(current)
         self._behavior_live = True
         return box["output"]["completion_ids"], [[lp[0] for lp in row] for row in box["output"]["logprobs"]]
+
+    def _trainable_parameters(self) -> list[torch.Tensor]:
+        """Only trained parameters differ between policy versions; frozen ones (a LoRA base) are never copied."""
+        return [param for param in self.model.parameters() if param.requires_grad]
 
     def _launch_round(self, prompt_ids: list[list[int]], num_generations: int, inputs: list) -> None:
         """Push the weights where the step moved on (TRL's own gate), then request ``inputs``' round on a thread: only
@@ -301,7 +305,7 @@ class DistributedOnlineGRPOTrainer(
             self.vllm_generation.sync_weights()
             self._last_loaded_step = self.state.global_step
         if self._behavior_weights is None:
-            self._behavior_weights = [param.detach().clone() for param in self.model.parameters()]
+            self._behavior_weights = [param.detach().clone() for param in self._trainable_parameters()]
         gen = self.vllm_generation
         request = {
             "prompts": prompt_ids[::num_generations],
@@ -338,7 +342,7 @@ class DistributedOnlineGRPOTrainer(
         if not self._behavior_live:
             return
         self._behavior_live = False
-        for live, behavior in zip(self.model.parameters(), self._behavior_weights, strict=True):
+        for live, behavior in zip(self._trainable_parameters(), self._behavior_weights, strict=True):
             live.detach().copy_(behavior)
 
     def _calculate_rewards(self, *args, **kwargs):
