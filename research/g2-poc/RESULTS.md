@@ -20,7 +20,7 @@ Five interleaved repeats of each arm. The table shows means (± one sd over the 
   - logprob gap: 0.00833 against a ceiling of 0.00939.
   - length: 1749 against a floor of 1661.
 - **Reward noise:** each launch scores 10 steps x 16 completions = 160 binary rewards, so one launch has a binomial standard error of about 0.038 and the mean of five about 0.017. The 0.374 vs 0.361 difference (-0.013) is under one standard error and the kit's reward check passes.
-- **Step 0:** the cold first step rolls out its prompt batch twice (once to train on, once as the next round), so steps 0 and 1 train on the same prompts with fresh samples. Twelve steps use eleven distinct prompt batches. The plain arm does not do this.
+- **Batch shift (measured run only):** the code measured here trained step t on the prompt batch requested at step t-1 and rolled step 0's batch twice, so steps 3 to 12 trained on plain's batches 2 to 11 and never saw its batch 12. Fixed in the commit "prefetch: train each step's own batch" (each step trains its own batch, in the sync order, each rolled once); the headline numbers are being re-measured with it.
 - **Raw data:** `results/headline/`.
 
 ### How stale the async rollouts are
