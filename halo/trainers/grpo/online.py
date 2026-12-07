@@ -1,6 +1,7 @@
 """Online GRPO under EP / TP / ETP (no CP or PP). Server-mode vLLM runs through ``TrlVLLMClient``; vLLM is not
 installed in the training environment (ABI-incompatible extensions, older transformers than the image)."""
 
+import collections
 import contextlib
 import copy
 import logging
@@ -63,6 +64,43 @@ from halo.trainers.metrics.world_metrics import world_sums
 logger = logging.getLogger(__name__)
 
 
+class LookaheadLoader:
+    """The train loader, able to show the generation batch after the current one, so a prefetch can request the next step's
+    own batch. The batches arrive in the order the loader makes them; each repeats ``group`` times in a row."""
+
+    def __init__(self, loader, group: int):
+        self._loader, self._group = loader, group
+        self._it = None
+        self._ahead: collections.deque = collections.deque()
+        self._yielded = 0
+
+    def __getattr__(self, name):
+        return getattr(self._loader, name)
+
+    def __len__(self):
+        return len(self._loader)
+
+    def __iter__(self):
+        self._it, self._yielded = iter(self._loader), 0
+        self._ahead.clear()
+        return self
+
+    def __next__(self):
+        item = self._ahead.popleft() if self._ahead else next(self._it)
+        self._yielded += 1
+        return item
+
+    def next_group_head(self):
+        """The first batch of the group after the one being consumed, or ``None`` at the end of the loader."""
+        index = self._group - 1 - (self._yielded - 1) % self._group
+        while len(self._ahead) <= index:
+            try:
+                self._ahead.append(next(self._it))
+            except StopIteration:
+                return None
+        return self._ahead[index]
+
+
 class DistributedOnlineGRPOTrainer(
     OnPolicyGRPOInitMixin,
     PackedRoundMixin,
@@ -97,8 +135,8 @@ class DistributedOnlineGRPOTrainer(
     # rollout_draft_prefetch: the round in flight on the servers (its generation batch and its request thread), and
     # the weights of the policy that samples it.
     _prefetch: bool = False
-    _prefetch_inputs: list | None = None
-    _prefetch_next: list | None = None
+    _prefetch_prompt_ids: list | None = None
+    _lookahead_loader: "LookaheadLoader | None" = None
     _prefetch_job: tuple[threading.Thread, dict] | None = None
     _behavior_weights: list[torch.Tensor] | None = None
     _behavior_live: bool = False
@@ -275,8 +313,12 @@ class DistributedOnlineGRPOTrainer(
         """(rollout_draft_prefetch.) The round in flight, waited for; then, at that round boundary, push this step's
         weights and request the next round, so each round is sampled whole by one policy version. Under TRL's
         old-policy pass the trainer holds the sampling policy's weights; ``_restore_current_weights`` undoes that."""
-        if self._prefetch_job is None:  # the cold first step rolls its own round out now, and again as the next one
-            self._launch_round(prompt_ids, num_generations, self._prefetch_next)
+        if self._prefetch_job is None:  # the cold first step rolls its own batch out, once
+            self._launch_round(prompt_ids, num_generations)
+        elif self._prefetch_prompt_ids != prompt_ids:
+            raise RuntimeError(
+                "the prefetched round is not the batch this step trains: the data loader did not repeat"
+            )
         start = time.perf_counter()
         thread, box = self._prefetch_job
         thread.join()
@@ -284,8 +326,11 @@ class DistributedOnlineGRPOTrainer(
             raise RuntimeError("the prefetched rollout request failed") from box["error"]
         self._metrics["train"]["prefetch/wait_s"].append(time.perf_counter() - start)
         self._metrics["train"]["prefetch/rollout_s"].append(box["seconds"])
-        prompts = copy.deepcopy([row["prompt"] for row in self._prefetch_next])
-        self._launch_round(self._tokenize_prompts(prompts)[0], num_generations, self._prefetch_next)
+        upcoming = self._lookahead_loader.next_group_head()  # the next step's own batch; None after the last
+        self._prefetch_job = None
+        if upcoming is not None:
+            prompts = copy.deepcopy([row["prompt"] for row in upcoming])
+            self._launch_round(self._tokenize_prompts(prompts)[0], num_generations)
         with torch.no_grad():
             for live, behavior in zip(self._trainable_parameters(), self._behavior_weights, strict=True):
                 current = live.detach().clone()
@@ -294,12 +339,20 @@ class DistributedOnlineGRPOTrainer(
         self._behavior_live = True
         return box["output"]["completion_ids"], [[lp[0] for lp in row] for row in box["output"]["logprobs"]]
 
+    def get_train_dataloader(self):
+        loader = super().get_train_dataloader()
+        if not self._prefetch:
+            return loader
+        # TRL repeats each generation batch this many consecutive times, once per micro-step.
+        self._lookahead_loader = LookaheadLoader(loader, self.args.steps_per_generation * self.num_iterations)
+        return self._lookahead_loader
+
     def _trainable_parameters(self) -> list[torch.Tensor]:
         """Only trained parameters differ between policy versions; frozen ones (a LoRA base) are never copied."""
         return [param for param in self.model.parameters() if param.requires_grad]
 
-    def _launch_round(self, prompt_ids: list[list[int]], num_generations: int, inputs: list) -> None:
-        """Push the weights where the step moved on (TRL's own gate), then request ``inputs``' round on a thread: only
+    def _launch_round(self, prompt_ids: list[list[int]], num_generations: int) -> None:
+        """Push the weights where the step moved on (TRL's own gate), then request the round on a thread: only
         the HTTP request leaves the main thread, so no collective runs beside the trainer's."""
         if self.state.global_step != self._last_loaded_step:
             self.vllm_generation.sync_weights()
@@ -333,7 +386,7 @@ class DistributedOnlineGRPOTrainer(
         # A daemon thread: the round requested at the last step is never consumed and must not hold the exit.
         thread = threading.Thread(target=run, name="online-grpo-prefetch", daemon=True)
         thread.start()
-        self._prefetch_job, self._prefetch_inputs = (thread, box), inputs
+        self._prefetch_job, self._prefetch_prompt_ids = (thread, box), prompt_ids
 
     @torch.no_grad()
     def _restore_current_weights(self) -> None:
@@ -395,11 +448,10 @@ class DistributedOnlineGRPOTrainer(
         self, inputs: list[dict[str, torch.Tensor | Any]]
     ) -> dict[str, torch.Tensor | Any]:
         """Broadcast the scored tensors across the TP/ETP group, since CPU-side post-processing may diverge. Under
-        rollout_draft_prefetch it scores the round requested last step (its own on the first) and requests ``inputs``'
-        next, so a step trains on rollouts one policy step stale, scored under the policy that sampled them."""
+        rollout_draft_prefetch it scores the round requested last step for this very batch (the first step's is rolled
+        now) and requests the next batch's, so a step trains on rollouts one policy step stale, scored under the policy
+        that sampled them."""
         prefetches = self._prefetch and self.model.training
-        if prefetches:
-            self._prefetch_next, inputs = inputs, self._prefetch_inputs or inputs
         try:
             with (
                 self._phase_timers.span(Phase.BUILD, "host"),
