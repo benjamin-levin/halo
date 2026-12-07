@@ -1,0 +1,3 @@
+# opt-gemma fallback (async only): the one-step async overlap with no drafter, so the server runs plain. Read through
+# HALO_ROLLOUT_DRAFT.
+rollout_draft_prefetch: true

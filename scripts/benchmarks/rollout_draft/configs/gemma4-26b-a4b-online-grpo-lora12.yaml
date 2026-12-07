@@ -1,0 +1,65 @@
+# opt-gemma: online GRPO on Gemma 4 26B-A4B (MoE), LoRA, GSM8K, 2 GPUs (trainer on one H200, the vLLM server on the other).
+# The gpt-oss track's recipe (gptoss-20b-online-grpo-lora12.yaml) with the changes Gemma 4 needs: ep1 (one trainer rank),
+# LoRA on the attention projections (the vision tower's clippable linears are excluded by Halo), sdpa (global_head_dim
+# 512 admits no flash kernel; Halo forces the mem-efficient/flex path), use_chunked_grpo_logprobs for the 262k vocabulary,
+# moe_balancing none (no aux-loss path), and the pinned gemma4-reasoning-effort template (the trainer renders the
+# prompts; thinking stays on, steered low, so the completions stay short enough for the 1024-token budget). The policy
+# goes to the server as a merged full-weight push (use_peft true; the online trainer has no adapter sync, which refuses
+# speculative decoding anyway). Every arm runs this exact file.
+model_name_or_path: google/gemma-4-26B-A4B-it
+model_revision: 4d7ae4984b7db7de8f8457170b3f1a419ee76d52
+attn_implementation: sdpa
+moe_balancing: none
+chat_template: jinja-templates/gemma4/gemma4-reasoning-effort.jinja
+force_chat_template: true
+reasoning_effort: low
+expert_parallel_size: 1
+use_peft: true
+lora_r: 16
+lora_alpha: 32
+lora_target_modules:
+- q_proj
+- k_proj
+- v_proj
+- o_proj
+dataset: openai/gsm8k:main@train
+test_size: 0.01
+prompt_field: question
+system_prompt: "Solve the problem step by step and put your final numeric answer in \\boxed{}."
+rewards:
+  - source: accuracy
+beta: 0.0
+num_iterations: 1
+epsilon: 0.2
+scale_rewards: group
+num_generations: 4
+temperature: 1.0
+loss_type: grpo
+use_chunked_grpo_logprobs: true
+per_device_train_batch_size: 4
+per_device_eval_batch_size: 4
+gradient_accumulation_steps: 4
+gradient_checkpointing: true
+gradient_checkpointing_kwargs:
+  use_reentrant: true
+learning_rate: 1.0e-05
+max_prompt_length: 256
+max_completion_length: 1024
+use_vllm: true
+vllm_mode: server
+vllm_server_host: 127.0.0.1
+
+# --- RL protocol, as in the kit's rl configs ---
+max_steps: 12
+lr_scheduler_type: constant
+warmup_steps: 0
+seed: 42
+data_seed: 42
+eval_strategy: "no"
+eval_on_start: false
+save_strategy: "no"
+logging_steps: 1
+logging_first_step: true
+report_to: [tensorboard]
+log_phase_times: true
+vllm_importance_sampling_correction: true
