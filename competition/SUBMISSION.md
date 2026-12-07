@@ -27,17 +27,17 @@ base commit runs the same launch line.
 
 Trained samples/s per GPU, 2x H100 on Modal (1 trainer, 1 vLLM 0.32.0 server), Qwen3-4B-Instruct-2507 online GRPO on
 DAPO-Math-17k (en), 16 completions a step capped at 2048 tokens, lr 1e-6, 12 steps measured 3 to 12, seed 42, medians of 5
-interleaved launches a side: 0.5785 (base, plain server) to 1.4966 (this commit), speedup 2.587, noise margin 0.0112. The
+interleaved launches a side: 0.5833 (base, plain server) to 1.5219 (this commit), speedup 2.609, noise margin 0.0136. The
 kit's four checks pass (workload, reward, logprob gap, generation length).
 
-- async online head-full1 vs base, plain server: 0.5785 to 1.4966
-- strictly on-policy (no async) online head-full1 vs base, plain server: 0.5782 to 0.9935 (1.72x; ablation job, means)
-- base commit with the drafting server (frozen public head) vs base: 0.5782 to 0.8800 (means)
+- async online head-full1 vs base, plain server: 0.5833 to 1.5219
+- strictly on-policy (no async) online head-full1 vs base, plain server: 0.5838 to 0.9935 (1.70x; ablation job, means)
+- base commit with the drafting server (frozen public head) vs base: 0.5838 to 0.8800 (means)
 - online public head vs frozen public head: 0.8800 to 0.9172 (means)
-- async online head-full1 vs frozen public head: 0.8800 to 1.4980 (means)
+- async online head-full1 vs frozen public head: 0.8800 to 1.5222 (means)
 
-Reward means 0.374 (plain) and 0.361 (head) differ by less than one standard error (about 0.017). Of the async steps'
-loss tokens 0.115% are clipped by the PPO ratio on average. Details: `research/g2-poc/RESULTS.md`.
+Reward means 0.368 (plain) and 0.381 (head) differ by less than one standard error (about 0.017). Of the async steps'
+loss tokens 0.108% are clipped by the PPO ratio on average. Details: `research/g2-poc/RESULTS.md`.
 
 ## How to reproduce
 
@@ -56,12 +56,12 @@ About 5 minutes per launch with the server start.
 EAGLE-3 (head architecture and training-time-test loss), the public head taobao-mnn/Qwen3-4B-Instruct-2507-Eagle3 (our
 head is fine-tuned from it), SpecForge (chain loss adapted), vLLM 0.32 speculative decoding and its drafter update route,
 TRL's GRPO trainer. Third-party data and models: Qwen3-4B-Instruct-2507, DAPO-Math-17k. Honest baseline: a frozen public
-head served by vLLM on the base commit already gives 1.52x over a plain server; our addition is the online tracking, our
+head served by vLLM on the base commit already gives 1.51x over a plain server; our addition is the online tracking, our
 own head and the async overlap.
 
 ## Limits
 
-The 2.59x includes one-step-stale rollouts, corrected by the clipped ratio; the strictly on-policy gain is 1.72x. One
+The 2.61x includes one-step-stale rollouts, corrected by the clipped ratio; the strictly on-policy gain is 1.70x. One
 model, task and GPU type; vLLM only; one trainer process; the three middle rows come from a separate job.
 
 ## Acknowledgment
