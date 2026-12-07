@@ -1,6 +1,6 @@
 # Online draft training and one-step async RL in Halo
 
-White Circle Halo Competition. Tracks: opt-hf (Qwen3-4B-Instruct-2507), opt-mistral (Ministral-3-8B), opt-gpt-oss (gpt-oss-20b), opt-meta (Muse Glimmer 30B, in progress), best-use track Modal. Research track on dynamic speculation trees, which is not part of the entries.
+White Circle Halo Competition. Tracks: opt-hf (Qwen3-4B-Instruct-2507), opt-mistral (Ministral-3-8B), opt-gpt-oss (gpt-oss-20b), opt-meta (Muse Glimmer 30B, in progress), best-use tracks Modal and Lovable. Research track on dynamic speculation trees, which is not part of the entries.
 
 ## Summary
 
@@ -235,7 +235,7 @@ All runs use `modal run research/g2-poc/g2_poc.py::main --setting <name> --go` o
 | Track | Branch | Run |
 |---|---|---|
 | opt-hf | `entry-async` | `modal run research/g2-poc/g2_poc.py::main --setting headline --go`, and `--setting ablation`. The entry's own launch is in `competition/SUBMISSION.md`: `HALO_ROLLOUT_DRAFT=scripts/benchmarks/rollout_draft/configs/qwen3-4b-online-draft.yaml torchrun --standalone --nproc_per_node=1 scripts/training/grpo/online.py scripts/benchmarks/rollout_draft/configs/qwen3-4b-online-grpo-long12.yaml --output_dir=<empty dir>` against a fresh server (flags in the manifest notes). About 5 minutes a launch. |
-| opt-mistral | `opt-mistral` | Export the base commit to a directory, copy `ministral3-8b-online-grpo-lora12.yaml` into it, then `G2_BASE_TREE=<base> modal run research/g2-poc/g2_poc.py::main --setting ministral_headline --go`, and `--setting ministral_ablation`. |
+| opt-mistral | `opt-ministral` | Export the base commit to a directory, copy `ministral3-8b-online-grpo-lora12.yaml` into it, then `G2_BASE_TREE=<base> modal run research/g2-poc/g2_poc.py::main --setting ministral_headline --go`, and `--setting ministral_ablation`. |
 | opt-gpt-oss | `opt-gpt-oss` | `bash research/g2-poc/gptoss_hf.sh smoke`, `headline` or `ablation` (submits one `h200x2` HF job); `python3 research/g2-poc/gptoss_collect.py <stage> <job id>` and `gptoss_report.py` print the tables. The judges' command: `HALO_ROLLOUT_DRAFT=scripts/benchmarks/rollout_draft/configs/gptoss-20b-online-draft-async.yaml torchrun --standalone --nproc_per_node=1 scripts/training/grpo/online.py scripts/benchmarks/rollout_draft/configs/gptoss-20b-online-grpo-lora12.yaml --output_dir=<empty dir>`. |
 | opt-meta | `opt-meta` | PLACEHOLDER, filled with the section 2 results. |
 | Dynamic trees | private research branches `tree-paradigm` (our engine) and `sglang-switch` | Result folders `results/h200-v3`, `results/h200-v2`, `results/h200-switch-v2`. Not part of any entry. |
