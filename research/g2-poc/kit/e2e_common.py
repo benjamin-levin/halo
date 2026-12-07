@@ -38,6 +38,13 @@ HEADS = {
 DRAFT_TOKENS = 3
 PORT = 8000
 SERVER_ARGS = ["--gpu-memory-utilization", "0.85", "--max-model-len", "2048"]
+# CUDA-graph capture sizes of the headline servers (vLLM 0.32.0 captures 51 sizes up to 512 tokens by default, twice: a
+# memory-profiling pass, then the real one, ~21 s of the start). A launch holds 16 completions (4 prompts x 4), so a
+# plain decode step is <= 16 tokens and a drafting one (3 draft tokens: 4 per request) <= 64; the same list captures
+# the drafter's graphs. MRV2 rounds a size up to a multiple of the 4-token query for the uniform decode graphs.
+# --max-num-seqs 32 caps the batch at twice the launch's 16 sequences (a larger step runs eagerly, never wrongly).
+GRAPH_SIZES = (1, 2, 4, 8, 16, 24, 32, 40, 48, 56, 64)
+GRAPHS = {"max_num_seqs": 32, "sizes": GRAPH_SIZES}
 # Arms: plain (no draft), frozen (the public head, never pushed), online (the head trained off the critical path,
 # rollout_draft_overlap, and pushed after each policy push), online_inline (trained inside the loss forward, as the
 # 2026-12-04 drift run did).
@@ -204,6 +211,8 @@ ARM_SPECS = {
 }
 _LONG12 = {**SETTINGS["entry_long"], "steps": 12, "entry_config": LONG12_CONFIG, "arm_specs": ARM_SPECS,
            "overhead_s": 125, "cap_min": 55, "head": "taobao"}
+_LONG12["server_graphs"] = GRAPHS
+_LONG12["persist_cache"] = "shared"  # our own harness only: repeat launches skip torch.compile (the judges' rerun is cold)
 SETTINGS["headline"] = {**_LONG12, "arms": ("plain", "online_custom_async"), "rounds": 5, "step_s": 10.2,
                         "sequence": tuple((a, r) for r in range(1, 6) for a in ("plain", "online_custom_async")),
                         "judge_pairs": (("plain", "online_custom_async"),)}
@@ -352,8 +361,10 @@ def arm_overrides(arm: str, head: str, draft_lr: float) -> list[str]:
 
 def entry_cmd(run_dir: str, config: str = ENTRY_CONFIG) -> list[str]:
     """run.command's trainer launch, the same on both trees."""
+    # --vllm_server_timeout: the trainer starts beside its server and waits for it in the startup preflight (TRL's
+    # default 240 s is shorter than a cold start of a large server).
     return ["torchrun", "--standalone", "--nproc_per_node=1", "scripts/training/grpo/online.py", config,
-            f"--output_dir={run_dir}"]
+            f"--output_dir={run_dir}", "--vllm_server_timeout=900"]
 
 
 def entry_tree(arm: str, draft: str = ENTRY_DRAFT, specs: dict | None = None) -> tuple[str, dict]:
@@ -376,10 +387,16 @@ def decode_bench(root: str):
     return module
 
 
+def graph_args(graphs: dict | None) -> list[str]:
+    if not graphs:
+        return []
+    return ["--max-num-seqs", str(graphs["max_num_seqs"]), "--cudagraph-capture-sizes", *map(str, graphs["sizes"])]
+
+
 def server_cmd(arm: str, head: str, root: str = WORKSPACE, max_len: int = 2048, model: str = MODEL,
-               model_rev: str = MODEL_REV, extra: tuple[str, ...] = ()) -> list[str]:
+               model_rev: str = MODEL_REV, extra: tuple[str, ...] = (), graphs: dict | None = None) -> list[str]:
     db = decode_bench(root)
-    args = SERVER_ARGS[:-1] + [str(max_len), *extra]  # --max-model-len is SERVER_ARGS' last value
+    args = SERVER_ARGS[:-1] + [str(max_len), *extra, *graph_args(graphs)]  # --max-model-len is SERVER_ARGS' last value
     cfg = {"port": PORT, "server_args": args, "revision": model_rev}
     return [VLLM_ENV, "vllm", "serve", model, *db._process_args(cfg, None if arm == "plain" else draft_spec(head))]
 
@@ -387,7 +404,7 @@ def server_cmd(arm: str, head: str, root: str = WORKSPACE, max_len: int = 2048, 
 def plan_server(plan: dict) -> dict:
     """server_cmd's model keywords for a plan (the setting's model, else the kit's Qwen3-4B)."""
     return {"model": plan.get("model", MODEL), "model_rev": plan.get("model_rev", MODEL_REV),
-            "extra": tuple(plan.get("server_extra", ()))}
+            "extra": tuple(plan.get("server_extra", ())), "graphs": plan.get("server_graphs")}
 
 
 def trainer_cmd(arm: str, head: str, draft_lr: float, run_dir: str, config: str = CONFIG) -> list[str]:

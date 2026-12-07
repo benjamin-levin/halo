@@ -109,6 +109,36 @@ def _kill_group(proc: subprocess.Popen | None, grace: float = 60) -> None:
 _NCCL = {"NCCL_IB_DISABLE": "1", "NCCL_DEBUG": "INFO", "NCCL_DEBUG_SUBSYS": "INIT,P2P,SHM,NET"}
 
 
+def cache_dir(plan: dict, tag: str) -> str:
+    """The server's compile-cache root for one launch. Our own harness only (the judges' rerun is cold): without
+    plan["persist_cache"] a fresh local directory, as before; "shared": one directory on the hf-cache volume for every
+    launch, so a repeat launch skips torch.compile; "per_arm": one per arm, so an arm's first launch is cold."""
+    mode = plan.get("persist_cache")
+    if not mode:
+        return "/tmp/vllm-cache"
+    root = f"/cache/vllm-cache/{plan.get('persist_cache_key', 'v1')}"
+    return root if mode == "shared" else f"{root}/{tag.rsplit('-r', 1)[0]}"
+
+
+def cache_env(root: str) -> dict:
+    """VLLM_CACHE_ROOT (torch.compile artifacts, AOT functions) plus the Triton kernel cache beside it."""
+    return {"VLLM_CACHE_ROOT": root, "TRITON_CACHE_DIR": f"{root}/triton"}
+
+
+def startup_timings(server_text: str) -> dict:
+    """What the server's start spent its time on, from its log (vLLM 0.32.0's own lines)."""
+    out: dict = {}
+    for key, pat in {"torch_compile_s": r"torch\.compile took ([\d.]+) s in total",
+                     "weights_s": r"Model loading took [\d.]+ GiB memory and ([\d.]+) seconds",
+                     "init_engine_s": r"init engine .*? took ([\d.]+) s",
+                     "compile_cache_hits": r"(Directly load the compiled graph|Loading AOT compiled function)"}.items():
+        found = re.findall(pat, server_text)
+        out[key] = ([float(x) for x in found] if key != "compile_cache_hits" else len(found))
+    out["graph_capture_s"] = [int(x) for x in re.findall(r"Graph capturing finished in (\d+) secs", server_text)]
+    out["graph_sizes"] = re.findall(r"Capturing CUDA graphs \(PIECEWISE\):\s+\d+%\|[^|]*\| \d+/(\d+)", server_text)[:1]
+    return out
+
+
 def run_arm(arm: str, tag: str, plan: dict, out: pathlib.Path, deadline: float, config: str) -> dict:
     db = _decode_bench(WORKSPACE)
     sys.path.insert(0, f"{WORKSPACE}/scripts/benchmarks/reference")
@@ -141,13 +171,6 @@ def run_arm(arm: str, tag: str, plan: dict, out: pathlib.Path, deadline: float, 
     server = trainer = None
     poller = None
     try:
-        server = subprocess.Popen(server_cmd(srv_arm, srv_head, max_len=plan.get("server_max_len", 2048), **plan_server(plan)), stdout=server_log.open("w"), stderr=subprocess.STDOUT,
-                                  env=_env(CUDA_VISIBLE_DEVICES="0", VLLM_CACHE_ROOT="/tmp/vllm-cache", **_NCCL),
-                                  start_new_session=True)
-        db._wait_ready(f"http://127.0.0.1:{PORT}", server, min(900, deadline - time.monotonic() - 300))
-        res["server_ready_s"] = round(time.monotonic() - t0, 1)
-        poller = Poller(f"http://127.0.0.1:{PORT}", server_log, db)
-        poller.start()
         snap_env = {}
         if plan.get("snapshot_steps") and arm != "online":
             tcmd += ["--save_strategy=no"]  # a live comparison arm: nothing to snapshot
@@ -160,15 +183,28 @@ def run_arm(arm: str, tag: str, plan: dict, out: pathlib.Path, deadline: float, 
                         "G2_SNAP_STEPS": ",".join(str(x) for x in plan["snapshot_steps"]),
                         "G2_SNAP_DIR": str(arm_dir / "heads"), "G2_HEAD": head_model, "G2_HEAD_REV": head_rev}
         res["trainer_cmd"] = shlex.join(tcmd)
+        res["cache_dir"] = cache_dir(plan, tag)
+        server = subprocess.Popen(server_cmd(srv_arm, srv_head, max_len=plan.get("server_max_len", 2048), **plan_server(plan)),
+                                  stdout=server_log.open("w"), stderr=subprocess.STDOUT,
+                                  env=_env(CUDA_VISIBLE_DEVICES="0", **cache_env(res["cache_dir"]), **_NCCL),
+                                  start_new_session=True)
+        # The trainer starts beside the server (other GPU), not after it: Halo's startup preflight polls the server's
+        # liveness route up to vllm_server_timeout before its first request or NCCL group.
         trainer = subprocess.Popen(tcmd, stdout=trainer_log.open("w"), stderr=subprocess.STDOUT, cwd=tree,
                                    env=_env(CUDA_VISIBLE_DEVICES="1", PYTHONPATH=tree, **_NCCL, **snap_env,
                                             **tree_env),
                                    start_new_session=True)
+        res["trainer_started_s"] = round(time.monotonic() - t0, 1)
+        db._wait_ready(f"http://127.0.0.1:{PORT}", server, min(900, deadline - time.monotonic() - 300))
+        res["server_ready_s"] = round(time.monotonic() - t0, 1)
+        poller = Poller(f"http://127.0.0.1:{PORT}", server_log, db)
+        poller.start()
         try:
             res["trainer_rc"] = trainer.wait(timeout=max(60, deadline - time.monotonic() - 120))
         except subprocess.TimeoutExpired:
             res["trainer_rc"] = "timeout"
-        res["trainer_s"] = round(time.monotonic() - t0 - res["server_ready_s"], 1)
+        res["trainer_s"] = round(time.monotonic() - t0 - res["server_ready_s"], 1)  # after the server was ready
+        res["trainer_wall_s"] = round(time.monotonic() - t0, 1)  # from the joint start
     except Exception as e:  # noqa: BLE001
         res["error"] = f"{type(e).__name__}: {e}"
     finally:
@@ -177,6 +213,7 @@ def run_arm(arm: str, tag: str, plan: dict, out: pathlib.Path, deadline: float, 
         _kill_group(trainer, grace=30)
         _kill_group(server)
     text = server_log.read_text(errors="replace") if server_log.exists() else ""
+    res["startup"] = startup_timings(text)
     res["routes"] = route_counts(text)
     res["server_errors"] = [l for l in text.splitlines() if re.search(r"Traceback|ERROR|CUDA error|NCCL WARN", l)][:20]
     res["nccl_transport"] = sorted({m for m in re.findall(r"via (\S+)", text + (trainer_log.read_text(errors="replace")
