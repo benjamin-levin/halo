@@ -12,6 +12,8 @@ import torch.nn as nn
 import torch.nn.functional as F
 from huggingface_hub import snapshot_download
 from safetensors.torch import load_file
+from transformers import LlamaConfig
+from transformers.modeling_rope_utils import ROPE_INIT_FUNCTIONS
 
 from halo.kernels.logprobs import LABEL_IGNORE_INDEX
 
@@ -43,24 +45,50 @@ def _rope_field(config: dict, name: str, default: float) -> float:
     return config.get(name) or (config.get("rope_parameters") or {}).get(name) or default
 
 
+def _rope_scaling(config: dict) -> dict | None:
+    """The config's RoPE scaling (``rope_parameters`` or ``rope_scaling``), None for an unscaled table."""
+    rope = config.get("rope_parameters") or config.get("rope_scaling") or {}
+    return rope if rope.get("rope_type", rope.get("type", "default")) != "default" else None
+
+
+def _scaled_inv_freq(rope: dict, hidden: int, heads: int, head_dim: int, theta: float) -> tuple[torch.Tensor, float]:
+    """A scaled table's frequencies and its cos/sin factor, from transformers' own initializer for its type."""
+    rope = {**rope, "rope_theta": theta}
+    config = LlamaConfig(hidden_size=hidden, num_attention_heads=heads, head_dim=head_dim, rope_parameters=rope)
+    config.max_position_embeddings = int(rope.get("original_max_position_embeddings", 4096) * rope.get("factor", 1.0))
+    return ROPE_INIT_FUNCTIONS[rope.get("rope_type", rope.get("type"))](config, None)
+
+
 class _DraftAttention(nn.Module):
     """Llama attention over ``[embedding, hidden]``. RoPE rotates the first ``rotary_dim`` channels of each head
     (``partial_rotary_factor``, as Qwen3.5 heads rotate a quarter) and passes the rest through."""
 
-    def __init__(self, hidden: int, heads: int, kv_heads: int, head_dim: int, rope_theta: float, rotary_dim: int):
+    def __init__(
+        self,
+        hidden: int,
+        heads: int,
+        kv_heads: int,
+        head_dim: int,
+        rope_theta: float,
+        rotary_dim: int,
+        scaled: dict | None = None,
+    ):
         super().__init__()
         self.heads, self.kv_heads, self.head_dim, self.rotary_dim = heads, kv_heads, head_dim, rotary_dim
         self.q_proj = nn.Linear(2 * hidden, heads * head_dim, bias=False)
         self.k_proj = nn.Linear(2 * hidden, kv_heads * head_dim, bias=False)
         self.v_proj = nn.Linear(2 * hidden, kv_heads * head_dim, bias=False)
         self.o_proj = nn.Linear(heads * head_dim, hidden, bias=False)
-        self.register_buffer(
-            "inv_freq", 1.0 / rope_theta ** (torch.arange(0, rotary_dim, 2).float() / rotary_dim), persistent=False
-        )
+        inv_freq = 1.0 / rope_theta ** (torch.arange(0, rotary_dim, 2).float() / rotary_dim)
+        self.rope_scale = 1.0
+        if scaled is not None:  # a scaled table (YaRN on Ministral 3), as transformers and the engine build it
+            inv_freq, self.rope_scale = _scaled_inv_freq(scaled, hidden, heads, head_dim, rope_theta)
+        self.register_buffer("inv_freq", inv_freq.float(), persistent=False)
 
     def _rotate(self, states: torch.Tensor, positions: torch.Tensor) -> torch.Tensor:
         angles = positions.float().unsqueeze(-1) * self.inv_freq
         cos, sin = torch.cat([angles, angles], -1).cos(), torch.cat([angles, angles], -1).sin()
+        cos, sin = cos * self.rope_scale, sin * self.rope_scale
         rotary, passed = states[..., : self.rotary_dim], states[..., self.rotary_dim :]
         first, second = rotary.chunk(2, dim=-1)
         turned = torch.cat([-second, first], dim=-1)
@@ -108,6 +136,7 @@ class _DraftLayer(nn.Module):
             head_dim,
             _rope_field(config, "rope_theta", 10000.0),
             int(head_dim * _rope_field(config, "partial_rotary_factor", 1.0)),
+            _rope_scaling(config),
         )
         self.post_attention_layernorm = _RMSNorm(hidden, eps)
         self.mlp = _DraftMLP(hidden, config["intermediate_size"])
