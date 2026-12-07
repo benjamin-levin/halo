@@ -54,8 +54,14 @@ def _rope_scaling(config: dict) -> dict | None:
 def _scaled_inv_freq(rope: dict, hidden: int, heads: int, head_dim: int, theta: float) -> tuple[torch.Tensor, float]:
     """A scaled table's frequencies and its cos/sin factor, from transformers' own initializer for its type."""
     rope = {**rope, "rope_theta": theta}
-    config = LlamaConfig(hidden_size=hidden, num_attention_heads=heads, head_dim=head_dim, rope_parameters=rope)
-    config.max_position_embeddings = int(rope.get("original_max_position_embeddings", 4096) * rope.get("factor", 1.0))
+    window = int(rope.get("original_max_position_embeddings", 4096) * rope.get("factor", 1.0))
+    config = LlamaConfig(
+        hidden_size=hidden,
+        num_attention_heads=heads,
+        head_dim=head_dim,
+        rope_parameters=rope,
+        max_position_embeddings=window,
+    )
     return ROPE_INIT_FUNCTIONS[rope.get("rope_type", rope.get("type"))](config, None)
 
 
