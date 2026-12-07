@@ -205,28 +205,37 @@ A native-state switcher (about 240 lines) picks between SGLang's own chain and t
 
 ## 6. Platforms used
 
-| Platform | What ran | How much |
+| Platform | What ran | Cost |
 |---|---|---|
-| Modal (partner track) | opt-hf: all GPU runs on 2x H100 containers (billed at about $9.92 an hour with 12 CPUs and 96 GiB): proof-of-concept runs, the headline and ablation measurements, Qwen3-4B EAGLE-3 data generation and head training. opt-mistral: all runs. | See table below |
-| Hugging Face Jobs (not a partner track) | opt-gpt-oss: all runs on `h200x2` at $10 an hour. Bonsai draft-head training on H200. Dynamic-tree and SGLang switcher benchmarks on H200. | opt-gpt-oss about $23.7; others not costed here |
-| Lovable | Hosts this writeup | |
+| Modal (partner track) | All GRPO runs for opt-hf and opt-mistral on 2x H100 containers (proof-of-concept, smoke, headline, ablation), Qwen3-4B EAGLE-3 data generation and head training, and the dynamic-tree and other research runs | About $140.6, billed |
+| Hugging Face Jobs (not a partner track) | opt-gpt-oss on `h200x2`, SGLang and dynamic-tree research benchmarks on H200, L4 and A10G, a draft-head experiment on H200 | About $38.6, runtime x list rate |
+| Lovable (partner track) | Hosts this writeup | |
 | Hugging Face Hub | Pinned pulls of models, public heads, datasets | |
 
-Why these: Modal gave 2x H100 on demand with Halo's Hopper image; each job had a hard timeout to bound spend.
+Modal figures are the billed amounts from `modal billing report` for Nov 28 to Dec 7, by app. Other projects' Modal apps on the same account are excluded. Hugging Face figures are job runtime times the published flavor rate (h200 $5/h, h200x2 $10/h, l4x1 $0.80/h, a10g-small $1/h). Modal gave 2x H100 on demand with Halo's Hopper image; each job had a hard timeout to bound spend.
 
-| Job | Platform and GPU | Time | Cost |
-|---|---|--:|--:|
-| opt-hf 5-step async smoke | Modal 2x H100 | about 6.5 min | about $1.08 |
-| opt-hf headline (final) | Modal 2x H100 | about 43 min | about $7.15 |
-| opt-hf ablation (final) | Modal 2x H100 | about 47 min | about $7.74 |
-| opt-hf earlier, shorter ablation job | Modal 2x H100 | about 11 min | about $1.89 |
-| opt-hf Qwen3-4B draft data generation | Modal | | about $13.6 |
-| opt-hf Qwen3-4B head training | Modal | | about $5.7 |
-| opt-hf earlier PoC runs with a stated cost (entry measurement, gsm_stable, gsm_combo, replay, drift, drift proof, clean drift, long-document drift) | Modal H100 containers | about 3.6 hours | about $36 |
-| opt-mistral: smoke, headline before and after the fix, ablation | Modal 2x H100 | 118 min | $19.50 (upper bound) |
-| opt-gpt-oss: two smokes, headline before and after the fix, ablation | HF Jobs `h200x2` | 142 min | about $23.7 |
+| Modal app group | What | Billed |
+|---|---|--:|
+| online-e2e, opt-hf final | headline-v2 and ablation job | $7.75 |
+| online-e2e, opt-hf | failed ablation attempt | $1.91 |
+| online-e2e, opt-hf | async smoke and long smoke | $1.09 + $1.82 |
+| online-e2e, opt-mistral | smoke $1.80, headline before the fix $6.56, ablation $5.50, headline rerun $5.69 | $19.55 |
+| online-e2e, earlier PoC runs | drift, replay, combo, entry and related runs, the remainder of the app's $97.72 | about $65.6 |
+| draftdata | Qwen3-4B draft data generation | $13.64 |
+| drafttrain, draft-ft, draft-train | head training ($5.77 + $4.35 + $2.97) | $13.09 |
+| tree-paradigm | dynamic-tree research | $4.23 |
+| spec-smoke, server-profile, dense-smoke, core-g1, online-check-* | smoke and probe runs | $4.08 + $2.67 + $1.82 + $1.80 + $1.49 |
+| **Total** | | **about $140.6** |
 
-The opt-hf rows for the final jobs are computed from the elapsed time in the result files at the quoted rate. The data and head-training figures are from the team's run notes. The PoC row sums the runs whose cost is recorded and leaves out two runs without one (combo, entry_fix).
+| Hugging Face Jobs group | Flavor | Cost |
+|---|---|--:|
+| opt-gpt-oss: two smokes, headline before and after the fix, ablation (142 min) | `h200x2` | $23.72 |
+| SGLang research (`sgl-*`) | h200, l4 | $3.54 + $2.23 |
+| Dynamic-tree engine research | h200, l4 and a10g | $1.21 + about $3.2 |
+| Draft-head experiment | h200 | $4.74 |
+| **Total** | | **about $38.6** |
+
+The opt-meta job is running on Hugging Face Jobs and is not yet counted.
 
 ## 7. Reproduce
 
@@ -249,4 +258,4 @@ Raw results and logs per track are in `research/g2-poc/results/` (opt-hf: `headl
 - Methods and code: EAGLE-3 (Li et al., 2025), SpecForge (chain loss adapted), vLLM 0.32 speculative decoding and its drafter update route, TRL's GRPO trainer (clipped PPO ratio and vLLM importance-sampling correction), SGLang 0.5.22 for the switcher experiment, the competition's `rl_metrics` and judging kit.
 - Coding agents were used for the work: Claude Code (Opus and Sonnet subagents), and a Gemini model as a reasoning partner.
 
-Team lead and team: see `competition/SUBMISSION.md` in the public fork.
+Team lead: @benjamin-levin. The team is listed in `competition/SUBMISSION.md` in the public fork.
