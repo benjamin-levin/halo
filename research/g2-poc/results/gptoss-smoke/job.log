@@ -1,11 +1,14 @@
+[hfjob] start 13:29:50 argv ['gptoss_smoke', '25']
+[hfjob] $ tar -xzf /repo/base.tgz -C /work/base
+[hfjob]   rc=0 in 1s
 [hfjob] $ nvidia-smi --query-gpu=index,name,memory.total --format=csv; nproc; free -g | head -2; df -h /tmp | tail -1
 index, name, memory.total [MiB]
 0, NVIDIA H200, 143771 MiB
 1, NVIDIA H200, 143771 MiB
-192
+224
                total        used        free      shared  buff/cache   available
-Mem:            1999          85        1000           4         927        1914
-overlay          28T  3.2T   25T  12% /
+Mem:            2905         134        1309           3        1479        2770
+overlay          12T  1.6T  9.5T  15% /
 [hfjob]   rc=0 in 0s
 [hfjob] $ command -v python >/dev/null || ln -sf "$(command -v python3)" /usr/local/bin/python
 [hfjob]   rc=0 in 0s
@@ -15,55 +18,55 @@ Creating virtual environment at: /opt/vllm-venv
 Activate with: source /opt/vllm-venv/bin/activate
 [setup] $ LD_LIBRARY_PATH= env -u UV_SYSTEM_PYTHON -u UV_BREAK_SYSTEM_PACKAGES uv pip install --python /opt/vllm-venv/bin/python vllm==0.32.0
 Using Python 3.12.3 environment at: /opt/vllm-venv
-Resolved 198 packages in 1.03s
-Downloading nvidia-nvjitlink (44.5MiB)
-Downloading uvloop (4.3MiB)
-Downloading nvidia-cuda-cccl (3.9MiB)
-Downloading oss-harmony (3.4MiB)
-Downloading llguidance (2.9MiB)
-Downloading nvidia-cutlass-dsl-libs-base (2.9MiB)
-Downloading sympy (6.0MiB)
-Downloading transformers (12.0MiB)
-Downloading cryptography (4.7MiB)
-Downloading hf-xet (4.1MiB)
-Downloading cuda-core (6.3MiB)
-Downloading pillow (6.8MiB)
-Downloading llvmlite (53.7MiB)
-Downloading nvidia-cudnn-cu13 (349.2MiB)
-Downloading z3-solver (27.9MiB)
+Resolved 198 packages in 856ms
 Downloading grpcio (7.0MiB)
-Downloading nvidia-curand (56.8MiB)
-Downloading instanttensor (7.0MiB)
-Downloading pynvvideocodec (41.2MiB)
-Downloading nvidia-nvshmem-cu13 (57.6MiB)
-Downloading torchvision (7.3MiB)
-Downloading flashinfer-python (32.1MiB)
-Downloading numpy (15.8MiB)
-Downloading nvidia-cusolver (191.6MiB)
-Downloading opencv-python-headless (60.8MiB)
-Downloading nvidia-cusparse (139.2MiB)
-Downloading nvidia-cufft (204.2MiB)
-Downloading nvidia-cutlass-dsl-libs-cu12 (87.5MiB)
+Downloading sympy (6.0MiB)
+Downloading nvidia-cuda-cccl (3.9MiB)
+Downloading pillow (6.8MiB)
 Downloading pycountry (7.7MiB)
-Downloading triton (188.6MiB)
-Downloading nvidia-cusparselt-cu13 (162.3MiB)
-Downloading tilelang (48.2MiB)
-Downloading cuda-bindings (8.0MiB)
-Downloading nvidia-nccl-cu13 (240.7MiB)
-Downloading nvidia-cuda-nvcc (44.8MiB)
-Downloading nvidia-nvvm (71.7MiB)
-Downloading torch (502.2MiB)
-Downloading nvidia-cuda-nvrtc (86.0MiB)
+Downloading nvidia-cusolver (191.6MiB)
+Downloading nvidia-nvshmem-cu13 (57.6MiB)
+Downloading hf-xet (4.1MiB)
+Downloading numpy (15.8MiB)
 Downloading nvidia-cuda-cupti (10.2MiB)
+Downloading nvidia-nccl-cu13 (240.7MiB)
+Downloading oss-harmony (3.4MiB)
+Downloading nvidia-cusparselt-cu13 (162.3MiB)
+Downloading uvloop (4.3MiB)
+Downloading nvidia-cuda-nvrtc (86.0MiB)
 Downloading mistral-common (6.3MiB)
-Downloading nvidia-cutlass-dsl-libs-cu13 (87.7MiB)
-Downloading torchcodec (9.5MiB)
-Downloading nccl-extensions (25.7MiB)
-Downloading numba (3.6MiB)
 Downloading nccl4py (3.5MiB)
+Downloading nvidia-nvjitlink (44.5MiB)
+Downloading nvidia-cusparse (139.2MiB)
+Downloading cryptography (4.7MiB)
+Downloading nvidia-curand (56.8MiB)
+Downloading llguidance (2.9MiB)
+Downloading flashinfer-python (32.1MiB)
+Downloading cuda-core (6.3MiB)
+Downloading nccl-extensions (25.7MiB)
+Downloading opencv-python-headless (60.8MiB)
+Downloading tilelang (48.2MiB)
+Downloading torchvision (7.3MiB)
+Downloading instanttensor (7.0MiB)
+Downloading torchcodec (9.5MiB)
+Downloading nvidia-cuda-nvcc (44.8MiB)
+Downloading triton (188.6MiB)
+Downloading nvidia-cutlass-dsl-libs-cu12 (87.5MiB)
+Downloading pynvvideocodec (41.2MiB)
+Downloading nvidia-cudnn-cu13 (349.2MiB)
+Downloading llvmlite (53.7MiB)
+Downloading nvidia-cutlass-dsl-libs-base (2.9MiB)
+Downloading cuda-bindings (8.0MiB)
+Downloading nvidia-cufft (204.2MiB)
 Downloading nvidia-cudnn-frontend (28.3MiB)
+Downloading z3-solver (27.9MiB)
+Downloading nvidia-cutlass-dsl-libs-cu13 (87.7MiB)
 Downloading nvidia-cublas (419.0MiB)
+Downloading nvidia-nvvm (71.7MiB)
 Downloading vllm (311.4MiB)
+Downloading torch (502.2MiB)
+Downloading transformers (12.0MiB)
+Downloading numba (3.6MiB)
  Downloaded nvidia-cutlass-dsl-libs-base
 Downloading anthropic (2.8MiB)
  Downloaded llguidance
@@ -81,34 +84,34 @@ Downloading nvidia-cuda-runtime (2.1MiB)
 Downloading networkx (2.0MiB)
  Downloaded cryptography
 Downloading aiohttp (1.8MiB)
- Downloaded fastsafetensors
-Downloading torchaudio (1.7MiB)
- Downloaded outlines-core
  Downloaded nvidia-cuda-cccl
+Downloading torchaudio (1.7MiB)
+ Downloaded fastsafetensors
 Downloading sentencepiece (1.6MiB)
- Downloaded pydantic-core
-Downloading nvidia-cutlass-dsl-libs-core (1.6MiB)
-Downloading xgrammar (1.3MiB)
+ Downloaded outlines-core
  Downloaded apache-tvm-ffi
-Downloading pygments (1.2MiB)
+Downloading nvidia-cutlass-dsl-libs-core (1.6MiB)
  Downloaded sympy
+Downloading xgrammar (1.3MiB)
+Downloading pygments (1.2MiB)
+ Downloaded pydantic-core
 Downloading nvidia-cufile (1.2MiB)
+ Downloaded cuda-core
+ Downloaded mistral-common
+Downloading setuptools (1.0MiB)
  Downloaded nvidia-cuda-runtime
  Downloaded networkx
- Downloaded cuda-core
- Downloaded aiohttp
-Downloading setuptools (1.0MiB)
- Downloaded mistral-common
- Downloaded openai
  Downloaded pillow
+ Downloaded aiohttp
+ Downloaded grpcio
+ Downloaded torchaudio
+ Downloaded pygments
+ Downloaded nvidia-cufile
  Downloaded instanttensor
  Downloaded xgrammar
- Downloaded pygments
- Downloaded grpcio
- Downloaded nvidia-cufile
- Downloaded nvidia-cutlass-dsl-libs-core
+ Downloaded openai
  Downloaded torchvision
- Downloaded torchaudio
+ Downloaded nvidia-cutlass-dsl-libs-core
  Downloaded sentencepiece
  Downloaded setuptools
  Downloaded pycountry
@@ -121,31 +124,31 @@ Downloading setuptools (1.0MiB)
  Downloaded nccl-extensions
  Downloaded z3-solver
  Downloaded nvidia-cudnn-frontend
- Downloaded flashinfer-python
  Downloaded pynvvideocodec
- Downloaded nvidia-nvjitlink
  Downloaded nvidia-cuda-nvcc
- Downloaded tilelang
+ Downloaded nvidia-nvjitlink
+ Downloaded flashinfer-python
  Downloaded llvmlite
  Downloaded nvidia-curand
  Downloaded nvidia-nvshmem-cu13
  Downloaded opencv-python-headless
+ Downloaded tilelang
  Downloaded nvidia-nvvm
  Downloaded nvidia-cuda-nvrtc
- Downloaded nvidia-cutlass-dsl-libs-cu13
  Downloaded nvidia-cutlass-dsl-libs-cu12
+ Downloaded nvidia-cutlass-dsl-libs-cu13
  Downloaded nvidia-cusparse
  Downloaded nvidia-cusparselt-cu13
- Downloaded nvidia-cusolver
  Downloaded triton
+ Downloaded nvidia-cusolver
  Downloaded nvidia-cufft
  Downloaded nvidia-nccl-cu13
  Downloaded nvidia-cudnn-cu13
  Downloaded nvidia-cublas
  Downloaded vllm
  Downloaded torch
-Prepared 197 packages in 23.42s
-Installed 198 packages in 2.20s
+Prepared 197 packages in 23.04s
+Installed 198 packages in 1.94s
  + agent-detector==2.0.0
  + aiohappyeyeballs==2.7.1
  + aiohttp==3.14.5
@@ -344,17 +347,43 @@ Installed 198 packages in 2.20s
 vllm: 10 source edits applied
 [setup] $ NCCL_V=$(python3 /opt/halo/nccl_pin.py /opt/halo/uv.lock) && LD_LIBRARY_PATH= env -u UV_SYSTEM_PYTHON -u UV_BREAK_SYSTEM_PACKAGES uv pip install --python /opt/vllm-venv/bin/python --reinstall --no-deps "nvidia-nccl-cu13==${NCCL_V}"
 Using Python 3.12.3 environment at: /opt/vllm-venv
-Resolved 1 package in 29ms
-Prepared 1 package in 0.28ms
-Uninstalled 1 package in 1ms
-Installed 1 package in 11ms
+Resolved 1 package in 10ms
+Prepared 1 package in 0.26ms
+Uninstalled 1 package in 17ms
+Installed 1 package in 111ms
  ~ nvidia-nccl-cu13==2.31.2
 [setup] done
-[hfjob] venv ready at 1028s
-[hfjob] setting gptoss_smoke: sequence [('online_public_async', 1), ('plain', 1)] budget 272s
+[hfjob] venv ready at 28s
+[hfjob] setting gptoss_smoke: sequence [('online_public_async', 1), ('plain', 1)] budget 1272s
 {"gpus": 0, "topo": 0, "shm": 0, "cpu": 0, "trainer": 0, "server": 0, "prefetch": 0}
-BLOB_BEGIN gptoss_smoke 920
-H4sIAHm0FmsC/8VU227bMAz9lUDPdX2TE2dvHdDtpX8wFIIs044WWfIkOVsadN8+So7TdBhQFAO2N5GSDg95SJ7IqLgmH1Yn4sB7qXs8k370xjnmBrMHcrMio1FSHJmyeJlDklXocx5GhzbFszWTboORo8HtEI5fiNFKamDj1OBvxt1RiwimuNTkEU8t9zyEfsYzaG+PaHg7QXg0uR2DA0RfcQ7HAm6Z3WZoCz6yQQbmRbV8Z8LoTsYMnLBy9C5tQIvdwO3epdYoZSbPWss7n85PXTqnmhRZk8x8k96OJlHG8ry4PfJBkQt8/Pku9G/fQZcJvWDHWwTX/QXagcU02cB/MAUxn4zW6Dfo3QFv56TLbK4scyMIF/Wa6xhO3gIEWg13Ua6Fp56UukQ426HWnTVPoM/CvAuBPO2m495JSwLOa4Gjvtdggf012N+IMhcuhPitcG+Q4v+AFX+TVuAV41570RdEj3PEgtpWtvAyAV+ntsc0uLRxmh4Xyq+ncDAtqAA7aaeM3wWSycLy46d8TZZHzMIhPBSi3jYlbLqWFmVRlcWa1nXJ64zTjle8Eet8u6bb7rpGJzKA35nIH3ivoCTXsZeU0vu7zw/3ZXLNoelmDnqae3dS3MsDMI+rRcfWDvsDDtJJE7qZZB2tW+hqsWnWZdlUtNpuaCVok+dVnTeibWtOmyqfq9rKWOrUD2PaF6hZer27kEGxzotsk+RlsaE0jrLio4N5rGgedwmW3tiXbt9Lz1COVgrvlvXkpgFb4xhrcV5wp0jg/DBe3D08nPULN3bS86D+oSMTm887dy/HEWJdi5K6lYLO36y4XmGMlQZo3epntclcIG4VQxWsFNgtU+zc4OVCwOi5FrB0CTaghAtxb3FL4H7xXEat4ozE1fE/OTw//wIOUjLkeQYAAA==
+=== online_public_async-r1 (1248s left)
+[online_public_async-r1] trainer: torchrun --standalone --nproc_per_node=1 scripts/training/grpo/online.py scripts/benchmarks/rollout_draft/configs/gptoss-20b-online-grpo-lora12.yaml --output_dir=/tmp/g2out/gptoss_smoke-20261207-133018/online_public_async-r1/run --max_steps=4
+=== plain-r1 (927s left)
+[plain-r1] trainer: torchrun --standalone --nproc_per_node=1 scripts/training/grpo/online.py scripts/benchmarks/rollout_draft/configs/gptoss-20b-online-grpo-lora12.yaml --output_dir=/tmp/g2out/gptoss_smoke-20261207-133018/plain-r1/run --max_steps=4
+BLOB_BEGIN gptoss_smoke 9740
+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
 BLOB_END gptoss_smoke
-
-[hfjob] done at 1069s
+== online_public_async (online_public_async-r1)
+  samples_per_second_per_gpu       1.213
+  rollout_ms_per_decode_step       0.4081
+  generation_length_window_mean    435.6
+  clipped_ratio_window_mean        0.125
+  loss_forward_per_step            0.5972
+  sync_per_step                    0.6546
+  logprob_gap_window_mean          0.0208
+  reward_window_mean               0.6562
+  acceptance slope / version         +0.0481 [-0.0922, +0.1883]  (mean 2.014, n=4)
+== plain (plain-r1)
+  samples_per_second_per_gpu       0.837
+  rollout_ms_per_decode_step       6.315
+  generation_length_window_mean    305.4
+  clipped_ratio_window_mean        0
+  loss_forward_per_step            0.4783
+  sync_per_step                    0.5953
+  logprob_gap_window_mean          0.01966
+  reward_window_mean               0.8125
+online_public_async vs plain: samples_per_second_per_gpu: 1.4487
+online_public_async vs plain: rollout_ms_per_decode_step: 15.4751
+[hfjob] done at 617s

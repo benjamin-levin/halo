@@ -226,15 +226,15 @@ GPTOSS_ARM_SPECS = {
 }
 # step_s / overhead_s are placeholders until the smoke measures them (arm_minutes gates which arms still fit).
 _GPT = {**SETTINGS["entry_long"], "entry_config": GPTOSS_CONFIG, "arm_specs": GPTOSS_ARM_SPECS, "head": "zhuyksir",
-        "policy_lr": 1e-5, "server_max_len": 2048, "overhead_s": 330, "step_s": 30.0, "push_every": 2}
+        "policy_lr": 1e-5, "server_max_len": 2048, "overhead_s": 270, "step_s": 8.0, "push_every": 2}  # smoke 2026-12-07: server ready 120-170 s, a warm step 6.5 s (async) / 9.5 s (plain)
 SETTINGS["gptoss_smoke"] = {**_GPT, "steps": 4, "rounds": 1, "arms": ("online_public_async", "plain"),
                             "sequence": (("online_public_async", 1), ("plain", 1)), "max_steps_override": True,
                             "cap_min": 25, "judge_pairs": ()}
-SETTINGS["gptoss_headline"] = {**_GPT, "steps": 12, "rounds": 3, "arms": ("plain", "online_public_async"),
-                               "sequence": tuple((a, r) for r in range(1, 4) for a in ("plain", "online_public_async")),
+SETTINGS["gptoss_headline"] = {**_GPT, "steps": 12, "rounds": 4, "arms": ("plain", "online_public_async"),
+                               "sequence": tuple((a, r) for r in range(1, 5) for a in ("plain", "online_public_async")),
                                "cap_min": 55, "judge_pairs": (("plain", "online_public_async"),)}
-SETTINGS["gptoss_ablation"] = {**_GPT, "steps": 12, "rounds": 2, "arms": ("frozen_public", "online_public_sync", "online_public_async"),
-                               "sequence": tuple((a, r) for r in range(1, 3) for a in ("frozen_public", "online_public_sync", "online_public_async")),
+SETTINGS["gptoss_ablation"] = {**_GPT, "steps": 12, "rounds": 3, "arms": ("frozen_public", "online_public_sync", "online_public_async"),
+                               "sequence": tuple((a, r) for r in range(1, 4) for a in ("frozen_public", "online_public_sync", "online_public_async")),
                                "cap_min": 55, "judge_pairs": (("frozen_public", "online_public_sync"), ("online_public_sync", "online_public_async"))}
 COLD_MIN = 5  # container start, image from cache, model + head prefetch
 
