@@ -181,6 +181,16 @@ def e2e_entry_long_async(plan: dict) -> dict:
     return container.run_setting(plan, _T["entry_long_async"] - 150, hf_cache.commit)
 
 
+@h100x2_function(app, timeout=_T["headline"], **_SPEC)
+def e2e_headline(plan: dict) -> dict:
+    return container.run_setting(plan, _T["headline"] - 150, hf_cache.commit)
+
+
+@h100x2_function(app, timeout=_T["ablation"], **_SPEC)
+def e2e_ablation(plan: dict) -> dict:
+    return container.run_setting(plan, _T["ablation"] - 150, hf_cache.commit)
+
+
 @h100x2_function(app, timeout=_T["entry_long_smoke"], **_SPEC)
 def e2e_entry_long_smoke(plan: dict) -> dict:
     return container.run_setting(plan, _T["entry_long_smoke"] - 150, hf_cache.commit)
@@ -229,10 +239,12 @@ def print_plan(setting: str, head: str, draft_lr: float) -> dict:
     print(json.dumps({k: v for k, v in plan.items() if k != "sequence"}, indent=1))
     print("sequence:", " ".join(f"{a}-r{r}" for a, r in plan["sequence"]))
     for arm in plan["arms"]:
-        print(f"[{arm}] server:  {shlex.join(server_cmd(arm, head, CORE, plan.get('server_max_len', 2048)))}")
+        sp = (plan.get("arm_specs") or {}).get(arm)
+        srv_arm, srv_head = ("plain", head) if sp and not sp["server"] else (arm, sp["server"] if sp else head)
+        print(f"[{arm}] server:  {shlex.join(server_cmd(srv_arm, srv_head, CORE, plan.get('server_max_len', 2048)))}")
         run_dir = f"/cache/g2_poc/<stamp>/{arm}/run"
         if plan.get("entry"):
-            tree, env = entry_tree(arm, plan.get("entry_draft", ENTRY_DRAFT))
+            tree, env = entry_tree(arm, plan.get("entry_draft", ENTRY_DRAFT), plan.get("arm_specs"))
             print(f"[{arm}] trainer: (cd {tree}) {' '.join(f'{k}={v}' for k, v in env.items())} "
                   f"{shlex.join(entry_cmd(run_dir, plan.get('entry_config', ENTRY_CONFIG)))}")
         else:
@@ -259,8 +271,9 @@ def main(go: bool = False, setting: str = "ref", head: str = "taobao", draft_lr:
           "gsm_combo": e2e_gsm_combo, "gsm_stable": e2e_gsm_stable,
           "replay": e2e_replay, "drift_proof": e2e_drift_proof, "drift_clean": e2e_drift_clean, "longdoc": e2e_longdoc, "entry": e2e_entry, "entry_fix": e2e_entry_fix, "entry_full": e2e_entry_full,
           "entry_long": e2e_entry_long, "entry_long_plain": e2e_entry_long_plain,
-          "entry_long_smoke": e2e_entry_long_smoke, "entry_long_async": e2e_entry_long_async}[setting]
-    if setting.startswith("entry") and not BASE_TREE:
+          "entry_long_smoke": e2e_entry_long_smoke, "entry_long_async": e2e_entry_long_async,
+          "headline": e2e_headline, "ablation": e2e_ablation}[setting]
+    if (setting.startswith("entry") or plan.get("entry")) and not BASE_TREE:
         raise SystemExit("the entry setting runs the base tree too: set G2_BASE_TREE to `git archive <base_commit>`")
     with cost_meter_gpus(f"g2-poc {setting} head={head} lr={draft_lr:g}", gpus=2, cpu=CPU, mem_gib=MEM_GIB):
         res = fn.remote(plan)

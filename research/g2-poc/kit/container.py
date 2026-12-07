@@ -120,7 +120,11 @@ def run_arm(arm: str, tag: str, plan: dict, out: pathlib.Path, deadline: float, 
     server_log, trainer_log = arm_dir / "server.log", arm_dir / "trainer.log"
     # The entry setting: the submission's launch line on the arm's tree, scored by the base tree's rl_metrics.py.
     entry_config = plan.get("entry_config", ENTRY_CONFIG)
-    tree, tree_env = entry_tree(arm, plan.get("entry_draft", ENTRY_DRAFT)) if plan.get("entry") else (WORKSPACE, {})
+    specs = plan.get("arm_specs")
+    tree, tree_env = entry_tree(arm, plan.get("entry_draft", ENTRY_DRAFT), specs) if plan.get("entry") else (WORKSPACE, {})
+    # The server's arm and head: an arm_specs arm drafts with its own head (no head: a plain server).
+    srv_arm, srv_head = ((("plain", plan["head"]) if not specs[arm]["server"] else (arm, specs[arm]["server"]))
+                         if specs else (arm, plan["head"]))
     scorer, score_config = (f"{entry_tree('plain')[0]}/scripts/benchmarks/reference/rl_metrics.py",
                             f"{tree}/{entry_config}") if plan.get("entry") else (
         f"{WORKSPACE}/scripts/benchmarks/reference/rl_metrics.py", config)
@@ -130,14 +134,14 @@ def run_arm(arm: str, tag: str, plan: dict, out: pathlib.Path, deadline: float, 
         tcmd += [f"--max_steps={plan['steps']}"]
     if not plan.get("entry") and arm in ("online", "online_inline"):
         tcmd += list(plan.get("draft_extra", ()))  # e.g. the entry's push every 2
-    res: dict = {"arm": arm, "tree": tree, "env": tree_env, "server_cmd": shlex.join(server_cmd(arm, plan["head"], max_len=plan.get("server_max_len", 2048))),
+    res: dict = {"arm": arm, "tree": tree, "env": tree_env, "server_cmd": shlex.join(server_cmd(srv_arm, srv_head, max_len=plan.get("server_max_len", 2048))),
                  "trainer_cmd": shlex.join(tcmd)}
     print(f"[{tag}] server: {res['server_cmd']}\n[{tag}] trainer: {res['trainer_cmd']}", flush=True)
     t0 = time.monotonic()
     server = trainer = None
     poller = None
     try:
-        server = subprocess.Popen(server_cmd(arm, plan["head"], max_len=plan.get("server_max_len", 2048)), stdout=server_log.open("w"), stderr=subprocess.STDOUT,
+        server = subprocess.Popen(server_cmd(srv_arm, srv_head, max_len=plan.get("server_max_len", 2048)), stdout=server_log.open("w"), stderr=subprocess.STDOUT,
                                   env=_env(CUDA_VISIBLE_DEVICES="0", VLLM_CACHE_ROOT="/tmp/vllm-cache", **_NCCL),
                                   start_new_session=True)
         db._wait_ready(f"http://127.0.0.1:{PORT}", server, min(900, deadline - time.monotonic() - 300))
@@ -285,13 +289,12 @@ _JUDGE = (
 )
 
 
-def entry_verdicts(runs: dict) -> dict:
+def entry_verdicts(runs: dict, judge_pairs: tuple = (("plain", "online"), ("plain", "frozen"), ("frozen", "online"))) -> dict:
     """The kit's own RL verdict (the base tree's judging.judge_rl_point, the rl row's four checks) for each pair of
     entry arms, over the launches that scored."""
     files = {arm: [a["rl_metrics_file"] for t, a in runs.items() if t.startswith(arm + "-") and a.get("rl_metrics_file")]
-             for arm in ("plain", "frozen", "online")}
-    pairs = {f"{h} vs {b}": (files[b], files[h]) for b, h in (("plain", "online"), ("plain", "frozen"),
-                                                               ("frozen", "online"))
+             for arm in {a for pair in judge_pairs for a in pair}}
+    pairs = {f"{h} vs {b}": (files[b], files[h]) for b, h in judge_pairs
              if files[b] and len(files[b]) == len(files[h])}
     base = entry_tree("plain")[0]
     r = _sh([sys.executable, "-c", _JUDGE, json.dumps(pairs)], timeout=300, cwd=base, env=_env(PYTHONPATH=base))
@@ -434,6 +437,12 @@ def run_setting(plan: dict, budget_s: float, commit=lambda: None, root: str = "/
         "topo": "nvidia-smi topo -m", "shm": "df -h /dev/shm", "cpu": "nproc; free -g"}.items()}
     result["nccl"] = {"trainer": _sh("python3 /opt/halo/nccl_pin.py /opt/halo/uv.lock --verify", 120),
                       "server": _sh(f"{VLLM_ENV} python /opt/halo/nccl_pin.py /opt/halo/uv.lock --verify", 120)}
+    private = sorted({HEADS[sp["server"]][0] for sp in (plan.get("arm_specs") or {}).values()
+                      if sp["server"] and not HEADS[sp["server"]][1]})
+    for d in private:  # the private head on the volume: fail before any arm launches
+        if not os.path.exists(f"{d}/model.safetensors"):
+            result["error"] = f"missing private head {d}"
+            return result
     head_model, head_rev = HEADS[plan["head"]]
     result["prefetch"] = _sh([sys.executable, "-c",
                               "import sys; from huggingface_hub import snapshot_download as s; "
@@ -463,7 +472,7 @@ def run_setting(plan: dict, budget_s: float, commit=lambda: None, root: str = "/
             commit()
     ran = {t: a for t, a in result["runs"].items() if "skipped" not in a}
     if plan.get("entry"):
-        result["kit_verdicts"] = entry_verdicts(ran)
+        result["kit_verdicts"] = entry_verdicts(ran, *([tuple(map(tuple, plan["judge_pairs"]))] if plan.get("judge_pairs") else []))
     result["summary"] = summary(ran)
     result["verdict"] = verdict(ran, plan["steps"], plan.get("push_every", 1))
     result["elapsed_s"] = round(time.monotonic() - t_start, 1)

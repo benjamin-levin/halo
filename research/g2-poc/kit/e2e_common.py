@@ -29,6 +29,8 @@ HEADS = {
     "taobao": ("taobao-mnn/Qwen3-4B-Instruct-2507-Eagle3", "75313dfbc1b77b356c9315e6533d5b05a523dc34"),
     # Trained on the original (hybrid-thinking) Qwen3-4B: a mismatched start, so online training has more to fix.
     "angelslim": ("AngelSlim/Qwen3-4B_eagle3", "fd331e59626c8e95c392381a16ee59d518727fbb"),
+    # Our task-trained head (not public): a directory on the private Modal volume (no revision). Never published.
+    "full1": ("/cache/heads/head-full1", None),
 }
 DRAFT_TOKENS = 3
 PORT = 8000
@@ -184,6 +186,27 @@ LONG_DRAFT_ASYNC = "scripts/benchmarks/rollout_draft/configs/qwen3-4b-online-dra
 SETTINGS["entry_long_async"] = {**SETTINGS["entry_long"], "steps": 5, "rounds": 1, "arms": ("async", "online"),
                                 "sequence": (("async", 1), ("online", 1)), "max_steps_override": True,
                                 "overhead_s": 180, "cap_min": 17}
+# Headline and ablation (2026-12-07, Ben's "go"): one config file for every arm (max_steps 12, so the judges' 2+2 rerun
+# fits 30 min), arms ABAB-interleaved. "arm_specs": per arm the tree it runs (base = the unchanged base commit, head =
+# this checkout), the HALO_ROLLOUT_DRAFT file it reads (None: nothing trains the head), and the head its vLLM server
+# drafts with (None: no speculation).
+LONG12_CONFIG = "scripts/benchmarks/rollout_draft/configs/qwen3-4b-online-grpo-long12.yaml"
+_CFGS = "scripts/benchmarks/rollout_draft/configs"
+ARM_SPECS = {
+    "plain": {"tree": "base", "draft": None, "server": None},
+    "frozen_public": {"tree": "base", "draft": None, "server": "taobao"},
+    "online_public": {"tree": "head", "draft": LONG_DRAFT, "server": "taobao"},
+    "online_custom_sync": {"tree": "head", "draft": f"{_CFGS}/qwen3-4b-online-draft-long12-custom-sync.yaml", "server": "full1"},
+    "online_custom_async": {"tree": "head", "draft": f"{_CFGS}/qwen3-4b-online-draft-long12-custom-async.yaml", "server": "full1"},
+}
+_LONG12 = {**SETTINGS["entry_long"], "steps": 12, "entry_config": LONG12_CONFIG, "arm_specs": ARM_SPECS,
+           "overhead_s": 125, "cap_min": 55, "head": "taobao"}
+SETTINGS["headline"] = {**_LONG12, "arms": ("plain", "online_custom_async"), "rounds": 5, "step_s": 10.2,
+                        "sequence": tuple((a, r) for r in range(1, 6) for a in ("plain", "online_custom_async")),
+                        "judge_pairs": (("plain", "online_custom_async"),)}
+SETTINGS["ablation"] = {**_LONG12, "arms": ("frozen_public", "online_public", "online_custom_sync"), "rounds": 4,
+                        "step_s": 9.5,
+                        "judge_pairs": (("frozen_public", "online_public"), ("online_public", "online_custom_sync"))}
 COLD_MIN = 5  # container start, image from cache, model + head prefetch
 
 
@@ -276,7 +299,10 @@ VENV_DONE = f"{VENV}/.online_e2e_built"
 
 def draft_spec(head: str) -> dict:
     model, rev = HEADS[head]
-    return {"method": "eagle3", "model": model, "revision": rev, "num_speculative_tokens": DRAFT_TOKENS}
+    spec = {"method": "eagle3", "model": model, "num_speculative_tokens": DRAFT_TOKENS}
+    if rev:
+        spec["revision"] = rev
+    return spec
 
 
 def arm_overrides(arm: str, head: str, draft_lr: float) -> list[str]:
@@ -298,8 +324,11 @@ def entry_cmd(run_dir: str, config: str = ENTRY_CONFIG) -> list[str]:
             f"--output_dir={run_dir}"]
 
 
-def entry_tree(arm: str, draft: str = ENTRY_DRAFT) -> tuple[str, dict]:
+def entry_tree(arm: str, draft: str = ENTRY_DRAFT, specs: dict | None = None) -> tuple[str, dict]:
     """The tree an entry arm runs and its extra environment."""
+    if specs:
+        sp = specs[arm]
+        return (BASE if sp["tree"] == "base" else WORKSPACE), ({"HALO_ROLLOUT_DRAFT": sp["draft"]} if sp["draft"] else {})
     if arm == "async":
         return WORKSPACE, {"HALO_ROLLOUT_DRAFT": LONG_DRAFT_ASYNC}
     return (WORKSPACE, {"HALO_ROLLOUT_DRAFT": draft}) if arm == "online" else (BASE, {})
