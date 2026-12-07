@@ -191,6 +191,11 @@ def e2e_ablation(plan: dict) -> dict:
     return container.run_setting(plan, _T["ablation"] - 150, hf_cache.commit)
 
 
+@h100x2_function(app, timeout=_T["startup_check"], **_SPEC)
+def e2e_startup_check(plan: dict) -> dict:
+    return container.run_setting(plan, _T["startup_check"] - 150, hf_cache.commit)
+
+
 @h100x2_function(app, timeout=_T["entry_long_smoke"], **_SPEC)
 def e2e_entry_long_smoke(plan: dict) -> dict:
     return container.run_setting(plan, _T["entry_long_smoke"] - 150, hf_cache.commit)
@@ -241,7 +246,7 @@ def print_plan(setting: str, head: str, draft_lr: float) -> dict:
     for arm in plan["arms"]:
         sp = (plan.get("arm_specs") or {}).get(arm)
         srv_arm, srv_head = ("plain", head) if sp and not sp["server"] else (arm, sp["server"] if sp else head)
-        print(f"[{arm}] server:  {shlex.join(server_cmd(srv_arm, srv_head, CORE, plan.get('server_max_len', 2048)))}")
+        print(f"[{arm}] server:  {shlex.join(server_cmd(srv_arm, srv_head, CORE, plan.get('server_max_len', 2048), plan.get('server_graphs')))}")
         run_dir = f"/cache/g2_poc/<stamp>/{arm}/run"
         if plan.get("entry"):
             tree, env = entry_tree(arm, plan.get("entry_draft", ENTRY_DRAFT), plan.get("arm_specs"))
@@ -272,7 +277,7 @@ def main(go: bool = False, setting: str = "ref", head: str = "taobao", draft_lr:
           "replay": e2e_replay, "drift_proof": e2e_drift_proof, "drift_clean": e2e_drift_clean, "longdoc": e2e_longdoc, "entry": e2e_entry, "entry_fix": e2e_entry_fix, "entry_full": e2e_entry_full,
           "entry_long": e2e_entry_long, "entry_long_plain": e2e_entry_long_plain,
           "entry_long_smoke": e2e_entry_long_smoke, "entry_long_async": e2e_entry_long_async,
-          "headline": e2e_headline, "ablation": e2e_ablation}[setting]
+          "headline": e2e_headline, "ablation": e2e_ablation, "startup_check": e2e_startup_check}[setting]
     if (setting.startswith("entry") or plan.get("entry")) and not BASE_TREE:
         raise SystemExit("the entry setting runs the base tree too: set G2_BASE_TREE to `git archive <base_commit>`")
     with cost_meter_gpus(f"g2-poc {setting} head={head} lr={draft_lr:g}", gpus=2, cpu=CPU, mem_gib=MEM_GIB):
