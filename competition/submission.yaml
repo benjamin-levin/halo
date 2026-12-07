@@ -28,7 +28,7 @@ track: "opt-gpt-oss"
 # Best-use tracks this project also enters, one per partner platform you used:
 #   modal, baseten, nebius (Token Factory), openrouter, firecrawl, lovable, white-circle
 # They aren't separate projects. Each is judged on its own.
-partner_tracks: []
+partner_tracks: ["lovable"]
 
 # One line naming what you did, for example "Fused MoE router removes two host syncs per layer".
 title: "Online EAGLE-3 rollout draft with one-step async rollout overlap for gpt-oss-20b LoRA GRPO"
@@ -161,7 +161,7 @@ writeup: ""         # address of your writeup on your HuggingFace Space or on Lo
                     # reproduce, third-party materials, your team lead (Team lead: @your-github-handle), and
                     # a "Platforms used" section.
 artifacts: ["research/g2-poc/results/gptoss-smoke/", "research/g2-poc/results/gptoss-headline/", "research/g2-poc/results/gptoss-headline-prefix/", "research/g2-poc/results/gptoss-ablation/", "research/g2-poc/RESULTS-gptoss.md"]
-agents: [{name: "Claude Code", model: "claude-opus-5-5"}, {name: "Claude Code (Sonnet subagents)", model: "claude-sonnet-5-5"}, {name: "OpenAI", model: "GPT-6 Astra"}, {name: "OpenAI", model: "Sol 6.2"}, {name: "OpenAI", model: "GPT-5.6 Luna"}, {name: "OpenAI", model: "GPT-5.6 Terra"}]          # TODO Ben: confirm names/format of the OpenAI entries
+agents: [{name: "Claude Code", model: "claude-opus-5-5"}, {name: "Claude Code (subagents)", model: "claude-sonnet-5-5"}, {name: "Antigravity (reasoning partner)", model: "Gemini 4 Neon"}]
 notes: "No reference row covers async RL with speculation on gpt-oss, so this is a benchmark of our own, modelled on the official gpt-oss-20b-online-grpo-ep2 row (same dataset, prompt, 1024-token completions) with 2 GPUs (server on GPU 0, one LoRA trainer rank on GPU 1) in place of the row's 3 (EP2 trainer): a full-weight 20B step does not fit one H200. Server, fresh per launch: vllm serve unsloth/gpt-oss-20b-BF16 --revision cc89b3e7fd423253264883a80a4fa5abc619649f --port 8000 --dtype auto --weight-transfer-config '{\"backend\": \"nccl\"}' --moe-backend triton --return-tokens-as-token-ids --logprobs-mode processed_logprobs --no-enable-prefix-caching --gpu-memory-utilization 0.85 --max-model-len 2048, plus on the head side --speculative-config '{\"method\": \"eagle3\", \"model\": \"zhuyksir/EAGLE3-gpt-oss-20b-bf16\", \"revision\": \"0f48def8c7b633b5459745c4b11581bcdd8a4b51\", \"num_speculative_tokens\": 3}'. The base checkout runs the same config file, copied in unchanged (every key exists at base_commit), and ignores HALO_ROLLOUT_DRAFT. Score each launch with the base checkout's rl_metrics.py grpo-online --gpus 2. research/g2-poc/hfjob_run.py with research/g2-poc/gptoss_hf.sh runs all of it in one HF Jobs h200x2 job."
 limitations: "The speedup is almost all async overlap (1.7x over the same drafting server without it); the server-side flag with the public head gives 1.13x and online training of the head adds nothing measurable over 12 steps (acceptance length 2.04 to 2.07). The async rounds are one policy step stale, corrected by the clipped PPO ratio. One model, task and GPU type; LoRA with a merged full-weight push, attention-only adapters; vLLM only; one trainer process; the headline and the ablation are separate jobs, and the async arm ran 1.52 in one and 1.66 in the other."
 # Name the exact model you worked on as `model` under `extra`, by its Hub ID: submissions are compared on the same
