@@ -18,8 +18,9 @@ HALO_IMAGE = "public.ecr.aws/whitecircle/halo:hopper-1.3.0"
 VLLM_VERSION = "0.32.0"
 VENV = "/opt/vllm-venv"
 VLLM_ENV = "/opt/halo/vllm_env.sh"
-KIT = "/opt/online_e2e"
-WORKSPACE = "/workspace"
+KIT = os.environ.get("G2_KIT", "/opt/online_e2e")
+WORKSPACE = os.environ.get("G2_WORKSPACE", "/workspace")
+TARGET = os.environ.get("G2_TARGET", "qwen")  # "gemma": the opt-gemma track (HF Jobs, gemma_hfjob_run.py)
 CONFIG = f"{KIT}/qwen3-4b-online-grpo-1gpu.yaml"
 
 MODEL = "Qwen/Qwen3-4B-Instruct-2507"
@@ -35,6 +36,18 @@ HEADS = {
 DRAFT_TOKENS = 3
 PORT = 8000
 SERVER_ARGS = ["--gpu-memory-utilization", "0.85", "--max-model-len", "2048"]
+DRAFT_METHOD = "eagle3"
+if TARGET == "gemma":
+    # opt-gemma: Gemma 4 26B-A4B-it and Google's released MTP drafter for it (vLLM 0.32.0's gemma4_mtp proposer). The
+    # task keeps the gpt-oss track's prompt (256) + completion (1024) budget. The trainer renders the prompts with the
+    # pinned effort template, so the server carries the same file (the engine probe compares what each renders).
+    MODEL = "google/gemma-4-26B-A4B-it"
+    MODEL_REV = "4d7ae4984b7db7de8f8457170b3f1a419ee76d52"
+    HEADS = {"assistant": ("google/gemma-4-26B-A4B-it-assistant", "6e5aaaf4c42b98394530b8fda2e95cadd65c151c")}
+    DRAFT_METHOD = "mtp"
+    SERVER_ARGS = ["--gpu-memory-utilization", "0.85",
+                   "--chat-template", f"{WORKSPACE}/jinja-templates/gemma4/gemma4-reasoning-effort.jinja",
+                   "--max-model-len", "2048"]
 # Arms: plain (no draft), frozen (the public head, never pushed), online (the head trained off the critical path,
 # rollout_draft_overlap, and pushed after each policy push), online_inline (trained inside the loss forward, as the
 # 2026-12-04 drift run did).
@@ -94,7 +107,7 @@ SETTINGS = {
 # drafts only through HALO_ROLLOUT_DRAFT (the base ignores it) and against a drafting server. Arms of the entry
 # setting: plain = base tree + plain server, frozen = base tree + drafting server (vLLM drafts with the public head,
 # nothing trains or pushes it), online = head tree + drafting server + HALO_ROLLOUT_DRAFT.
-BASE = "/base"
+BASE = os.environ.get("G2_BASE", "/base")
 ENTRY_CONFIG = "scripts/benchmarks/rollout_draft/configs/qwen3-4b-online-grpo.yaml"
 ENTRY_DRAFT = "scripts/benchmarks/rollout_draft/configs/qwen3-4b-online-draft.yaml"
 # "go drift proof" (Ben, 2026-12-04): one long online run on a task the policy really learns, then the replay at
@@ -207,6 +220,20 @@ SETTINGS["headline"] = {**_LONG12, "arms": ("plain", "online_custom_async"), "ro
 SETTINGS["ablation"] = {**_LONG12, "arms": ("frozen_public", "online_public", "online_custom_sync"), "rounds": 4,
                         "step_s": 9.5,
                         "judge_pairs": (("frozen_public", "online_public"), ("online_public", "online_custom_sync"))}
+# opt-gemma (HF Jobs h200x2: GPU 0 the vLLM server, GPU 1 the LoRA trainer; gemma_hfjob_run.py). One config for every arm.
+_GCFG = "scripts/benchmarks/rollout_draft/configs"
+GEMMA_CONFIG = f"{_GCFG}/gemma4-26b-a4b-online-grpo-lora12.yaml"
+GEMMA_ARM_SPECS = {
+    "plain": {"tree": "base", "draft": None, "server": None},
+    "async_only": {"tree": "head", "draft": f"{_GCFG}/gemma4-26b-a4b-online-async-only.yaml", "server": None},
+    "mtp_async": {"tree": "head", "draft": f"{_GCFG}/gemma4-26b-a4b-online-draft-async.yaml", "server": "assistant"},
+}
+# step_s / overhead_s are placeholders until the smoke measures them.
+_GEM = {**SETTINGS["entry_long"], "entry_config": GEMMA_CONFIG, "arm_specs": GEMMA_ARM_SPECS, "head": "assistant",
+        "policy_lr": 1e-5, "server_max_len": 2048, "overhead_s": 330, "step_s": 20.0, "push_every": 1}
+SETTINGS["gemma_smoke"] = {**_GEM, "steps": 4, "rounds": 1, "arms": ("mtp_async", "plain"),
+                           "sequence": (("mtp_async", 1), ("plain", 1)), "max_steps_override": True,
+                           "cap_min": 30, "judge_pairs": ()}
 COLD_MIN = 5  # container start, image from cache, model + head prefetch
 
 
@@ -299,7 +326,7 @@ VENV_DONE = f"{VENV}/.online_e2e_built"
 
 def draft_spec(head: str) -> dict:
     model, rev = HEADS[head]
-    spec = {"method": "eagle3", "model": model, "num_speculative_tokens": DRAFT_TOKENS}
+    spec = {"method": DRAFT_METHOD, "model": model, "num_speculative_tokens": DRAFT_TOKENS}
     if rev:
         spec["revision"] = rev
     return spec
@@ -309,7 +336,7 @@ def arm_overrides(arm: str, head: str, draft_lr: float) -> list[str]:
     if arm == "plain":
         return []
     model, rev = HEADS[head]
-    keys = ["--rollout_draft_method=eagle3", f"--rollout_draft_model={model}", f"--rollout_draft_revision={rev}",
+    keys = [f"--rollout_draft_method={DRAFT_METHOD}", f"--rollout_draft_model={model}", f"--rollout_draft_revision={rev}",
             f"--rollout_draft_tokens={DRAFT_TOKENS}"]
     if arm in ("online", "online_inline"):
         keys += ["--rollout_draft_online=true", f"--rollout_draft_learning_rate={draft_lr:g}"]
