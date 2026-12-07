@@ -1,0 +1,81 @@
+{
+ "plan": {
+  "setting": "gptoss_smoke",
+  "policy_lr": 1e-05,
+  "steps": 4,
+  "rounds": 1,
+  "arms": [
+   "online_public_async",
+   "plain"
+  ],
+  "data": {},
+  "entry": true,
+  "push_every": 2,
+  "step_s": 30.0,
+  "cap_min": 25,
+  "entry_config": "scripts/benchmarks/rollout_draft/configs/gptoss-20b-online-grpo-lora12.yaml",
+  "entry_draft": "scripts/benchmarks/rollout_draft/configs/qwen3-4b-online-draft-long.yaml",
+  "server_max_len": 2048,
+  "overhead_s": 330,
+  "arm_specs": {
+   "plain": {
+    "tree": "base",
+    "draft": null,
+    "server": null
+   },
+   "frozen_public": {
+    "tree": "base",
+    "draft": null,
+    "server": "zhuyksir"
+   },
+   "online_public_sync": {
+    "tree": "head",
+    "draft": "scripts/benchmarks/rollout_draft/configs/gptoss-20b-online-draft-sync.yaml",
+    "server": "zhuyksir"
+   },
+   "online_public_async": {
+    "tree": "head",
+    "draft": "scripts/benchmarks/rollout_draft/configs/gptoss-20b-online-draft-async.yaml",
+    "server": "zhuyksir"
+   }
+  },
+  "head": "zhuyksir",
+  "max_steps_override": true,
+  "judge_pairs": [],
+  "draft_lr": 1e-05,
+  "model": "unsloth/gpt-oss-20b-BF16",
+  "model_rev": "cc89b3e7fd423253264883a80a4fa5abc619649f",
+  "draft": {
+   "method": "eagle3",
+   "model": "zhuyksir/EAGLE3-gpt-oss-20b-bf16",
+   "num_speculative_tokens": 3,
+   "revision": "0f48def8c7b633b5459745c4b11581bcdd8a4b51"
+  }
+ },
+ "dir": "/tmp/g2out/gptoss_smoke-20261207-132744",
+ "elapsed_s": 41.0,
+ "error": null,
+ "kit_verdicts": {},
+ "summary": {
+  "arms": {}
+ },
+ "verdict": {
+  "ALL": true
+ },
+ "runs": {
+  "online_public_async-r1": {
+   "skipped": "234s left, an arm needs ~570s",
+   "rl_metrics_out": "",
+   "acceptance": [],
+   "series": {},
+   "trainer_tail": ""
+  },
+  "plain-r1": {
+   "skipped": "234s left, an arm needs ~570s",
+   "rl_metrics_out": "",
+   "acceptance": [],
+   "series": {},
+   "trainer_tail": ""
+  }
+ }
+}

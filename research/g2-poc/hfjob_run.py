@@ -38,9 +38,10 @@ def sh(cmd: str, timeout: int = 1800) -> int:
 
 
 def stage() -> None:
-    for name in ("head", "base"):
-        shutil.rmtree(f"/work/{name}", ignore_errors=True)
-        shutil.copytree(f"/repo/{name}", f"/work/{name}", symlinks=True)
+    # /repo is a bucket mount: one tarball per tree (thousands of small reads from it are slow), extracted to /work.
+    os.makedirs("/work", exist_ok=True)
+    os.makedirs("/work/base", exist_ok=True)
+    sh("tar -xzf /repo/base.tgz -C /work/base")  # the head tree was extracted by the job command
     h = "/work/head"
     os.makedirs("/work/base/scripts/benchmarks/rollout_draft/configs", exist_ok=True)
     for cfg in glob.glob(f"{h}/scripts/benchmarks/rollout_draft/configs/gptoss-*.yaml"):  # the base tree runs the same file
@@ -86,6 +87,7 @@ def emit_blob(name: str, obj: dict) -> None:
 
 
 def main() -> int:
+    print(f"[hfjob] start {time.strftime('%H:%M:%S')} argv {sys.argv[1:]}", flush=True)
     setting = sys.argv[1]
     cap_min = float(sys.argv[2]) if len(sys.argv) > 2 else None
     stage()
