@@ -23,7 +23,7 @@ if [ "$STAGE_NAME" != smoke ]; then
 fi
 ST=$(mktemp -d /var/tmp/powerhouse/tree-data/gptoss-stage-XXXXXX)
 mkdir -p "$ST/head" "$ST/base"
-(cd "$ROOT" && git ls-files -z | grep -zv '^research/g2-poc/results/' | xargs -0 -I{} cp --parents {} "$ST/head/") || { echo "stage failed"; exit 1; }
+(cd "$ROOT" && git ls-files -z | grep -zv '^research/g2-poc/results/' | tar --null --no-recursion -T - -cf - | tar -x -C "$ST/head") || { echo "stage failed"; exit 1; }
 git -C "$ROOT" archive $BASE_COMMIT | tar -x -C "$ST/base" || { echo "base stage failed"; exit 1; }
 echo "staged $(git -C "$ROOT" rev-parse --short HEAD) (head) and ${BASE_COMMIT:0:8} (base) at $ST: $(du -sh "$ST" | cut -f1)"
 # gate: the harness plan and every arm's server command, in the image on CPU
