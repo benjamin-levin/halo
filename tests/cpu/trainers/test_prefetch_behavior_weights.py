@@ -2,6 +2,7 @@
 across policy versions and are never cloned."""
 
 import types
+from collections import defaultdict
 
 import torch
 
@@ -34,4 +35,13 @@ def test_restore_round_trips_trainable_and_leaves_frozen():
     for p in stub._trainable_parameters():
         assert torch.all(p == 7.0)
     assert torch.equal(stub.model[0].weight, frozen_before)
-    assert all(not torch.equal(t, p) for t, p in zip(trained, stub._trainable_parameters()))
+    assert all(not torch.equal(t, p) for t, p in zip(trained, stub._trainable_parameters(), strict=True))
+
+
+def test_drift_metric_is_mean_and_max_abs_gap_over_loss_tokens():
+    stub = types.SimpleNamespace(_metrics={"train": defaultdict(list)})
+    now = torch.tensor([[0.2, -0.4, 9.0], [0.0, 0.0, 0.0]])
+    mask = torch.tensor([[1.0, 1.0, 0.0], [0.0, 0.0, 0.0]])
+    _TRAINER._record_drift(stub, now, torch.zeros(2, 3), mask)
+    assert abs(stub._metrics["train"]["prefetch/drift_mean"][0] - 0.3) < 1e-6
+    assert abs(stub._metrics["train"]["prefetch/drift_max"][0] - 0.4) < 1e-6

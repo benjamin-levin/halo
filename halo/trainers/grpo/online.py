@@ -345,6 +345,36 @@ class DistributedOnlineGRPOTrainer(
         for live, behavior in zip(self._trainable_parameters(), self._behavior_weights, strict=True):
             live.detach().copy_(behavior)
 
+    _drift_reference: tuple[torch.Tensor, torch.Tensor] | None = None
+
+    def _compute_loss(self, model, inputs):
+        """Under prefetch, the round's old log-probs (the sampling policy's) are kept for the loss forward, which
+        measures how far the trained policy moved from them."""
+        if not (self._prefetch and model.training and "old_per_token_logps" in inputs):
+            return super()._compute_loss(model, inputs)
+        self._drift_reference = (inputs["old_per_token_logps"], inputs["completion_mask"])
+        try:
+            return super()._compute_loss(model, inputs)
+        finally:
+            self._drift_reference = None
+
+    def _get_per_token_logps_and_entropies(self, model, *args, **kwargs):
+        """Logs ``prefetch/drift_mean`` and ``prefetch/drift_max``: mean and max of |log pi_now - log pi_sampling| over
+        loss tokens, the one-step staleness the PPO ratio corrects (the unswapped drift)."""
+        scored = super()._get_per_token_logps_and_entropies(model, *args, **kwargs)
+        reference = self._drift_reference
+        if reference is not None and kwargs.get("compute_entropy") and torch.is_grad_enabled():
+            self._drift_reference = None  # once per micro-batch, whatever else scores with entropy
+            self._record_drift(scored[0].detach(), *reference)
+        return scored
+
+    def _record_drift(self, now: torch.Tensor, old: torch.Tensor, mask: torch.Tensor) -> None:
+        if old.shape != now.shape:
+            return
+        gap = (now - old).abs().float() * mask
+        self._metrics["train"]["prefetch/drift_mean"].append((gap.sum() / mask.sum().clamp(min=1)).item())
+        self._metrics["train"]["prefetch/drift_max"].append(gap.max().item())
+
     def _calculate_rewards(self, *args, **kwargs):
         """Stash TRL's gathered per-function rewards, so the advantage hooks see the full group set."""
         rewards_per_func = super()._calculate_rewards(*args, **kwargs)
