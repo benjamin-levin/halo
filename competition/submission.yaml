@@ -54,11 +54,11 @@ base_commit: "db5cca3f2f529557a50dc9c76d116469dfbbdb32"
 # With a reference row, this is its `compare.py measure` command at one point, or the trainer's launch line of
 # an rl or weight-sync row (README, "Measuring an optimization").
 run:
-  command: "test ! -f scripts/benchmarks/rollout_draft/convert_economize_eagle3.py || test -f /cache/heads/econ-ministral8b/model.safetensors || python scripts/benchmarks/rollout_draft/convert_economize_eagle3.py /cache/heads/econ-ministral8b; HALO_ROLLOUT_DRAFT=scripts/benchmarks/rollout_draft/configs/ministral3-8b-draft-econ-online-async.yaml torchrun --standalone --nproc_per_node=1 scripts/training/grpo/online.py scripts/benchmarks/rollout_draft/configs/ministral3-8b-online-grpo-lora12.yaml --output_dir=<empty dir>"       # ONE command that reproduces your result
+  command: "test ! -f scripts/benchmarks/rollout_draft/convert_economize_eagle3.py || test -f /tmp/halo-heads/econ-ministral8b/model.safetensors || python scripts/benchmarks/rollout_draft/convert_economize_eagle3.py /tmp/halo-heads/econ-ministral8b; HALO_ROLLOUT_DRAFT=scripts/benchmarks/rollout_draft/configs/ministral3-8b-draft-econ-online-async.yaml torchrun --standalone --nproc_per_node=1 scripts/training/grpo/online.py scripts/benchmarks/rollout_draft/configs/ministral3-8b-online-grpo-lora12.yaml --output_dir=<empty dir>"       # ONE command that reproduces your result
   config: "scripts/benchmarks/rollout_draft/configs/ministral3-8b-online-grpo-lora12.yaml"        # path of the configuration it uses, if any
   gpus: 2           # GPUs it needs, 1 to 8, on one node
   hardware: "H100"      # GPU type you measured on: H100 | H200 | B200 | B300 | RTX 6000 PRO. You are ranked per type.
-  minutes: 8     # how long the command takes on that hardware
+  minutes: 7     # how long the command takes on that hardware
 
 # ------------------------------------------------------------------------------------------------------------
 # 3. What you measured                                                                          (every track)
@@ -70,20 +70,20 @@ run:
 result:
   metric: "trained samples per second per GPU (rl_metrics.py grpo-online, steps 3 to 12, trainer and server GPUs)"        # what you measured, for example "tokens per second per GPU" or "task success"
   unit: "samples/s/GPU"
-  baseline: 0.3438    # headline number WITHOUT your change (base commit, or the base model)
-  value: 0.7961       # the same WITH it
+  baseline: 0.3575    # headline number WITHOUT your change (base commit, or the base model)
+  value: 0.8534       # the same WITH it
   repeats: 3     # how many times you measured each side. At least 3.
   seed: 42
-  conditions: "mistralai/Ministral-3-8B-Instruct-2512-BF16 @ fb3313d2, online GRPO with LoRA (r 32, alpha 64, the seven text-tower projections, lr 1e-5) on DAPO-Math-17k, 1 trainer H100 + 1 vLLM 0.32.0 server H100, 16 completions a step (4 prompts x 4), max_completion_length 2048, temperature 1, 12 steps, measured 3 to 12; medians of 3 launches a side, a fresh server per launch, one container, interleaved. Baseline: base commit, plain server. Value: this commit with HALO_ROLLOUT_DRAFT (online EAGLE-3 head + rollout_draft_prefetch), server drafting 3 tokens with the converted economize head. Kit judge (judging.judge_rl_point): speedup 2.316, noise margin 0.024; workload, logprob_gap and generation_length pass; reward FAILS (head median 0.119 below the base floor 0.125) from the one-step prompt shift of prefetch: async steps 3-12 train plain's batches 2-11, whose plain reward is 0.108 against async's 0.106."    # anything else that fixes the measurement: batch size, context length, sampling settings
+  conditions: "mistralai/Ministral-3-8B-Instruct-2512-BF16 @ fb3313d2, online GRPO with LoRA (r 32, alpha 64, the seven text-tower projections, lr 1e-5) on DAPO-Math-17k, 1 trainer H100 + 1 vLLM 0.32.0 server H100, 16 completions a step (4 prompts x 4), max_completion_length 2048, temperature 1, 12 steps, measured 3 to 12; medians of 3 launches a side, a fresh server per launch, one container, interleaved. Baseline: base commit, plain server. Value: this commit with HALO_ROLLOUT_DRAFT (online EAGLE-3 head + rollout_draft_prefetch, each step training its own batch), server drafting 3 tokens with the converted economize head. Kit judge (judging.judge_rl_point): speedup 2.387, noise margin 0.010; workload, reward (0.156 vs floor 0.149), logprob_gap (0.00551 vs ceiling 0.00632) and generation_length (1986 vs floor 1860) pass."    # anything else that fixes the measurement: batch size, context length, sampling settings
   # Every point you measured, slowdowns included, and every point your category requires. A submission that
   # leaves one out isn't judged. For SFT step time the required points are sequence lengths 1k, 2k, 4k, 8k,
   # 16k and 32k, each at batch size 1 and at the largest batch that fits. Long-context work also needs 64k
   # and 128k.
   points:
-    - {label: "online draft + async vs base, plain server (headline, medians)", baseline: 0.3438, value: 0.7961}
-    - {label: "ablation: base commit with the drafting server (frozen public head) vs base, plain server (means)", baseline: 0.3448, value: 0.5036}
+    - {label: "online draft + async vs base, plain server (headline, medians)", baseline: 0.3575, value: 0.8534}
+    - {label: "ablation: base commit with the drafting server (frozen public head) vs base, plain server (means; plain from the headline job)", baseline: 0.3576, value: 0.5036}
     - {label: "ablation: online draft, sync vs frozen head (means; kit speedup 1.000, all checks pass)", baseline: 0.5036, value: 0.5060}
-    - {label: "ablation: online draft + async vs online draft, sync (means)", baseline: 0.5060, value: 0.7989}
+    - {label: "ablation: online draft + async vs online draft, sync (means; async from the headline job)", baseline: 0.5060, value: 0.8567}
                     # - {label: "seq 4k, batch 1", baseline: 41200, value: 48900}
 
 # ------------------------------------------------------------------------------------------------------------
@@ -125,7 +125,7 @@ finetune:
 # Every platform you list must also be in the "Platforms used" section of your writeup: what ran where, how
 # much, and why. A platform you don't disclose there can't count toward its partner's track.
 partner:
-  used: "Modal: every GPU run of this track (2x H100 containers): a 4-step smoke, the headline and the ablation, $13.81 in all."          # which partner platforms you used, and for what
+  used: "Modal: every GPU run of this track (2x H100 containers): a 4-step smoke, two headlines (before and after the prefetch batch-shift fix) and the ablation, $19.50 in all."          # which partner platforms you used, and for what
   url: ""           # where to look at what you built, for example a demo
   video: ""
 
@@ -160,10 +160,10 @@ writeup: ""         # address of your writeup on your HuggingFace Space or on Lo
                     # are out. Cover: what you did and why, method, results, how to
                     # reproduce, third-party materials, your team lead (Team lead: @your-github-handle), and
                     # a "Platforms used" section.
-artifacts: ["research/g2-poc/RESULTS-ministral.md", "research/g2-poc/results/ministral-headline/", "research/g2-poc/results/ministral-ablation/", "research/g2-poc/results/ministral-smoke/"]       # paths with logs, traces or profiles
+artifacts: ["research/g2-poc/RESULTS-ministral.md", "research/g2-poc/results/ministral-headline-v2/", "research/g2-poc/results/ministral-headline/", "research/g2-poc/results/ministral-ablation/", "research/g2-poc/results/ministral-smoke/"]       # paths with logs, traces or profiles
 agents: [{name: "Claude Code", model: "claude-opus-5-5"}, {name: "Claude Code (Sonnet subagents)", model: "claude-sonnet-5-5"}, {name: "OpenAI", model: "GPT-6 Astra"}, {name: "OpenAI", model: "Sol 6.2"}]          # TODO Ben: confirm names/format of the OpenAI entries
-notes: "No reference row covers online GRPO on Ministral 3 (the opt-mistral rows are Mistral Small 4), so this is a benchmark of our own (README, Measuring an optimization). The server starts fresh per launch beside the trainer: vllm serve mistralai/Ministral-3-8B-Instruct-2512-BF16 --revision fb3313d27dd71163eb24636a1845883489b542f2 --port 8000 --dtype auto --weight-transfer-config '{\"backend\": \"nccl\"}' --moe-backend triton --return-tokens-as-token-ids --logprobs-mode processed_logprobs --no-enable-prefix-caching --gpu-memory-utilization 0.85 --max-model-len 4096 --config-format hf --load-format hf --tokenizer-mode hf, plus on the head side --speculative-config '{\"method\": \"eagle3\", \"model\": \"/cache/heads/econ-ministral8b\", \"num_speculative_tokens\": 3}' (the directory the run.command's converter writes; a writable /cache is assumed). The base checkout runs the same config file, copied in unchanged (every key exists at base_commit), skips the converter (absent there) and ignores HALO_ROLLOUT_DRAFT. Score each launch with the base checkout's rl_metrics.py grpo-online --gpus 2. research/g2-poc/g2_poc.py --setting ministral_headline runs all of it in one container. Unswapped one-step drift |log pi_t - log pi_(t-1)| 0.0050 nats beside the 0.0059 engine gap."           # free form: anything else the judges should know
-limitations: "The kit's reward check fails on this window from the one-step prompt shift of prefetch (each step trains the previous step's batch; with 4 prompts a step the window's easiest batch, plain's step 12, never enters async's window); the shift-matched rewards agree (0.108 vs 0.106). Online draft training adds no measurable speed in 12 LoRA steps (acceptance 2.40 to 2.43): the speedup is the public head (1.46x, a server flag the base commit already runs) times our async overlap (1.58x). Plain and async come from one job, frozen and online sync from a second concurrent job. One model, task and GPU type; vLLM only."     # free form: where it does not help, what it costs, what you did not test
+notes: "No reference row covers online GRPO on Ministral 3 (the opt-mistral rows are Mistral Small 4), so this is a benchmark of our own (README, Measuring an optimization). The server starts fresh per launch beside the trainer: vllm serve mistralai/Ministral-3-8B-Instruct-2512-BF16 --revision fb3313d27dd71163eb24636a1845883489b542f2 --port 8000 --dtype auto --weight-transfer-config '{\"backend\": \"nccl\"}' --moe-backend triton --return-tokens-as-token-ids --logprobs-mode processed_logprobs --no-enable-prefix-caching --gpu-memory-utilization 0.85 --max-model-len 4096 --config-format hf --load-format hf --tokenizer-mode hf, plus on the head side --speculative-config '{\"method\": \"eagle3\", \"model\": \"/tmp/halo-heads/econ-ministral8b\", \"num_speculative_tokens\": 3}' (the directory the run.command's converter writes under /tmp, so nothing outside the checkout and /tmp needs to be writable; the server reads it from the same host path). The base checkout runs the same config file, copied in unchanged (every key exists at base_commit), skips the converter (absent there) and ignores HALO_ROLLOUT_DRAFT. Score each launch with the base checkout's rl_metrics.py grpo-online --gpus 2. research/g2-poc/g2_poc.py --setting ministral_headline runs all of it in one container. Unswapped one-step drift |log pi_t - log pi_(t-1)| (prefetch/drift_mean, steps 3-12) 0.0053 nats, max 0.0077, beside the 0.0055 engine gap."           # free form: anything else the judges should know
+limitations: "Online draft training adds no measurable speed in 12 LoRA steps (acceptance 2.40 to 2.43): the speedup is the public head (1.41x, a server flag the base commit already runs) times our async overlap (1.69x). Plain and async come from one job, frozen and online sync from a second job; plain differed 3.7% between two jobs. Async trains on rounds one policy version stale (drift 0.0053 nats), corrected by the clipped PPO ratio. One model, task and GPU type; vLLM only."     # free form: where it does not help, what it costs, what you did not test
 # Name the exact model you worked on as `model` under `extra`, by its Hub ID: submissions are compared on the same
 # model and GPU type. If you measured with a reference row, also name it as `reference_row`.
 # Every value under `extra` is a quoted string.

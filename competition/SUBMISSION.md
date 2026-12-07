@@ -39,23 +39,22 @@ Setup:
 - 16 completions a step, up to 2048 tokens, 12 steps, measured over steps 3 to 12, seed 42.
 - Medians of 3 interleaved launches a side.
 
-Trained samples/s per GPU went from 0.3438 (base, plain server) to 0.7961 (this commit). The kit's judge reads a
-speedup of 2.316 with a noise margin of 0.024. The workload, logprob gap and generation length checks pass. The reward
-check fails, with the head median at 0.119 against the base floor of 0.125.
+Trained samples/s per GPU went from 0.3575 (base, plain server) to 0.8534 (this commit). The kit's judge reads a
+speedup of 2.387 with a noise margin of 0.010. All four checks pass: workload, reward (0.156 against a floor of 0.149),
+logprob gap (0.00551 against a ceiling of 0.00632) and generation length (1986 against a floor of 1860).
 
-The reward failure comes from prefetch's one-step prompt shift, not from the policy. Async steps 3 to 12 train on
-plain's batches 2 to 11. On those same batches, plain's reward is 0.108 and async's is 0.106.
+Each async step trains its own batch. The unswapped one-step drift is 0.0053 nats, beside the 0.0055-nat engine gap.
 
-- Online draft + async vs base, plain server (headline, medians): 0.3438 to 0.7961.
-- Ablation, base commit with the drafting server (frozen public head) vs base, plain server (means): 0.3448 to 0.5036.
+- Online draft + async vs base, plain server (headline, medians): 0.3575 to 0.8534.
+- Ablation, base commit with the drafting server (frozen public head) vs base, plain server (means): 0.3576 to 0.5036.
 - Ablation, online draft sync vs frozen head (means; kit speedup 1.000, all checks pass): 0.5036 to 0.5060.
-- Ablation, online draft + async vs online draft sync (means): 0.5060 to 0.7989.
+- Ablation, online draft + async vs online draft sync (means): 0.5060 to 0.8567.
 
 ## How to reproduce
 
 ```bash
-test ! -f scripts/benchmarks/rollout_draft/convert_economize_eagle3.py || test -f /cache/heads/econ-ministral8b/model.safetensors \
-  || python scripts/benchmarks/rollout_draft/convert_economize_eagle3.py /cache/heads/econ-ministral8b; \
+test ! -f scripts/benchmarks/rollout_draft/convert_economize_eagle3.py || test -f /tmp/halo-heads/econ-ministral8b/model.safetensors \
+  || python scripts/benchmarks/rollout_draft/convert_economize_eagle3.py /tmp/halo-heads/econ-ministral8b; \
 HALO_ROLLOUT_DRAFT=scripts/benchmarks/rollout_draft/configs/ministral3-8b-draft-econ-online-async.yaml torchrun \
   --standalone --nproc_per_node=1 scripts/training/grpo/online.py \
   scripts/benchmarks/rollout_draft/configs/ministral3-8b-online-grpo-lora12.yaml --output_dir=<empty dir>
@@ -67,8 +66,11 @@ The run needs 2 H100s:
   `--speculative-config` named there.
 - The trainer on the other GPU.
 
-A launch takes about 7.5 minutes on the base side and 4.7 on ours, server start included. Two launches a side come to
-about 25 minutes.
+A launch takes about 6.5 minutes on the base side and 4 on ours, server start included. Two launches a side come to
+about 23 minutes.
+
+The converter writes the head to `/tmp/halo-heads/econ-ministral8b`, so nothing outside the checkout and `/tmp` needs to
+be writable. The head-side server reads it from that same path.
 
 ## What it builds on
 
@@ -81,12 +83,11 @@ Nothing of other participants. Published work reused:
 
 Third-party data and models: Ministral-3-8B-Instruct-2512 and DAPO-Math-17k.
 
-Honest baseline: the frozen public head, served by vLLM on the base commit, already gives 1.46x over a plain server.
-Our async overlap adds 1.58x on top of it.
+Honest baseline: the frozen public head, served by vLLM on the base commit, already gives 1.41x over a plain server.
+Our async overlap adds 1.69x on top of it.
 
 ## Limits
 
-- The kit's reward check fails from the one-step prompt shift described above.
 - Online draft training adds no measurable speed in 12 LoRA steps: acceptance goes from 2.40 to 2.43.
 - vLLM only. One model, task and GPU type.
 
