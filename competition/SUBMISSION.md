@@ -2,67 +2,50 @@
 
 ## Track
 
-- Track: opt-hf
-- Model: Qwen/Qwen3-4B-Instruct-2507
+- Track: opt-meta
+- Model: meta-models/Muse-Glimmer-30B (rev 1297fd7dfeac4598948a5d15886968435c81c2b7), draft meta-models/Muse-Glimmer-30B-assistant (rev c676cce91658f9568aaf264a416211e2782735b7)
 - Category (optimization tracks): async-rl
-- Reference row (optimization tracks): none; no row covers async RL on the HuggingFace track's models, so a command of
-  our own
-- Best-use tracks: modal
+- Reference row (optimization tracks): none for this setup. The weight-sync row muse-glimmer-30b-weight-sync-fsdp2 (3 B300s, no draft) and Halo's examples/grpo/online/muse_glimmer recipe are the model for it; this benchmark of our own runs on 2 GPUs with a LoRA trainer.
+- Best-use tracks: none claimed (HF Jobs is not a partner track); the Lovable writeup covers the lovable track
 - Team lead: @benjamin-levin
 - Branch of the public fork that holds the final code: <!-- fill with the pushed branch name -->
 
 ## What changed and why
 
-GRPO's rollouts dominate its step. Speculative decoding with an EAGLE-3 head shortens them while sampling the target's
-distribution exactly, and a released head decays as the policy moves. Halo now takes the rollout draft as config
-(`rollout_draft_*`, checked against the server at startup) and trains an online EAGLE-3 head
-(`halo/models/draft/`, `halo/trainers/grpo/rollout/draft_sync.py`) on the hidden states its loss forward computes, while
-the servers generate, pushing it into vLLM's drafter every 4th policy push. With `rollout_draft_prefetch`
-(`halo/trainers/grpo/online.py`) the servers roll round t+1 with the weights of step t while the trainer trains on round t;
-each round is sampled whole by one policy version and scored under it, and the clipped PPO ratio corrects the one-step lag.
-The head, `head-full1`, is our own, trained on this task. `HALO_ROLLOUT_DRAFT` switches it all on from a YAML file, so the
-base commit runs the same launch line.
+GRPO's rollouts are a large part of its step. Speculative decoding shortens them while sampling the target's distribution exactly. Halo takes the rollout draft as config (`rollout_draft_*`, checked against the server at startup). For Muse Glimmer 30B the draft is the release's own DFlash drafter, served 15 tokens deep and frozen; its shared embedding and head follow the policy push. With `rollout_draft_prefetch` (`halo/trainers/grpo/online.py`) the server rolls round t+1 with the weights of step t while the trainer trains on round t; each round is sampled whole by one policy version and scored under it, and the clipped PPO ratio corrects the one-step lag. The policy is a LoRA adapter, sent to the server as a merged full-weight push. `HALO_ROLLOUT_DRAFT` switches the draft on from a YAML file, so the base commit runs the same launch line.
 
 ## Result
 
-Trained samples/s per GPU, 2x H100 on Modal (1 trainer, 1 vLLM 0.32.0 server), Qwen3-4B-Instruct-2507 online GRPO on
-DAPO-Math-17k (en), 16 completions a step capped at 2048 tokens, lr 1e-6, 12 steps measured 3 to 12, seed 42, medians of 5
-interleaved launches a side: 0.5833 (base, plain server) to 1.5219 (this commit), speedup 2.609, noise margin 0.0136. The
-kit's four checks pass (workload, reward, logprob gap, generation length).
+Trained samples/s per GPU, 2x H200 on Hugging Face Jobs (1 trainer, 1 vLLM 0.32.0 server), Muse Glimmer 30B LoRA online GRPO on GSM8K, 16 completions a step capped at 1024 tokens, lr 1e-5, 8 steps measured 3 to 8, seed 42, medians of 3 interleaved launches a side: 0.3075 (base, plain server) to 0.7710 (this commit), speedup 2.507, noise margin 0.024. Kit checks: workload pass, logprob gap pass (0.01066 against a ceiling of 0.01187), generation length pass (506.9 against a floor of 471.9), reward FAIL narrowly (head median 0.708 against a floor of 0.719).
 
-- async online head-full1 vs base, plain server: 0.5833 to 1.5219
-- strictly on-policy (no async) online head-full1 vs base, plain server: 0.5838 to 0.9935 (1.70x; ablation job, means)
-- base commit with the drafting server (frozen public head) vs base: 0.5838 to 0.8800 (means)
-- online public head vs frozen public head: 0.8800 to 0.9172 (means)
-- async online head-full1 vs frozen public head: 0.8800 to 1.5222 (means)
+- async frozen DFlash vs base, plain server: 0.3075 to 0.7710 (medians; means 0.306 to 0.766)
+- drafting server only (no async) vs plain: 0.306 to 0.493 (1.61x, means)
+- async only on a plain server vs plain: 0.306 to 0.484 (1.58x)
+- async + drafter vs drafter alone: 0.493 to 0.749 (1.52x; 2 launches)
 
-Reward means 0.368 (plain) and 0.381 (head) differ by less than one standard error (about 0.017). Of the async steps'
-loss tokens 0.108% are clipped by the PPO ratio on average. Details: `research/g2-poc/RESULTS.md`.
+Details and raw data: `research/g2-poc/RESULTS-glimmer.md`, `research/g2-poc/results/glimmer-*/`.
 
 ## How to reproduce
 
 ```bash
-HALO_ROLLOUT_DRAFT=scripts/benchmarks/rollout_draft/configs/qwen3-4b-online-draft.yaml torchrun --standalone \
+HALO_ROLLOUT_DRAFT=scripts/benchmarks/rollout_draft/configs/glimmer-30b-draft-async.yaml torchrun --standalone \
   --nproc_per_node=1 scripts/training/grpo/online.py \
-  scripts/benchmarks/rollout_draft/configs/qwen3-4b-online-grpo-long12.yaml --output_dir=/tmp/halo-opt-hf-run
+  scripts/benchmarks/rollout_draft/configs/glimmer-30b-online-grpo-lora8.yaml --output_dir=/tmp/halo-opt-meta-run
 ```
 
-A fresh vLLM 0.32.0 server on GPU 0 per launch, the trainer on GPU 1. The two `vllm serve` lines (plain for the base
-commit, with `--speculative-config` for ours, pinned to the revision of `head-full1`) are in `notes` of the manifest.
-About 5 minutes per launch with the server start.
+A fresh vLLM 0.32.0 server on GPU 0 per launch (flags in `notes` of the manifest), the trainer on GPU 1. About 4 minutes per drafting launch and 6 per plain launch. The whole measurement runs as one HF Jobs h200x2 job: `bash research/g2-poc/glimmer_hf.sh headline`.
 
 ## What it builds on
 
-EAGLE-3 (head architecture and training-time-test loss), the public head taobao-mnn/Qwen3-4B-Instruct-2507-Eagle3 (our
-head is fine-tuned from it), SpecForge (chain loss adapted), vLLM 0.32 speculative decoding and its drafter update route,
-TRL's GRPO trainer. Third-party data and models: Qwen3-4B-Instruct-2507, DAPO-Math-17k. Honest baseline: a frozen public
-head served by vLLM on the base commit already gives 1.51x over a plain server; our addition is the online tracking, our
-own head and the async overlap.
+The DFlash drafter released with Muse Glimmer, vLLM 0.32's dflash speculative method, TRL's GRPO trainer. Third-party data and models: meta-models/Muse-Glimmer-30B and its assistant (Apache-2.0), GSM8K.
+
+## Platforms used
+
+Hugging Face Jobs (h200x2, `public.ecr.aws/whitecircle/halo:hopper-1.3.0`): every GPU run of this track, about $15 in total (a smoke, the headline and the ablation). No partner platform is claimed.
 
 ## Limits
 
-The 2.61x includes one-step-stale rollouts, corrected by the clipped ratio; the strictly on-policy gain is 1.70x. One
-model, task and GPU type; vLLM only; one trainer process; the three middle rows come from a separate job.
+The reward check fails narrowly on the headline (see above). Nothing trains the drafter. Rounds are one policy step stale. LoRA only; merged full-weight push each step; 8 steps; one model, task and GPU type; vLLM only; one trainer process. The ablation's async arm ran 2 launches.
 
 ## Acknowledgment
 
