@@ -1,0 +1,60 @@
+volume dir /cache/g2_poc/headline-20261207-054704 elapsed_s 2515.4
+plain-r1 {'steady_wall_s': 138.22473, 'cluster_samples_per_second': 1.15754, 'samples_per_second_per_gpu': 0.57877, 'reward_window_mean': 0.375, 'logprob_gap_window_mean': 0.00856, 'generation_length_window_mean': 1768.95, 'first_sync_s': 0.26019, 'seconds_per_sync': 0.19742, 'parity_probe_nats': 0.0}
+online_custom_async-r1 {'steady_wall_s': 53.4194, 'cluster_samples_per_second': 2.99517, 'samples_per_second_per_gpu': 1.49758, 'reward_window_mean': 0.35, 'logprob_gap_window_mean': 0.00828, 'generation_length_window_mean': 1748.70625, 'first_sync_s': 0.30528, 'seconds_per_sync': 0.20653, 'parity_probe_nats': 0.0}
+plain-r2 {'steady_wall_s': 138.72536, 'cluster_samples_per_second': 1.15336, 'samples_per_second_per_gpu': 0.57668, 'reward_window_mean': 0.3625, 'logprob_gap_window_mean': 0.00835, 'generation_length_window_mean': 1771.05625, 'first_sync_s': 0.25225, 'seconds_per_sync': 0.20405, 'parity_probe_nats': 0.0}
+online_custom_async-r2 {'steady_wall_s': 53.45375, 'cluster_samples_per_second': 2.99324, 'samples_per_second_per_gpu': 1.49662, 'reward_window_mean': 0.36875, 'logprob_gap_window_mean': 0.00845, 'generation_length_window_mean': 1747.5, 'first_sync_s': 0.28953, 'seconds_per_sync': 0.20671, 'parity_probe_nats': 0.0}
+plain-r3 {'steady_wall_s': 138.29855, 'cluster_samples_per_second': 1.15692, 'samples_per_second_per_gpu': 0.57846, 'reward_window_mean': 0.36875, 'logprob_gap_window_mean': 0.00843, 'generation_length_window_mean': 1762.68125, 'first_sync_s': 0.2585, 'seconds_per_sync': 0.20914, 'parity_probe_nats': 0.0}
+online_custom_async-r3 {'steady_wall_s': 53.98713, 'cluster_samples_per_second': 2.96367, 'samples_per_second_per_gpu': 1.48183, 'reward_window_mean': 0.3375, 'logprob_gap_window_mean': 0.00835, 'generation_length_window_mean': 1751.33125, 'first_sync_s': 0.28723, 'seconds_per_sync': 0.21256, 'parity_probe_nats': 0.0}
+plain-r4 {'steady_wall_s': 138.64848, 'cluster_samples_per_second': 1.154, 'samples_per_second_per_gpu': 0.577, 'reward_window_mean': 0.38125, 'logprob_gap_window_mean': 0.00831, 'generation_length_window_mean': 1749.075, 'first_sync_s': 0.22201, 'seconds_per_sync': 0.2071, 'parity_probe_nats': 0.0}
+online_custom_async-r4 {'steady_wall_s': 52.63608, 'cluster_samples_per_second': 3.03974, 'samples_per_second_per_gpu': 1.51987, 'reward_window_mean': 0.375, 'logprob_gap_window_mean': 0.00833, 'generation_length_window_mean': 1730.6125, 'first_sync_s': 0.28764, 'seconds_per_sync': 0.20263, 'parity_probe_nats': 0.0}
+plain-r5 {'steady_wall_s': 137.87006, 'cluster_samples_per_second': 1.16051, 'samples_per_second_per_gpu': 0.58026, 'reward_window_mean': 0.38125, 'logprob_gap_window_mean': 0.00838, 'generation_length_window_mean': 1772.175, 'first_sync_s': 0.20403, 'seconds_per_sync': 0.18728, 'parity_probe_nats': 0.0}
+online_custom_async-r5 {'steady_wall_s': 53.53655, 'cluster_samples_per_second': 2.98861, 'samples_per_second_per_gpu': 1.49431, 'reward_window_mean': 0.375, 'logprob_gap_window_mean': 0.00831, 'generation_length_window_mean': 1752.89375, 'first_sync_s': 0.26713, 'seconds_per_sync': 0.19416, 'parity_probe_nats': 0.0}
+{
+ "online_custom_async vs plain": {
+  "point": "steps 3 to 12",
+  "key": "run",
+  "fit_problems": [],
+  "base_fits": true,
+  "head_fits": true,
+  "base_rate": 0.5784587244163938,
+  "base_repeats": [
+   0.5787676383479966,
+   0.5766789967094317,
+   0.5784587244163938,
+   0.5769987706442323,
+   0.5802564981886101
+  ],
+  "head_rate": 1.4966208601346775,
+  "head_repeats": [
+   1.4975832956941353,
+   1.4966208601346775,
+   1.481834575556862,
+   1.5198699786408791,
+   1.4943062583242295
+  ],
+  "noise_margin": 0.011201080880548836,
+  "within_noise": false,
+  "speedup": 2.5872560944510195,
+  "checks": {
+   "workload": {
+    "pass": true,
+    "repeats": {}
+   },
+   "reward": {
+    "head_median": 0.36875,
+    "lowest_allowed": 0.34249999999999997,
+    "pass": true
+   },
+   "logprob_gap": {
+    "head_median": 0.008327280124649405,
+    "highest_allowed": 0.00939397328067571,
+    "pass": true
+   },
+   "generation_length": {
+    "head_median": 1748.70625,
+    "lowest_allowed": 1660.6275,
+    "pass": true
+   }
+  }
+ }
+}

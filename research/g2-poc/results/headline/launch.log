@@ -1,0 +1,379 @@
+✓ Initialized. View run at 
+https://modal.com/apps/benjamin-levin/main/ap-gwMvHZGeaWxa8y28VH5uSq
+✓ Created objects.
+├── ✓ Uploaded /var/tmp/powerhouse/halo-async/research/g2-poc/g2_poc.py
+├── ✓ Uploaded /var/tmp/powerhouse/halo-async/research/g2-poc/kit
+├── ✓ Uploaded PythonPackage:fastmodal, PythonPackage:fastmodal_multi
+├── ✓ Uploaded /var/tmp/powerhouse/halo-async
+├── ✓ Uploaded /var/tmp/powerhouse/halo-async/research/g2-poc/kit/vllm_env.sh
+├── ✓ Uploaded /home/powerhouse/docker-scratch/online_e2e/base_tree
+├── ✓ Uploaded /var/tmp/powerhouse/halo-async/docker/engine_source_patch.py
+├── ✓ Uploaded /var/tmp/powerhouse/halo-async/docker/nccl_pin.py
+├── ✓ Uploaded /var/tmp/powerhouse/halo-async/uv.lock
+├── ✓ Uploaded 
+│   /var/tmp/powerhouse/halo-async/docker/vllm/patches/patch_vllm_source.py
+├── ✓ Uploaded /var/tmp/powerhouse/halo-async/docker/vllm/verify_image.py
+├── ✓ Uploaded 
+│   /var/tmp/powerhouse/halo-async/docker/vllm/patches/verify_topp_split_guard.p
+│   y
+├── ✓ Uploaded /var/tmp/powerhouse/halo-async/docker/vllm/parity
+├── ✓ Uploaded 
+│   /var/tmp/powerhouse/halo-async/docker/vllm/patches/sitecustomize.py
+├── ✓ Uploaded 
+│   /var/tmp/powerhouse/halo-async/docker/vllm/patches/vllm_layerwise_reload_pat
+│   ch.py
+├── ✓ Uploaded 
+│   /var/tmp/powerhouse/halo-async/docker/vllm/patches/vllm_weight_transfer_rein
+│   it_patch.py
+├── ✓ Uploaded 
+│   /var/tmp/powerhouse/halo-async/docker/vllm/patches/vllm_reasoning_forced_end
+│   _patch.py
+├── ✓ Uploaded 
+│   /var/tmp/powerhouse/halo-async/docker/vllm/patches/vllm_thinking_budget_comp
+│   letion_patch.py
+├── ✓ Uploaded 
+│   /var/tmp/powerhouse/halo-async/docker/vllm/patches/vllm_image_identity_patch
+│   .py
+├── ✓ Uploaded 
+│   /var/tmp/powerhouse/halo-async/docker/vllm/patches/vllm_topp_split_guard_pat
+│   ch.py
+├── ✓ Created Function e2e_ref.
+├── ✓ Created Function e2e_drift.
+├── ✓ Created Function e2e_combo.
+├── ✓ Created Function e2e_gsm_combo.
+├── ✓ Created Function e2e_gsm_stable.
+├── ✓ Created Function e2e_clean_speed.
+├── ✓ Created Function e2e_longdoc.
+├── ✓ Created Function e2e_drift_clean.
+├── ✓ Created Function e2e_drift_proof.
+├── ✓ Created Function e2e_replay.
+├── ✓ Created Function e2e_entry.
+├── ✓ Created Function e2e_entry_fix.
+├── ✓ Created Function e2e_entry_full.
+├── ✓ Created Function e2e_entry_long.
+├── ✓ Created Function e2e_entry_long_plain.
+├── ✓ Created Function e2e_entry_long_async.
+├── ✓ Created Function e2e_headline.
+├── ✓ Created Function e2e_ablation.
+├── ✓ Created Function e2e_entry_long_smoke.
+├── ✓ Created Function e2e_combo_fill.
+└── ✓ Created Function probe_remote.
+{
+ "setting": "headline",
+ "policy_lr": 1e-06,
+ "steps": 12,
+ "rounds": 5,
+ "arms": [
+  "plain",
+  "online_custom_async"
+ ],
+ "data": {},
+ "entry": true,
+ "push_every": 4,
+ "step_s": 10.2,
+ "cap_min": 55,
+ "entry_config": "scripts/benchmarks/rollout_draft/configs/qwen3-4b-online-grpo-long12.yaml",
+ "entry_draft": "scripts/benchmarks/rollout_draft/configs/qwen3-4b-online-draft-long.yaml",
+ "server_max_len": 4096,
+ "overhead_s": 125,
+ "arm_specs": {
+  "plain": {
+   "tree": "base",
+   "draft": null,
+   "server": null
+  },
+  "frozen_public": {
+   "tree": "base",
+   "draft": null,
+   "server": "taobao"
+  },
+  "online_public": {
+   "tree": "head",
+   "draft": "scripts/benchmarks/rollout_draft/configs/qwen3-4b-online-draft-long.yaml",
+   "server": "taobao"
+  },
+  "online_custom_sync": {
+   "tree": "head",
+   "draft": "scripts/benchmarks/rollout_draft/configs/qwen3-4b-online-draft-long12-custom-sync.yaml",
+   "server": "full1"
+  },
+  "online_custom_async": {
+   "tree": "head",
+   "draft": "scripts/benchmarks/rollout_draft/configs/qwen3-4b-online-draft-long12-custom-async.yaml",
+   "server": "full1"
+  }
+ },
+ "head": "taobao",
+ "judge_pairs": [
+  [
+   "plain",
+   "online_custom_async"
+  ]
+ ],
+ "draft_lr": 1e-05,
+ "model": "Qwen/Qwen3-4B-Instruct-2507",
+ "model_rev": "cdbee75f17c01a7cc42f958dc650907174af0554",
+ "draft": {
+  "method": "eagle3",
+  "model": "taobao-mnn/Qwen3-4B-Instruct-2507-Eagle3",
+  "num_speculative_tokens": 3,
+  "revision": "75313dfbc1b77b356c9315e6533d5b05a523dc34"
+ }
+}
+sequence: plain-r1 online_custom_async-r1 plain-r2 online_custom_async-r2 plain-r3 online_custom_async-r3 plain-r4 online_custom_async-r4 plain-r5 online_custom_async-r5
+[plain] server:  /opt/halo/vllm_env.sh vllm serve Qwen/Qwen3-4B-Instruct-2507 --port 8000 --dtype auto --weight-transfer-config '{"backend": "nccl"}' --moe-backend triton --return-tokens-as-token-ids --logprobs-mode processed_logprobs --no-enable-prefix-caching --gpu-memory-utilization 0.85 --max-model-len 4096 --revision cdbee75f17c01a7cc42f958dc650907174af0554
+[plain] trainer: (cd /base)  torchrun --standalone --nproc_per_node=1 scripts/training/grpo/online.py scripts/benchmarks/rollout_draft/configs/qwen3-4b-online-grpo-long12.yaml '--output_dir=/cache/g2_poc/<stamp>/plain/run'
+[online_custom_async] server:  /opt/halo/vllm_env.sh vllm serve Qwen/Qwen3-4B-Instruct-2507 --port 8000 --dtype auto --weight-transfer-config '{"backend": "nccl"}' --moe-backend triton --return-tokens-as-token-ids --logprobs-mode processed_logprobs --no-enable-prefix-caching --gpu-memory-utilization 0.85 --max-model-len 4096 --revision cdbee75f17c01a7cc42f958dc650907174af0554 --speculative-config '{"method": "eagle3", "model": "/cache/heads/head-full1", "num_speculative_tokens": 3}'
+[online_custom_async] trainer: (cd /workspace) HALO_ROLLOUT_DRAFT=scripts/benchmarks/rollout_draft/configs/qwen3-4b-online-draft-long12-custom-async.yaml torchrun --standalone --nproc_per_node=1 scripts/training/grpo/online.py scripts/benchmarks/rollout_draft/configs/qwen3-4b-online-grpo-long12.yaml '--output_dir=/cache/g2_poc/<stamp>/online_custom_async/run'
+expected: ~46 min -> ~$7.64; worst case (hard timeout) 55 min -> $9.09  (2x H100 + 12 cores + 96 GiB at $9.92/h)
+{"gpus": 0, "topo": 255, "shm": 0, "cpu": 0, "trainer": 0, "server": 0, "prefetch": 0}
+=== plain-r1 (3143s left)
+[plain-r1] server: /opt/halo/vllm_env.sh vllm serve Qwen/Qwen3-4B-Instruct-2507 --port 8000 --dtype auto --weight-transfer-config '{"backend": "nccl"}' --moe-backend triton --return-tokens-as-token-ids --logprobs-mode processed_logprobs --no-enable-prefix-caching --gpu-memory-utilization 0.85 --max-model-len 4096 --revision cdbee75f17c01a7cc42f958dc650907174af0554
+[plain-r1] trainer: torchrun --standalone --nproc_per_node=1 scripts/training/grpo/online.py scripts/benchmarks/rollout_draft/configs/qwen3-4b-online-grpo-long12.yaml --output_dir=/cache/g2_poc/headline-20261207-054704/plain-r1/run
+=== online_custom_async-r1 (2791s left)
+[online_custom_async-r1] server: /opt/halo/vllm_env.sh vllm serve Qwen/Qwen3-4B-Instruct-2507 --port 8000 --dtype auto --weight-transfer-config '{"backend": "nccl"}' --moe-backend triton --return-tokens-as-token-ids --logprobs-mode processed_logprobs --no-enable-prefix-caching --gpu-memory-utilization 0.85 --max-model-len 4096 --revision cdbee75f17c01a7cc42f958dc650907174af0554 --speculative-config '{"method": "eagle3", "model": "/cache/heads/head-full1", "num_speculative_tokens": 3}'
+[online_custom_async-r1] trainer: torchrun --standalone --nproc_per_node=1 scripts/training/grpo/online.py scripts/benchmarks/rollout_draft/configs/qwen3-4b-online-grpo-long12.yaml --output_dir=/cache/g2_poc/headline-20261207-054704/online_custom_async-r1/run
+=== plain-r2 (2523s left)
+[plain-r2] server: /opt/halo/vllm_env.sh vllm serve Qwen/Qwen3-4B-Instruct-2507 --port 8000 --dtype auto --weight-transfer-config '{"backend": "nccl"}' --moe-backend triton --return-tokens-as-token-ids --logprobs-mode processed_logprobs --no-enable-prefix-caching --gpu-memory-utilization 0.85 --max-model-len 4096 --revision cdbee75f17c01a7cc42f958dc650907174af0554
+[plain-r2] trainer: torchrun --standalone --nproc_per_node=1 scripts/training/grpo/online.py scripts/benchmarks/rollout_draft/configs/qwen3-4b-online-grpo-long12.yaml --output_dir=/cache/g2_poc/headline-20261207-054704/plain-r2/run
+=== online_custom_async-r2 (2239s left)
+[online_custom_async-r2] server: /opt/halo/vllm_env.sh vllm serve Qwen/Qwen3-4B-Instruct-2507 --port 8000 --dtype auto --weight-transfer-config '{"backend": "nccl"}' --moe-backend triton --return-tokens-as-token-ids --logprobs-mode processed_logprobs --no-enable-prefix-caching --gpu-memory-utilization 0.85 --max-model-len 4096 --revision cdbee75f17c01a7cc42f958dc650907174af0554 --speculative-config '{"method": "eagle3", "model": "/cache/heads/head-full1", "num_speculative_tokens": 3}'
+[online_custom_async-r2] trainer: torchrun --standalone --nproc_per_node=1 scripts/training/grpo/online.py scripts/benchmarks/rollout_draft/configs/qwen3-4b-online-grpo-long12.yaml --output_dir=/cache/g2_poc/headline-20261207-054704/online_custom_async-r2/run
+=== plain-r3 (2048s left)
+[plain-r3] server: /opt/halo/vllm_env.sh vllm serve Qwen/Qwen3-4B-Instruct-2507 --port 8000 --dtype auto --weight-transfer-config '{"backend": "nccl"}' --moe-backend triton --return-tokens-as-token-ids --logprobs-mode processed_logprobs --no-enable-prefix-caching --gpu-memory-utilization 0.85 --max-model-len 4096 --revision cdbee75f17c01a7cc42f958dc650907174af0554
+[plain-r3] trainer: torchrun --standalone --nproc_per_node=1 scripts/training/grpo/online.py scripts/benchmarks/rollout_draft/configs/qwen3-4b-online-grpo-long12.yaml --output_dir=/cache/g2_poc/headline-20261207-054704/plain-r3/run
+=== online_custom_async-r3 (1766s left)
+[online_custom_async-r3] server: /opt/halo/vllm_env.sh vllm serve Qwen/Qwen3-4B-Instruct-2507 --port 8000 --dtype auto --weight-transfer-config '{"backend": "nccl"}' --moe-backend triton --return-tokens-as-token-ids --logprobs-mode processed_logprobs --no-enable-prefix-caching --gpu-memory-utilization 0.85 --max-model-len 4096 --revision cdbee75f17c01a7cc42f958dc650907174af0554 --speculative-config '{"method": "eagle3", "model": "/cache/heads/head-full1", "num_speculative_tokens": 3}'
+[online_custom_async-r3] trainer: torchrun --standalone --nproc_per_node=1 scripts/training/grpo/online.py scripts/benchmarks/rollout_draft/configs/qwen3-4b-online-grpo-long12.yaml --output_dir=/cache/g2_poc/headline-20261207-054704/online_custom_async-r3/run
+=== plain-r4 (1573s left)
+[plain-r4] server: /opt/halo/vllm_env.sh vllm serve Qwen/Qwen3-4B-Instruct-2507 --port 8000 --dtype auto --weight-transfer-config '{"backend": "nccl"}' --moe-backend triton --return-tokens-as-token-ids --logprobs-mode processed_logprobs --no-enable-prefix-caching --gpu-memory-utilization 0.85 --max-model-len 4096 --revision cdbee75f17c01a7cc42f958dc650907174af0554
+[plain-r4] trainer: torchrun --standalone --nproc_per_node=1 scripts/training/grpo/online.py scripts/benchmarks/rollout_draft/configs/qwen3-4b-online-grpo-long12.yaml --output_dir=/cache/g2_poc/headline-20261207-054704/plain-r4/run
+=== online_custom_async-r4 (1285s left)
+[online_custom_async-r4] server: /opt/halo/vllm_env.sh vllm serve Qwen/Qwen3-4B-Instruct-2507 --port 8000 --dtype auto --weight-transfer-config '{"backend": "nccl"}' --moe-backend triton --return-tokens-as-token-ids --logprobs-mode processed_logprobs --no-enable-prefix-caching --gpu-memory-utilization 0.85 --max-model-len 4096 --revision cdbee75f17c01a7cc42f958dc650907174af0554 --speculative-config '{"method": "eagle3", "model": "/cache/heads/head-full1", "num_speculative_tokens": 3}'
+[online_custom_async-r4] trainer: torchrun --standalone --nproc_per_node=1 scripts/training/grpo/online.py scripts/benchmarks/rollout_draft/configs/qwen3-4b-online-grpo-long12.yaml --output_dir=/cache/g2_poc/headline-20261207-054704/online_custom_async-r4/run
+=== plain-r5 (1095s left)
+[plain-r5] server: /opt/halo/vllm_env.sh vllm serve Qwen/Qwen3-4B-Instruct-2507 --port 8000 --dtype auto --weight-transfer-config '{"backend": "nccl"}' --moe-backend triton --return-tokens-as-token-ids --logprobs-mode processed_logprobs --no-enable-prefix-caching --gpu-memory-utilization 0.85 --max-model-len 4096 --revision cdbee75f17c01a7cc42f958dc650907174af0554
+[plain-r5] trainer: torchrun --standalone --nproc_per_node=1 scripts/training/grpo/online.py scripts/benchmarks/rollout_draft/configs/qwen3-4b-online-grpo-long12.yaml --output_dir=/cache/g2_poc/headline-20261207-054704/plain-r5/run
+=== online_custom_async-r5 (822s left)
+[online_custom_async-r5] server: /opt/halo/vllm_env.sh vllm serve Qwen/Qwen3-4B-Instruct-2507 --port 8000 --dtype auto --weight-transfer-config '{"backend": "nccl"}' --moe-backend triton --return-tokens-as-token-ids --logprobs-mode processed_logprobs --no-enable-prefix-caching --gpu-memory-utilization 0.85 --max-model-len 4096 --revision cdbee75f17c01a7cc42f958dc650907174af0554 --speculative-config '{"method": "eagle3", "model": "/cache/heads/head-full1", "num_speculative_tokens": 3}'
+[online_custom_async-r5] trainer: torchrun --standalone --nproc_per_node=1 scripts/training/grpo/online.py scripts/benchmarks/rollout_draft/configs/qwen3-4b-online-grpo-long12.yaml --output_dir=/cache/g2_poc/headline-20261207-054704/online_custom_async-r5/run
+[cost] g2-poc headline head=taobao lr=1e-05: 42.1 min on 2xH100, about $6.95 (upper bound, ok)
+== plain (plain-r1, plain-r2, plain-r3, plain-r4, plain-r5)
+  samples_per_second_per_gpu       0.5782 [0.5764, 0.58]
+  trained_tokens_per_s_per_gpu     1020 [1012, 1029]
+  step_ms_per_generated_token      0.49 [0.4858, 0.4942]
+  rollout_ms_per_decode_step       5.24 [5.199, 5.28]
+  rollout_ms_per_generated_token   0.38 [0.3748, 0.3853]
+  generation_length_window_mean    1765 [1753, 1777]
+  clipped_ratio_window_mean        0.6362 [0.6086, 0.6639]
+  loss_forward_per_step            0.6562 [0.597, 0.7154]
+  sync_per_step                    0.2017 [0.1909, 0.2124]
+  logprob_gap_window_mean          0.008406 [0.008288, 0.008523]
+  reward_window_mean               0.3737 [0.3636, 0.3839]
+== online_custom_async (online_custom_async-r1, online_custom_async-r2, online_custom_async-r3, online_custom_async-r4, online_custom_async-r5)
+  samples_per_second_per_gpu       1.498 [1.481, 1.515]
+  trained_tokens_per_s_per_gpu     2616 [2600, 2632]
+  step_ms_per_generated_token      0.1911 [0.19, 0.1923]
+  rollout_ms_per_decode_step       1.092 [1.048, 1.136]
+  rollout_ms_per_generated_token   0.08001 [0.0771, 0.08293]
+  generation_length_window_mean    1746 [1735, 1757]
+  clipped_ratio_window_mean        0.635 [0.6209, 0.6491]
+  loss_forward_per_step            0.6076 [0.5624, 0.6527]
+  sync_per_step                    0.2117 [0.2038, 0.2196]
+  logprob_gap_window_mean          0.008343 [0.00826, 0.008426]
+  reward_window_mean               0.3612 [0.3404, 0.3821]
+  acceptance slope / version         +0.0040 [-0.0019, +0.0099]  (mean 2.860, n=60)
+online_custom_async vs plain: trained_tokens_per_s_per_gpu: 2.5634
+online_custom_async vs plain: samples_per_second_per_gpu: 2.5907
+online_custom_async vs plain: rollout_ms_per_decode_step: 4.7998
+online_custom_async vs plain: step_ms_per_generated_token: 2.5634
+{
+ "verdict": {
+  "plain-r1: all 12 steps": {
+   "pass": true,
+   "rc": 0,
+   "steps": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ]
+  },
+  "online_custom_async-r1: all 12 steps": {
+   "pass": true,
+   "rc": 0,
+   "steps": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ]
+  },
+  "plain-r2: all 12 steps": {
+   "pass": true,
+   "rc": 0,
+   "steps": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ]
+  },
+  "online_custom_async-r2: all 12 steps": {
+   "pass": true,
+   "rc": 0,
+   "steps": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ]
+  },
+  "plain-r3: all 12 steps": {
+   "pass": true,
+   "rc": 0,
+   "steps": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ]
+  },
+  "online_custom_async-r3: all 12 steps": {
+   "pass": true,
+   "rc": 0,
+   "steps": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ]
+  },
+  "plain-r4: all 12 steps": {
+   "pass": true,
+   "rc": 0,
+   "steps": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ]
+  },
+  "online_custom_async-r4: all 12 steps": {
+   "pass": true,
+   "rc": 0,
+   "steps": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ]
+  },
+  "plain-r5: all 12 steps": {
+   "pass": true,
+   "rc": 0,
+   "steps": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ]
+  },
+  "online_custom_async-r5: all 12 steps": {
+   "pass": true,
+   "rc": 0,
+   "steps": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ]
+  },
+  "ALL": true
+ }
+}
+KIT online_custom_async vs plain: base 0.5785 head 1.4966 speedup 2.587 margin 0.011 checks {"workload": true, "reward": true, "logprob_gap": true, "generation_length": true}
+saved /var/tmp/powerhouse/halo-async/research/g2-poc/g2_poc_headline_result_20261207-012901.json | volume dir /cache/g2_poc/headline-20261207-054704
+Stopping app - local entrypoint completed.
+✓ App completed. View run at 
+https://modal.com/apps/benjamin-levin/main/ap-gwMvHZGeaWxa8y28VH5uSq

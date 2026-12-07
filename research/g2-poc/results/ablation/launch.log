@@ -1,0 +1,302 @@
+✓ Initialized. View run at 
+https://modal.com/apps/benjamin-levin/main/ap-atZPTIrcpVa3ZjlfwSa6ym
+✓ Created objects.
+├── ✓ Uploaded /var/tmp/powerhouse/halo-async/research/g2-poc/g2_poc.py
+├── ✓ Uploaded /var/tmp/powerhouse/halo-async/research/g2-poc/kit
+├── ✓ Uploaded PythonPackage:fastmodal, PythonPackage:fastmodal_multi
+├── ✓ Uploaded /var/tmp/powerhouse/halo-async
+├── ✓ Uploaded /var/tmp/powerhouse/halo-async/research/g2-poc/kit/vllm_env.sh
+├── ✓ Uploaded /home/powerhouse/docker-scratch/online_e2e/base_tree
+├── ✓ Uploaded /var/tmp/powerhouse/halo-async/docker/engine_source_patch.py
+├── ✓ Uploaded /var/tmp/powerhouse/halo-async/docker/nccl_pin.py
+├── ✓ Uploaded /var/tmp/powerhouse/halo-async/uv.lock
+├── ✓ Uploaded 
+│   /var/tmp/powerhouse/halo-async/docker/vllm/patches/patch_vllm_source.py
+├── ✓ Uploaded /var/tmp/powerhouse/halo-async/docker/vllm/verify_image.py
+├── ✓ Uploaded 
+│   /var/tmp/powerhouse/halo-async/docker/vllm/patches/verify_topp_split_guard.p
+│   y
+├── ✓ Uploaded /var/tmp/powerhouse/halo-async/docker/vllm/parity
+├── ✓ Uploaded 
+│   /var/tmp/powerhouse/halo-async/docker/vllm/patches/sitecustomize.py
+├── ✓ Uploaded 
+│   /var/tmp/powerhouse/halo-async/docker/vllm/patches/vllm_layerwise_reload_pat
+│   ch.py
+├── ✓ Uploaded 
+│   /var/tmp/powerhouse/halo-async/docker/vllm/patches/vllm_weight_transfer_rein
+│   it_patch.py
+├── ✓ Uploaded 
+│   /var/tmp/powerhouse/halo-async/docker/vllm/patches/vllm_reasoning_forced_end
+│   _patch.py
+├── ✓ Uploaded 
+│   /var/tmp/powerhouse/halo-async/docker/vllm/patches/vllm_thinking_budget_comp
+│   letion_patch.py
+├── ✓ Uploaded 
+│   /var/tmp/powerhouse/halo-async/docker/vllm/patches/vllm_image_identity_patch
+│   .py
+├── ✓ Uploaded 
+│   /var/tmp/powerhouse/halo-async/docker/vllm/patches/vllm_topp_split_guard_pat
+│   ch.py
+├── ✓ Created Function e2e_ref.
+├── ✓ Created Function e2e_drift.
+├── ✓ Created Function e2e_combo.
+├── ✓ Created Function e2e_gsm_combo.
+├── ✓ Created Function e2e_gsm_stable.
+├── ✓ Created Function e2e_clean_speed.
+├── ✓ Created Function e2e_longdoc.
+├── ✓ Created Function e2e_drift_clean.
+├── ✓ Created Function e2e_drift_proof.
+├── ✓ Created Function e2e_replay.
+├── ✓ Created Function e2e_entry.
+├── ✓ Created Function e2e_entry_fix.
+├── ✓ Created Function e2e_entry_full.
+├── ✓ Created Function e2e_entry_long.
+├── ✓ Created Function e2e_entry_long_plain.
+├── ✓ Created Function e2e_entry_long_async.
+├── ✓ Created Function e2e_headline.
+├── ✓ Created Function e2e_ablation.
+├── ✓ Created Function e2e_entry_long_smoke.
+├── ✓ Created Function e2e_combo_fill.
+└── ✓ Created Function probe_remote.
+{
+ "setting": "ablation",
+ "policy_lr": 1e-06,
+ "steps": 12,
+ "rounds": 4,
+ "arms": [
+  "frozen_public",
+  "online_public",
+  "online_custom_sync"
+ ],
+ "data": {},
+ "entry": true,
+ "push_every": 4,
+ "step_s": 9.5,
+ "cap_min": 55,
+ "entry_config": "scripts/benchmarks/rollout_draft/configs/qwen3-4b-online-grpo-long12.yaml",
+ "entry_draft": "scripts/benchmarks/rollout_draft/configs/qwen3-4b-online-draft-long.yaml",
+ "server_max_len": 4096,
+ "overhead_s": 125,
+ "arm_specs": {
+  "plain": {
+   "tree": "base",
+   "draft": null,
+   "server": null
+  },
+  "frozen_public": {
+   "tree": "base",
+   "draft": null,
+   "server": "taobao"
+  },
+  "online_public": {
+   "tree": "head",
+   "draft": "scripts/benchmarks/rollout_draft/configs/qwen3-4b-online-draft-long.yaml",
+   "server": "taobao"
+  },
+  "online_custom_sync": {
+   "tree": "head",
+   "draft": "scripts/benchmarks/rollout_draft/configs/qwen3-4b-online-draft-long12-custom-sync.yaml",
+   "server": "full1"
+  },
+  "online_custom_async": {
+   "tree": "head",
+   "draft": "scripts/benchmarks/rollout_draft/configs/qwen3-4b-online-draft-long12-custom-async.yaml",
+   "server": "full1"
+  }
+ },
+ "head": "taobao",
+ "judge_pairs": [
+  [
+   "frozen_public",
+   "online_public"
+  ],
+  [
+   "online_public",
+   "online_custom_sync"
+  ]
+ ],
+ "draft_lr": 1e-05,
+ "model": "Qwen/Qwen3-4B-Instruct-2507",
+ "model_rev": "cdbee75f17c01a7cc42f958dc650907174af0554",
+ "draft": {
+  "method": "eagle3",
+  "model": "taobao-mnn/Qwen3-4B-Instruct-2507-Eagle3",
+  "num_speculative_tokens": 3,
+  "revision": "75313dfbc1b77b356c9315e6533d5b05a523dc34"
+ }
+}
+sequence: frozen_public-r1 online_public-r1 online_custom_sync-r1 online_public-r2 online_custom_sync-r2 frozen_public-r2 online_custom_sync-r3 frozen_public-r3 online_public-r3 frozen_public-r4 online_public-r4 online_custom_sync-r4
+[frozen_public] server:  /opt/halo/vllm_env.sh vllm serve Qwen/Qwen3-4B-Instruct-2507 --port 8000 --dtype auto --weight-transfer-config '{"backend": "nccl"}' --moe-backend triton --return-tokens-as-token-ids --logprobs-mode processed_logprobs --no-enable-prefix-caching --gpu-memory-utilization 0.85 --max-model-len 4096 --revision cdbee75f17c01a7cc42f958dc650907174af0554 --speculative-config '{"method": "eagle3", "model": "taobao-mnn/Qwen3-4B-Instruct-2507-Eagle3", "num_speculative_tokens": 3, "revision": "75313dfbc1b77b356c9315e6533d5b05a523dc34"}'
+[frozen_public] trainer: (cd /base)  torchrun --standalone --nproc_per_node=1 scripts/training/grpo/online.py scripts/benchmarks/rollout_draft/configs/qwen3-4b-online-grpo-long12.yaml '--output_dir=/cache/g2_poc/<stamp>/frozen_public/run'
+[online_public] server:  /opt/halo/vllm_env.sh vllm serve Qwen/Qwen3-4B-Instruct-2507 --port 8000 --dtype auto --weight-transfer-config '{"backend": "nccl"}' --moe-backend triton --return-tokens-as-token-ids --logprobs-mode processed_logprobs --no-enable-prefix-caching --gpu-memory-utilization 0.85 --max-model-len 4096 --revision cdbee75f17c01a7cc42f958dc650907174af0554 --speculative-config '{"method": "eagle3", "model": "taobao-mnn/Qwen3-4B-Instruct-2507-Eagle3", "num_speculative_tokens": 3, "revision": "75313dfbc1b77b356c9315e6533d5b05a523dc34"}'
+[online_public] trainer: (cd /workspace) HALO_ROLLOUT_DRAFT=scripts/benchmarks/rollout_draft/configs/qwen3-4b-online-draft-long.yaml torchrun --standalone --nproc_per_node=1 scripts/training/grpo/online.py scripts/benchmarks/rollout_draft/configs/qwen3-4b-online-grpo-long12.yaml '--output_dir=/cache/g2_poc/<stamp>/online_public/run'
+[online_custom_sync] server:  /opt/halo/vllm_env.sh vllm serve Qwen/Qwen3-4B-Instruct-2507 --port 8000 --dtype auto --weight-transfer-config '{"backend": "nccl"}' --moe-backend triton --return-tokens-as-token-ids --logprobs-mode processed_logprobs --no-enable-prefix-caching --gpu-memory-utilization 0.85 --max-model-len 4096 --revision cdbee75f17c01a7cc42f958dc650907174af0554 --speculative-config '{"method": "eagle3", "model": "/cache/heads/head-full1", "num_speculative_tokens": 3}'
+[online_custom_sync] trainer: (cd /workspace) HALO_ROLLOUT_DRAFT=scripts/benchmarks/rollout_draft/configs/qwen3-4b-online-draft-long12-custom-sync.yaml torchrun --standalone --nproc_per_node=1 scripts/training/grpo/online.py scripts/benchmarks/rollout_draft/configs/qwen3-4b-online-grpo-long12.yaml '--output_dir=/cache/g2_poc/<stamp>/online_custom_sync/run'
+expected: ~53 min -> ~$8.73; worst case (hard timeout) 55 min -> $9.09  (2x H100 + 12 cores + 96 GiB at $9.92/h)
+{"gpus": 0, "topo": 255, "shm": 0, "cpu": 0, "trainer": 0, "server": 0, "prefetch": 0}
+=== frozen_public-r1 (3143s left)
+[frozen_public-r1] server: /opt/halo/vllm_env.sh vllm serve Qwen/Qwen3-4B-Instruct-2507 --port 8000 --dtype auto --weight-transfer-config '{"backend": "nccl"}' --moe-backend triton --return-tokens-as-token-ids --logprobs-mode processed_logprobs --no-enable-prefix-caching --gpu-memory-utilization 0.85 --max-model-len 4096 --revision cdbee75f17c01a7cc42f958dc650907174af0554 --speculative-config '{"method": "eagle3", "model": "taobao-mnn/Qwen3-4B-Instruct-2507-Eagle3", "num_speculative_tokens": 3, "revision": "75313dfbc1b77b356c9315e6533d5b05a523dc34"}'
+[frozen_public-r1] trainer: torchrun --standalone --nproc_per_node=1 scripts/training/grpo/online.py scripts/benchmarks/rollout_draft/configs/qwen3-4b-online-grpo-long12.yaml --output_dir=/cache/g2_poc/ablation-20261207-054709/frozen_public-r1/run
+[gpu-health] [WARN] GPU-7064add1-4080-8dab-60dc-fe12837632ad: XID: NVRM: Xid (PCI:0000:91:00): 31, pid=1956550, name=gvisor_sentry, channel 0x00000002, intr 00000000. MMU Fault: ENGINE GRAPHICS GPC1 GPCCLIENT_T1_15 faulted @ 0x0_00032000. Fault is of type FAULT_PDE ACCESS_TYPE_VIRT_READ
+
+=== online_public-r1 (3024s left)
+[online_public-r1] server: /opt/halo/vllm_env.sh vllm serve Qwen/Qwen3-4B-Instruct-2507 --port 8000 --dtype auto --weight-transfer-config '{"backend": "nccl"}' --moe-backend triton --return-tokens-as-token-ids --logprobs-mode processed_logprobs --no-enable-prefix-caching --gpu-memory-utilization 0.85 --max-model-len 4096 --revision cdbee75f17c01a7cc42f958dc650907174af0554 --speculative-config '{"method": "eagle3", "model": "taobao-mnn/Qwen3-4B-Instruct-2507-Eagle3", "num_speculative_tokens": 3, "revision": "75313dfbc1b77b356c9315e6533d5b05a523dc34"}'
+[online_public-r1] trainer: torchrun --standalone --nproc_per_node=1 scripts/training/grpo/online.py scripts/benchmarks/rollout_draft/configs/qwen3-4b-online-grpo-long12.yaml --output_dir=/cache/g2_poc/ablation-20261207-054709/online_public-r1/run
+[gpu-health] [WARN] GPU-7064add1-4080-8dab-60dc-fe12837632ad: XID: NVRM: Xid (PCI:0000:91:00): 31, pid=1956550, name=gvisor_sentry, channel 0x00000002, intr 00000000. MMU Fault: ENGINE GRAPHICS GPC1 GPCCLIENT_T1_15 faulted @ 0x0_0000b000. Fault is of type FAULT_PDE ACCESS_TYPE_VIRT_READ
+
+=== online_custom_sync-r1 (2976s left)
+[online_custom_sync-r1] server: /opt/halo/vllm_env.sh vllm serve Qwen/Qwen3-4B-Instruct-2507 --port 8000 --dtype auto --weight-transfer-config '{"backend": "nccl"}' --moe-backend triton --return-tokens-as-token-ids --logprobs-mode processed_logprobs --no-enable-prefix-caching --gpu-memory-utilization 0.85 --max-model-len 4096 --revision cdbee75f17c01a7cc42f958dc650907174af0554 --speculative-config '{"method": "eagle3", "model": "/cache/heads/head-full1", "num_speculative_tokens": 3}'
+[online_custom_sync-r1] trainer: torchrun --standalone --nproc_per_node=1 scripts/training/grpo/online.py scripts/benchmarks/rollout_draft/configs/qwen3-4b-online-grpo-long12.yaml --output_dir=/cache/g2_poc/ablation-20261207-054709/online_custom_sync-r1/run
+[gpu-health] [WARN] GPU-7064add1-4080-8dab-60dc-fe12837632ad: XID: NVRM: Xid (PCI:0000:91:00): 31, pid=1956550, name=gvisor_sentry, channel 0x00000002, intr 00000000. MMU Fault: ENGINE GRAPHICS GPC1 GPCCLIENT_T1_15 faulted @ 0x0_00008000. Fault is of type FAULT_PDE ACCESS_TYPE_VIRT_READ
+
+=== online_public-r2 (2888s left)
+[online_public-r2] server: /opt/halo/vllm_env.sh vllm serve Qwen/Qwen3-4B-Instruct-2507 --port 8000 --dtype auto --weight-transfer-config '{"backend": "nccl"}' --moe-backend triton --return-tokens-as-token-ids --logprobs-mode processed_logprobs --no-enable-prefix-caching --gpu-memory-utilization 0.85 --max-model-len 4096 --revision cdbee75f17c01a7cc42f958dc650907174af0554 --speculative-config '{"method": "eagle3", "model": "taobao-mnn/Qwen3-4B-Instruct-2507-Eagle3", "num_speculative_tokens": 3, "revision": "75313dfbc1b77b356c9315e6533d5b05a523dc34"}'
+[online_public-r2] trainer: torchrun --standalone --nproc_per_node=1 scripts/training/grpo/online.py scripts/benchmarks/rollout_draft/configs/qwen3-4b-online-grpo-long12.yaml --output_dir=/cache/g2_poc/ablation-20261207-054709/online_public-r2/run
+[gpu-health] [WARN] GPU-7064add1-4080-8dab-60dc-fe12837632ad: XID: NVRM: Xid (PCI:0000:91:00): 31, pid=1956550, name=gvisor_sentry, channel 0x00000002, intr 00000000. MMU Fault: ENGINE GRAPHICS GPC1 GPCCLIENT_T1_15 faulted @ 0x0_0002b000. Fault is of type FAULT_PDE ACCESS_TYPE_VIRT_READ
+
+=== online_custom_sync-r2 (2840s left)
+[online_custom_sync-r2] server: /opt/halo/vllm_env.sh vllm serve Qwen/Qwen3-4B-Instruct-2507 --port 8000 --dtype auto --weight-transfer-config '{"backend": "nccl"}' --moe-backend triton --return-tokens-as-token-ids --logprobs-mode processed_logprobs --no-enable-prefix-caching --gpu-memory-utilization 0.85 --max-model-len 4096 --revision cdbee75f17c01a7cc42f958dc650907174af0554 --speculative-config '{"method": "eagle3", "model": "/cache/heads/head-full1", "num_speculative_tokens": 3}'
+[online_custom_sync-r2] trainer: torchrun --standalone --nproc_per_node=1 scripts/training/grpo/online.py scripts/benchmarks/rollout_draft/configs/qwen3-4b-online-grpo-long12.yaml --output_dir=/cache/g2_poc/ablation-20261207-054709/online_custom_sync-r2/run
+[gpu-health] [WARN] GPU-7064add1-4080-8dab-60dc-fe12837632ad: XID: NVRM: Xid (PCI:0000:91:00): 31, pid=1956550, name=gvisor_sentry, channel 0x00000002, intr 00000000. MMU Fault: ENGINE GRAPHICS GPC1 GPCCLIENT_T1_15 faulted @ 0x2b62_d1a07000. Fault is of type FAULT_PDE ACCESS_TYPE_VIRT_WRITE
+
+=== frozen_public-r2 (2793s left)
+[frozen_public-r2] server: /opt/halo/vllm_env.sh vllm serve Qwen/Qwen3-4B-Instruct-2507 --port 8000 --dtype auto --weight-transfer-config '{"backend": "nccl"}' --moe-backend triton --return-tokens-as-token-ids --logprobs-mode processed_logprobs --no-enable-prefix-caching --gpu-memory-utilization 0.85 --max-model-len 4096 --revision cdbee75f17c01a7cc42f958dc650907174af0554 --speculative-config '{"method": "eagle3", "model": "taobao-mnn/Qwen3-4B-Instruct-2507-Eagle3", "num_speculative_tokens": 3, "revision": "75313dfbc1b77b356c9315e6533d5b05a523dc34"}'
+[frozen_public-r2] trainer: torchrun --standalone --nproc_per_node=1 scripts/training/grpo/online.py scripts/benchmarks/rollout_draft/configs/qwen3-4b-online-grpo-long12.yaml --output_dir=/cache/g2_poc/ablation-20261207-054709/frozen_public-r2/run
+[gpu-health] [WARN] GPU-7064add1-4080-8dab-60dc-fe12837632ad: XID: NVRM: Xid (PCI:0000:91:00): 31, pid=1956550, name=gvisor_sentry, channel 0x00000002, intr 00000000. MMU Fault: ENGINE GRAPHICS GPC1 GPCCLIENT_T1_15 faulted @ 0x2b59_3fa0b000. Fault is of type FAULT_PDE ACCESS_TYPE_VIRT_WRITE
+
+=== online_custom_sync-r3 (2745s left)
+[online_custom_sync-r3] server: /opt/halo/vllm_env.sh vllm serve Qwen/Qwen3-4B-Instruct-2507 --port 8000 --dtype auto --weight-transfer-config '{"backend": "nccl"}' --moe-backend triton --return-tokens-as-token-ids --logprobs-mode processed_logprobs --no-enable-prefix-caching --gpu-memory-utilization 0.85 --max-model-len 4096 --revision cdbee75f17c01a7cc42f958dc650907174af0554 --speculative-config '{"method": "eagle3", "model": "/cache/heads/head-full1", "num_speculative_tokens": 3}'
+[online_custom_sync-r3] trainer: torchrun --standalone --nproc_per_node=1 scripts/training/grpo/online.py scripts/benchmarks/rollout_draft/configs/qwen3-4b-online-grpo-long12.yaml --output_dir=/cache/g2_poc/ablation-20261207-054709/online_custom_sync-r3/run
+[gpu-health] [WARN] GPU-7064add1-4080-8dab-60dc-fe12837632ad: XID: NVRM: Xid (PCI:0000:91:00): 31, pid=1956550, name=gvisor_sentry, channel 0x00000002, intr 00000000. MMU Fault: ENGINE GRAPHICS GPC1 GPCCLIENT_T1_15 faulted @ 0x0_00009000. Fault is of type FAULT_PDE ACCESS_TYPE_VIRT_READ
+
+=== frozen_public-r3 (2703s left)
+[frozen_public-r3] server: /opt/halo/vllm_env.sh vllm serve Qwen/Qwen3-4B-Instruct-2507 --port 8000 --dtype auto --weight-transfer-config '{"backend": "nccl"}' --moe-backend triton --return-tokens-as-token-ids --logprobs-mode processed_logprobs --no-enable-prefix-caching --gpu-memory-utilization 0.85 --max-model-len 4096 --revision cdbee75f17c01a7cc42f958dc650907174af0554 --speculative-config '{"method": "eagle3", "model": "taobao-mnn/Qwen3-4B-Instruct-2507-Eagle3", "num_speculative_tokens": 3, "revision": "75313dfbc1b77b356c9315e6533d5b05a523dc34"}'
+[frozen_public-r3] trainer: torchrun --standalone --nproc_per_node=1 scripts/training/grpo/online.py scripts/benchmarks/rollout_draft/configs/qwen3-4b-online-grpo-long12.yaml --output_dir=/cache/g2_poc/ablation-20261207-054709/frozen_public-r3/run
+[gpu-health] [WARN] GPU-7064add1-4080-8dab-60dc-fe12837632ad: XID: NVRM: Xid (PCI:0000:91:00): 31, pid=1956550, name=gvisor_sentry, channel 0x00000002, intr 00000000. MMU Fault: ENGINE GRAPHICS GPC1 GPCCLIENT_T1_15 faulted @ 0x2b94_13a03000. Fault is of type FAULT_PDE ACCESS_TYPE_VIRT_WRITE
+
+=== online_public-r3 (2659s left)
+[online_public-r3] server: /opt/halo/vllm_env.sh vllm serve Qwen/Qwen3-4B-Instruct-2507 --port 8000 --dtype auto --weight-transfer-config '{"backend": "nccl"}' --moe-backend triton --return-tokens-as-token-ids --logprobs-mode processed_logprobs --no-enable-prefix-caching --gpu-memory-utilization 0.85 --max-model-len 4096 --revision cdbee75f17c01a7cc42f958dc650907174af0554 --speculative-config '{"method": "eagle3", "model": "taobao-mnn/Qwen3-4B-Instruct-2507-Eagle3", "num_speculative_tokens": 3, "revision": "75313dfbc1b77b356c9315e6533d5b05a523dc34"}'
+[online_public-r3] trainer: torchrun --standalone --nproc_per_node=1 scripts/training/grpo/online.py scripts/benchmarks/rollout_draft/configs/qwen3-4b-online-grpo-long12.yaml --output_dir=/cache/g2_poc/ablation-20261207-054709/online_public-r3/run
+[gpu-health] [WARN] GPU-7064add1-4080-8dab-60dc-fe12837632ad: XID: NVRM: Xid (PCI:0000:91:00): 31, pid=1956550, name=gvisor_sentry, channel 0x00000002, intr 00000000. MMU Fault: ENGINE GRAPHICS GPC1 GPCCLIENT_T1_15 faulted @ 0x0_0000d000. Fault is of type FAULT_PDE ACCESS_TYPE_VIRT_READ
+
+=== frozen_public-r4 (2612s left)
+[frozen_public-r4] server: /opt/halo/vllm_env.sh vllm serve Qwen/Qwen3-4B-Instruct-2507 --port 8000 --dtype auto --weight-transfer-config '{"backend": "nccl"}' --moe-backend triton --return-tokens-as-token-ids --logprobs-mode processed_logprobs --no-enable-prefix-caching --gpu-memory-utilization 0.85 --max-model-len 4096 --revision cdbee75f17c01a7cc42f958dc650907174af0554 --speculative-config '{"method": "eagle3", "model": "taobao-mnn/Qwen3-4B-Instruct-2507-Eagle3", "num_speculative_tokens": 3, "revision": "75313dfbc1b77b356c9315e6533d5b05a523dc34"}'
+[frozen_public-r4] trainer: torchrun --standalone --nproc_per_node=1 scripts/training/grpo/online.py scripts/benchmarks/rollout_draft/configs/qwen3-4b-online-grpo-long12.yaml --output_dir=/cache/g2_poc/ablation-20261207-054709/frozen_public-r4/run
+[gpu-health] [WARN] GPU-7064add1-4080-8dab-60dc-fe12837632ad: XID: NVRM: Xid (PCI:0000:91:00): 31, pid=1956550, name=gvisor_sentry, channel 0x00000002, intr 00000000. MMU Fault: ENGINE GRAPHICS GPC1 GPCCLIENT_T1_15 faulted @ 0x0_00023000. Fault is of type FAULT_PDE ACCESS_TYPE_VIRT_READ
+
+=== online_public-r4 (2564s left)
+[online_public-r4] server: /opt/halo/vllm_env.sh vllm serve Qwen/Qwen3-4B-Instruct-2507 --port 8000 --dtype auto --weight-transfer-config '{"backend": "nccl"}' --moe-backend triton --return-tokens-as-token-ids --logprobs-mode processed_logprobs --no-enable-prefix-caching --gpu-memory-utilization 0.85 --max-model-len 4096 --revision cdbee75f17c01a7cc42f958dc650907174af0554 --speculative-config '{"method": "eagle3", "model": "taobao-mnn/Qwen3-4B-Instruct-2507-Eagle3", "num_speculative_tokens": 3, "revision": "75313dfbc1b77b356c9315e6533d5b05a523dc34"}'
+[online_public-r4] trainer: torchrun --standalone --nproc_per_node=1 scripts/training/grpo/online.py scripts/benchmarks/rollout_draft/configs/qwen3-4b-online-grpo-long12.yaml --output_dir=/cache/g2_poc/ablation-20261207-054709/online_public-r4/run
+[gpu-health] [WARN] GPU-7064add1-4080-8dab-60dc-fe12837632ad: XID: NVRM: Xid (PCI:0000:91:00): 31, pid=1956550, name=gvisor_sentry, channel 0x00000002, intr 00000000. MMU Fault: ENGINE GRAPHICS GPC1 GPCCLIENT_T1_15 faulted @ 0x0_0001a000. Fault is of type FAULT_PDE ACCESS_TYPE_VIRT_READ
+
+=== online_custom_sync-r4 (2517s left)
+[online_custom_sync-r4] server: /opt/halo/vllm_env.sh vllm serve Qwen/Qwen3-4B-Instruct-2507 --port 8000 --dtype auto --weight-transfer-config '{"backend": "nccl"}' --moe-backend triton --return-tokens-as-token-ids --logprobs-mode processed_logprobs --no-enable-prefix-caching --gpu-memory-utilization 0.85 --max-model-len 4096 --revision cdbee75f17c01a7cc42f958dc650907174af0554 --speculative-config '{"method": "eagle3", "model": "/cache/heads/head-full1", "num_speculative_tokens": 3}'
+[online_custom_sync-r4] trainer: torchrun --standalone --nproc_per_node=1 scripts/training/grpo/online.py scripts/benchmarks/rollout_draft/configs/qwen3-4b-online-grpo-long12.yaml --output_dir=/cache/g2_poc/ablation-20261207-054709/online_custom_sync-r4/run
+[gpu-health] [WARN] GPU-7064add1-4080-8dab-60dc-fe12837632ad: XID: NVRM: Xid (PCI:0000:91:00): 31, pid=1956550, name=gvisor_sentry, channel 0x00000002, intr 00000000. MMU Fault: ENGINE GRAPHICS GPC1 GPCCLIENT_T1_15 faulted @ 0x0_00004000. Fault is of type FAULT_PDE ACCESS_TYPE_VIRT_READ
+
+[cost] g2-poc ablation head=taobao lr=1e-05: 11.6 min on 2xH100, about $1.92 (upper bound, ok)
+== frozen_public (frozen_public-r1, frozen_public-r2, frozen_public-r3, frozen_public-r4)  PARTIAL (stopped early): frozen_public-r1, frozen_public-r2, frozen_public-r3, frozen_public-r4
+  samples_per_second_per_gpu       -
+  trained_tokens_per_s_per_gpu     -
+  step_ms_per_generated_token      -
+  rollout_ms_per_decode_step       -
+  rollout_ms_per_generated_token   -
+  generation_length_window_mean    -
+  clipped_ratio_window_mean        -
+  loss_forward_per_step            -
+  sync_per_step                    -
+  logprob_gap_window_mean          -
+  reward_window_mean               -
+== online_public (online_public-r1, online_public-r2, online_public-r3, online_public-r4)  PARTIAL (stopped early): online_public-r1, online_public-r2, online_public-r3, online_public-r4
+  samples_per_second_per_gpu       -
+  trained_tokens_per_s_per_gpu     -
+  step_ms_per_generated_token      -
+  rollout_ms_per_decode_step       -
+  rollout_ms_per_generated_token   -
+  generation_length_window_mean    -
+  clipped_ratio_window_mean        -
+  loss_forward_per_step            -
+  sync_per_step                    -
+  logprob_gap_window_mean          -
+  reward_window_mean               -
+== online_custom_sync (online_custom_sync-r1, online_custom_sync-r2, online_custom_sync-r3, online_custom_sync-r4)  PARTIAL (stopped early): online_custom_sync-r1, online_custom_sync-r2, online_custom_sync-r3, online_custom_sync-r4
+  samples_per_second_per_gpu       -
+  trained_tokens_per_s_per_gpu     -
+  step_ms_per_generated_token      -
+  rollout_ms_per_decode_step       -
+  rollout_ms_per_generated_token   -
+  generation_length_window_mean    -
+  clipped_ratio_window_mean        -
+  loss_forward_per_step            -
+  sync_per_step                    -
+  logprob_gap_window_mean          -
+  reward_window_mean               -
+{
+ "verdict": {
+  "frozen_public-r1: all 12 steps": {
+   "pass": false,
+   "rc": null,
+   "steps": null
+  },
+  "online_public-r1: all 12 steps": {
+   "pass": false,
+   "rc": null,
+   "steps": null
+  },
+  "online_custom_sync-r1: all 12 steps": {
+   "pass": false,
+   "rc": null,
+   "steps": null
+  },
+  "online_public-r2: all 12 steps": {
+   "pass": false,
+   "rc": null,
+   "steps": null
+  },
+  "online_custom_sync-r2: all 12 steps": {
+   "pass": false,
+   "rc": null,
+   "steps": null
+  },
+  "frozen_public-r2: all 12 steps": {
+   "pass": false,
+   "rc": null,
+   "steps": null
+  },
+  "online_custom_sync-r3: all 12 steps": {
+   "pass": false,
+   "rc": null,
+   "steps": null
+  },
+  "frozen_public-r3: all 12 steps": {
+   "pass": false,
+   "rc": null,
+   "steps": null
+  },
+  "online_public-r3: all 12 steps": {
+   "pass": false,
+   "rc": null,
+   "steps": null
+  },
+  "frozen_public-r4: all 12 steps": {
+   "pass": false,
+   "rc": null,
+   "steps": null
+  },
+  "online_public-r4: all 12 steps": {
+   "pass": false,
+   "rc": null,
+   "steps": null
+  },
+  "online_custom_sync-r4: all 12 steps": {
+   "pass": false,
+   "rc": null,
+   "steps": null
+  },
+  "ALL": false
+ }
+}
+saved /var/tmp/powerhouse/halo-async/research/g2-poc/g2_poc_ablation_result_20261207-005835.json | volume dir /cache/g2_poc/ablation-20261207-054709
+Stopping app - local entrypoint completed.
+✓ App completed. View run at 
+https://modal.com/apps/benjamin-levin/main/ap-atZPTIrcpVa3ZjlfwSa6ym
