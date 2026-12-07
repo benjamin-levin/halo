@@ -57,14 +57,18 @@ test ! -f scripts/benchmarks/rollout_draft/convert_economize_eagle3.py || test -
   || python scripts/benchmarks/rollout_draft/convert_economize_eagle3.py /tmp/halo-heads/econ-ministral8b; \
 HALO_ROLLOUT_DRAFT=scripts/benchmarks/rollout_draft/configs/ministral3-8b-draft-econ-online-async.yaml torchrun \
   --standalone --nproc_per_node=1 scripts/training/grpo/online.py \
-  scripts/benchmarks/rollout_draft/configs/ministral3-8b-online-grpo-lora12.yaml --output_dir=<empty dir>
+  scripts/benchmarks/rollout_draft/configs/ministral3-8b-online-grpo-lora12.yaml --output_dir=<empty dir> --vllm_server_timeout=900
 ```
 
 The run needs 2 H100s:
 
-- A fresh vLLM 0.32.0 server on one GPU per launch. Its flags are in `notes` of the manifest, and the head side adds the
-  `--speculative-config` named there.
-- The trainer on the other GPU.
+- A fresh vLLM 0.32.0 server on one GPU per launch. Its flags are in `notes` of the manifest (both sides carry
+  `--max-num-seqs 32 --cudagraph-capture-sizes 1 2 4 8 16 24 32 40 48 56 64`, which only shortens its start), and the head
+  side adds the `--speculative-config` named there.
+- The trainer on the other GPU, started at the same moment as the server: it polls the server's liveness route up to
+  `--vllm_server_timeout` (900 s here, 240 s by default) before its first request or NCCL group, so the server's start overlaps
+  the trainer's imports and model load. On the head side run the converter line first (seconds; the trainer's command skips
+  it once the head is there).
 
 A launch takes about 6.5 minutes on the base side and 4 on ours, server start included. Two launches a side come to
 about 23 minutes.
