@@ -30,10 +30,10 @@ Details and raw data: `research/g2-poc/RESULTS-glimmer.md`, `research/g2-poc/res
 ```bash
 HALO_ROLLOUT_DRAFT=scripts/benchmarks/rollout_draft/configs/glimmer-30b-draft-async.yaml torchrun --standalone \
   --nproc_per_node=1 scripts/training/grpo/online.py \
-  scripts/benchmarks/rollout_draft/configs/glimmer-30b-online-grpo-lora8.yaml --output_dir=/tmp/halo-opt-meta-run
+  scripts/benchmarks/rollout_draft/configs/glimmer-30b-online-grpo-lora8.yaml --output_dir=/tmp/halo-opt-meta-run --vllm_server_timeout=900
 ```
 
-A fresh vLLM 0.32.0 server on GPU 0 per launch (flags in `notes` of the manifest), the trainer on GPU 1. About 4 minutes per drafting launch and 6 per plain launch. The whole measurement runs as one HF Jobs h200x2 job: `bash research/g2-poc/glimmer_hf.sh headline`.
+A fresh vLLM 0.32.0 server on GPU 0 per launch (flags in `notes` of the manifest; both sides carry `--max-num-seqs 32` and a short `--cudagraph-capture-sizes` list, which only shortens its start), the trainer on GPU 1, started at the same moment as the server: it polls the server's liveness route up to `--vllm_server_timeout` (900 s here, 240 s by default) before its first request or NCCL group, so the server's start overlaps the trainer's imports and model load. About 4 minutes per drafting launch and 6 per plain launch. The whole measurement runs as one HF Jobs h200x2 job: `bash research/g2-poc/glimmer_hf.sh headline`.
 
 ## What it builds on
 
