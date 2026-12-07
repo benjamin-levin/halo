@@ -3,7 +3,7 @@
 # scripts/benchmarks/rollout_draft/convert_economize_eagle3.py into the directory below), trained online on the
 # policy's rollouts, pushed every 4th policy push, synchronous rollout. Read through HALO_ROLLOUT_DRAFT.
 rollout_draft_method: eagle3
-rollout_draft_model: /cache/heads/econ-ministral8b
+rollout_draft_model: /tmp/halo-heads/econ-ministral8b
 rollout_draft_tokens: 3
 rollout_draft_online: true
 rollout_draft_learning_rate: 1.0e-5

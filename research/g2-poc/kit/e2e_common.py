@@ -32,8 +32,8 @@ HEADS = {
     # Our task-trained head (not public): a directory on the private Modal volume (no revision). Never published.
     "full1": ("/cache/heads/head-full1", None),
     # opt-mistral: the public economize EAGLE-3 head of Ministral-3-8B-Instruct-2512, renamed to vLLM's layout on the
-    # volume by scripts/benchmarks/rollout_draft/convert_economize_eagle3.py (pinned revision; values unchanged).
-    "econ": ("/cache/heads/econ-ministral8b", None),
+    # container's /tmp by scripts/benchmarks/rollout_draft/convert_economize_eagle3.py (pinned revision; values unchanged), so no writable /cache is assumed.
+    "econ": ("/tmp/halo-heads/econ-ministral8b", None),
 }
 DRAFT_TOKENS = 3
 PORT = 8000
@@ -234,7 +234,7 @@ SETTINGS["ministral_smoke"] = {**_MINISTRAL, "steps": 4, "max_steps_override": T
 SETTINGS["ministral_headline"] = {
     **_MINISTRAL, "arms": ("plain", "online_async"), "rounds": 3,
     "sequence": tuple((a, r) for r in range(1, 4) for a in ("plain", "online_async")),
-    "judge_pairs": (("plain", "online_async"),)}
+    "judge_pairs": (("plain", "online_async"),), "cap_min": 54}
 SETTINGS["ministral_ablation"] = {
     **_MINISTRAL, "arms": ("frozen_econ", "online_sync"), "rounds": 3,
     "sequence": tuple((a, r) for r in range(1, 4) for a in ("frozen_econ", "online_sync")),
