@@ -31,6 +31,9 @@ HEADS = {
     "angelslim": ("AngelSlim/Qwen3-4B_eagle3", "fd331e59626c8e95c392381a16ee59d518727fbb"),
     # Our task-trained head (not public): a directory on the private Modal volume (no revision). Never published.
     "full1": ("/cache/heads/head-full1", None),
+    # opt-mistral: the public economize EAGLE-3 head of Ministral-3-8B-Instruct-2512, renamed to vLLM's layout on the
+    # volume by scripts/benchmarks/rollout_draft/convert_economize_eagle3.py (pinned revision; values unchanged).
+    "econ": ("/cache/heads/econ-ministral8b", None),
 }
 DRAFT_TOKENS = 3
 PORT = 8000
@@ -207,6 +210,35 @@ SETTINGS["headline"] = {**_LONG12, "arms": ("plain", "online_custom_async"), "ro
 SETTINGS["ablation"] = {**_LONG12, "arms": ("frozen_public", "online_public", "online_custom_sync"), "rounds": 4,
                         "step_s": 9.5,
                         "judge_pairs": (("frozen_public", "online_public"), ("online_public", "online_custom_sync"))}
+# opt-mistral (2026-12-07): the same headline/ablation design on Ministral-3-8B-Instruct-2512, LoRA, one config file for
+# every arm. The server takes the release's HF files (config.json route, the trainer's tokenizer and template); the
+# llama-4 query scale starts at 16,384 positions, past the 4,096 window. The public head is converted on the volume
+# before the first arm.
+MINISTRAL = "mistralai/Ministral-3-8B-Instruct-2512-BF16"
+MINISTRAL_REV = "fb3313d27dd71163eb24636a1845883489b542f2"
+MINISTRAL_SERVER = ("--config-format", "hf", "--load-format", "hf", "--tokenizer-mode", "hf")
+MINISTRAL_CONFIG = f"{_CFGS}/ministral3-8b-online-grpo-lora12.yaml"
+CONVERT_HEADS = {"econ": "scripts/benchmarks/rollout_draft/convert_economize_eagle3.py"}
+MINISTRAL_SPECS = {
+    "plain": {"tree": "base", "draft": None, "server": None},
+    "frozen_econ": {"tree": "base", "draft": None, "server": "econ"},
+    "online_sync": {"tree": "head", "draft": f"{_CFGS}/ministral3-8b-draft-econ-online-sync.yaml", "server": "econ"},
+    "online_async": {"tree": "head", "draft": f"{_CFGS}/ministral3-8b-draft-econ-online-async.yaml", "server": "econ"},
+}
+_MINISTRAL = {**_LONG12, "entry_config": MINISTRAL_CONFIG, "arm_specs": MINISTRAL_SPECS, "head": "econ",
+              "model": MINISTRAL, "model_rev": MINISTRAL_REV, "server_extra": MINISTRAL_SERVER,
+              "convert_heads": ("econ",), "overhead_s": 200, "step_s": 25.0}
+SETTINGS["ministral_smoke"] = {**_MINISTRAL, "steps": 4, "max_steps_override": True, "rounds": 1,
+                               "arms": ("online_async", "plain"), "sequence": (("online_async", 1), ("plain", 1)),
+                               "cap_min": 25}
+SETTINGS["ministral_headline"] = {
+    **_MINISTRAL, "arms": ("plain", "online_async"), "rounds": 3,
+    "sequence": tuple((a, r) for r in range(1, 4) for a in ("plain", "online_async")),
+    "judge_pairs": (("plain", "online_async"),)}
+SETTINGS["ministral_ablation"] = {
+    **_MINISTRAL, "arms": ("frozen_econ", "online_sync"), "rounds": 3,
+    "sequence": tuple((a, r) for r in range(1, 4) for a in ("frozen_econ", "online_sync")),
+    "judge_pairs": (("frozen_econ", "online_sync"),)}
 COLD_MIN = 5  # container start, image from cache, model + head prefetch
 
 
@@ -344,11 +376,18 @@ def decode_bench(root: str):
     return module
 
 
-def server_cmd(arm: str, head: str, root: str = WORKSPACE, max_len: int = 2048) -> list[str]:
+def server_cmd(arm: str, head: str, root: str = WORKSPACE, max_len: int = 2048, model: str = MODEL,
+               model_rev: str = MODEL_REV, extra: tuple[str, ...] = ()) -> list[str]:
     db = decode_bench(root)
-    args = SERVER_ARGS[:-1] + [str(max_len)]  # --max-model-len is SERVER_ARGS' last value
-    cfg = {"port": PORT, "server_args": args, "revision": MODEL_REV}
-    return [VLLM_ENV, "vllm", "serve", MODEL, *db._process_args(cfg, None if arm == "plain" else draft_spec(head))]
+    args = SERVER_ARGS[:-1] + [str(max_len), *extra]  # --max-model-len is SERVER_ARGS' last value
+    cfg = {"port": PORT, "server_args": args, "revision": model_rev}
+    return [VLLM_ENV, "vllm", "serve", model, *db._process_args(cfg, None if arm == "plain" else draft_spec(head))]
+
+
+def plan_server(plan: dict) -> dict:
+    """server_cmd's model keywords for a plan (the setting's model, else the kit's Qwen3-4B)."""
+    return {"model": plan.get("model", MODEL), "model_rev": plan.get("model_rev", MODEL_REV),
+            "extra": tuple(plan.get("server_extra", ()))}
 
 
 def trainer_cmd(arm: str, head: str, draft_lr: float, run_dir: str, config: str = CONFIG) -> list[str]:

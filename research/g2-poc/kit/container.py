@@ -18,7 +18,7 @@ import time
 from analyze import analyze, render  # noqa: F401  (render: the driver prints with it)
 from e2e_common import (
     ENTRY_CONFIG, ENTRY_DRAFT, entry_cmd, entry_tree, KIT, HEADS, MODEL, MODEL_REV, PORT, VLLM_ENV, WORKSPACE, arm_minutes, server_cmd, setting_config_text,
-    trainer_cmd,
+    trainer_cmd, CONVERT_HEADS, plan_server,
 )
 from e2e_common import decode_bench as _decode_bench
 from e2e_common import env_with as _env
@@ -134,14 +134,14 @@ def run_arm(arm: str, tag: str, plan: dict, out: pathlib.Path, deadline: float, 
         tcmd += [f"--max_steps={plan['steps']}"]
     if not plan.get("entry") and arm in ("online", "online_inline"):
         tcmd += list(plan.get("draft_extra", ()))  # e.g. the entry's push every 2
-    res: dict = {"arm": arm, "tree": tree, "env": tree_env, "server_cmd": shlex.join(server_cmd(srv_arm, srv_head, max_len=plan.get("server_max_len", 2048))),
+    res: dict = {"arm": arm, "tree": tree, "env": tree_env, "server_cmd": shlex.join(server_cmd(srv_arm, srv_head, max_len=plan.get("server_max_len", 2048), **plan_server(plan))),
                  "trainer_cmd": shlex.join(tcmd)}
     print(f"[{tag}] server: {res['server_cmd']}\n[{tag}] trainer: {res['trainer_cmd']}", flush=True)
     t0 = time.monotonic()
     server = trainer = None
     poller = None
     try:
-        server = subprocess.Popen(server_cmd(srv_arm, srv_head, max_len=plan.get("server_max_len", 2048)), stdout=server_log.open("w"), stderr=subprocess.STDOUT,
+        server = subprocess.Popen(server_cmd(srv_arm, srv_head, max_len=plan.get("server_max_len", 2048), **plan_server(plan)), stdout=server_log.open("w"), stderr=subprocess.STDOUT,
                                   env=_env(CUDA_VISIBLE_DEVICES="0", VLLM_CACHE_ROOT="/tmp/vllm-cache", **_NCCL),
                                   start_new_session=True)
         db._wait_ready(f"http://127.0.0.1:{PORT}", server, min(900, deadline - time.monotonic() - 300))
@@ -437,6 +437,12 @@ def run_setting(plan: dict, budget_s: float, commit=lambda: None, root: str = "/
         "topo": "nvidia-smi topo -m", "shm": "df -h /dev/shm", "cpu": "nproc; free -g"}.items()}
     result["nccl"] = {"trainer": _sh("python3 /opt/halo/nccl_pin.py /opt/halo/uv.lock --verify", 120),
                       "server": _sh(f"{VLLM_ENV} python /opt/halo/nccl_pin.py /opt/halo/uv.lock --verify", 120)}
+    for name in plan.get("convert_heads", ()):  # a public head renamed to vLLM's layout on the volume, once
+        if not os.path.exists(f"{HEADS[name][0]}/model.safetensors"):
+            result[f"convert_{name}"] = _sh([sys.executable, f"{WORKSPACE}/{CONVERT_HEADS[name]}", HEADS[name][0]], 900,
+                                            cwd=WORKSPACE, env=_env(PYTHONPATH=WORKSPACE))
+            print(result[f"convert_{name}"]["out"][-1500:], flush=True)
+            commit()
     private = sorted({HEADS[sp["server"]][0] for sp in (plan.get("arm_specs") or {}).values()
                       if sp["server"] and not HEADS[sp["server"]][1]})
     for d in private:  # the private head on the volume: fail before any arm launches
@@ -444,10 +450,14 @@ def run_setting(plan: dict, budget_s: float, commit=lambda: None, root: str = "/
             result["error"] = f"missing private head {d}"
             return result
     head_model, head_rev = HEADS[plan["head"]]
+    # The served release's HF files (not a Mistral release's duplicate consolidated.safetensors) and a Hub head; a head
+    # on the volume (no revision) is already there.
     result["prefetch"] = _sh([sys.executable, "-c",
                               "import sys; from huggingface_hub import snapshot_download as s; "
-                              "[s(r, revision=v) for r, v in zip(sys.argv[1::2], sys.argv[2::2])]",
-                              MODEL, MODEL_REV, head_model, head_rev], 900)
+                              "[s(r, revision=v, ignore_patterns=['consolidated*']) "
+                              "for r, v in zip(sys.argv[1::2], sys.argv[2::2])]",
+                              plan.get("model", MODEL), plan.get("model_rev", MODEL_REV),
+                              *((head_model, head_rev) if head_rev else ())], 900)
     commit()
     print(json.dumps({k: v["rc"] for k, v in {**result["host"], **result["nccl"], "prefetch": result["prefetch"]}.items()}),
           flush=True)
