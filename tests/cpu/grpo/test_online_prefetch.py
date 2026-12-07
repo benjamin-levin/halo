@@ -1,6 +1,7 @@
-"""rollout_draft_prefetch on the online trainer, against a fake server: each step scores the round requested a step
-earlier (its own on the cold first step) under the weights that sampled it, the next round is in flight while the
-step trains, and a push never lands while a round is in flight."""
+"""rollout_draft_prefetch on the online trainer, against a fake server: each step trains its own batch. The cold first
+step rolls its batch out once; every later step joins the round launched for its batch during the previous step, scored
+under the weights that sampled it. That round is in flight while the launching step trains, no round follows the last
+step, and a push lands only at a round boundary, never mid-round."""
 
 import collections
 import contextlib
@@ -11,7 +12,7 @@ import pytest
 import torch
 from trl import GRPOTrainer
 
-from halo.trainers.grpo.online import DistributedOnlineGRPOTrainer
+from halo.trainers.grpo.online import DistributedOnlineGRPOTrainer, LookaheadLoader
 from tests.common.length_deal import single_process_accelerator, tiny_llama
 from tests.common.online_rounds import online_host
 from tests.common.rank_rounds import ROWS_PER_RANK, VOCAB, skewed_round
@@ -41,7 +42,7 @@ class _Server:
         index, version = self.requests, self.version
         self.requests += 1
         self.in_flight += 1
-        if index:  # round r is requested at step r-1 and must run while that step trains
+        if index:  # round r is launched at step r-1 and must run while that step trains
             self.overlapped.append(self.trained[index - 1].wait(timeout=10))
         self.in_flight -= 1
         rows = [[version, *prompt] for prompt in prompts for _ in range(n)]
@@ -62,6 +63,7 @@ def _host(monkeypatch):
     host._tokenize_prompts = lambda prompts: ([list(prompt) for prompt in prompts], None, {})
     origin = next(host.model.parameters()).detach().flatten()[0].item()
     server = _Server(host.model, origin)
+    host._prefetch_job, host._prefetch_prompt_ids = None, None
     host.vllm_generation = types.SimpleNamespace(
         sync_weights=server.sync_weights,
         vllm_client=server,
@@ -74,7 +76,9 @@ def _host(monkeypatch):
     batch["old_per_token_logps"] = None
 
     def trl_build(self, inputs):
-        completions, logprobs = self._generate_single_turn([row["prompt"] for row in inputs], None, {}, GENERATIONS)
+        completions, logprobs = self._generate_single_turn(
+            [list(row["prompt"]) for row in inputs], None, {}, GENERATIONS
+        )
         assert len(logprobs) == len(completions)
         scored.append(
             {
@@ -92,8 +96,11 @@ def _host(monkeypatch):
 def test_each_step_scores_last_steps_round_under_its_sampling_weights_while_the_next_one_rolls_out(monkeypatch):
     host, server, origin, scored = _host(monkeypatch)
     steps = 4
+    batches = [[{"prompt": (step, row), "batch": step} for row in range(GENERATIONS)] for step in range(steps)]
+    host._lookahead_loader = LookaheadLoader(batches, 1)
+    batch_iter = iter(host._lookahead_loader)
     for step in range(steps):
-        inputs = [{"prompt": (step, row), "batch": step} for row in range(GENERATIONS)]
+        inputs = next(batch_iter)
         DistributedOnlineGRPOTrainer._generate_and_score_completions(host, inputs)
         # The scoring weights are swapped back: the step trains the current policy.
         assert _version(host.model, origin) == step
@@ -101,19 +108,21 @@ def test_each_step_scores_last_steps_round_under_its_sampling_weights_while_the_
             for param in host.model.parameters():
                 param.add_(1.0)  # the optimizer step
         host.state.global_step += 1
-        server.trained[step].set()  # round step+1, requested at this step, waits for its training
+        server.trained[step].set()  # the round launched at this step waits for its training
 
-    # The cold step trains its own round; each later step trains the round requested a step earlier.
-    assert [s["batch"] for s in scored] == [0, 0, 1, 2]
-    # A round is sampled whole by one version and scored under it; the first step's round twice by version 0.
+    # Each step trains its own batch.
+    assert [s["batch"] for s in scored] == [0, 1, 2, 3]
+    # A round is sampled whole by one version and scored under it: step 0's cold round by version 0, each later
+    # round, launched a step before its own, by the previous step's weights.
     assert [s["sampled_by"] for s in scored] == [{0}, {0}, {1}, {2}]
     assert [s["scored_under"] for s in scored] == [0, 0, 1, 2]
-    assert server.pushes == [0, 1, 2, 3] and not any(server.pushed_mid_round)
-    # Every prefetched round ran while the step that requested it trained: the cold round's repeat during step 0,
-    # then one per step (the last still in flight at the end).
-    assert server.requests == steps + 1
-    host._prefetch_job[0].join(timeout=10)
-    assert server.overlapped == [True] * steps
+    # Pushes only at round boundaries: the cold round and each round launched after a step moved on; none after the last.
+    assert server.pushes == [0, 1, 2] and not any(server.pushed_mid_round)
+    # Each batch is rolled out once (no orphan round after the last step); every prefetched round ran while the step
+    # that launched it trained, the cold round having nothing to overlap.
+    assert server.requests == steps
+    assert server.overlapped == [True] * (steps - 1)
+    assert host._prefetch_job is None
     assert len(host._metrics["train"]["prefetch/wait_s"]) == steps
 
 
