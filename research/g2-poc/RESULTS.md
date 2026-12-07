@@ -4,7 +4,9 @@ Qwen3-4B-Instruct-2507, online GRPO on DAPO-Math-17k (16 completions a step, up 
 
 ## Headline: 2.59x over plain, all four judge checks pass
 
-Five interleaved repeats of each arm. Both arms use the same config file (`qwen3-4b-online-grpo-long12.yaml`). The base is the unchanged base commit with a plain server.
+Two numbers belong together. **Strictly on-policy** (no async, every rollout sampled by the policy it trains, our own head, online-trained): **1.72x** over plain. **With the one-step async overlap** (each rollout sampled one policy step behind the trainer, corrected as described below): **2.59x**. The async gain is real wall-clock, bought with one step of staleness.
+
+Five interleaved repeats of each arm. The table shows means (± one sd over the five repeats); the bullets below show the medians the judge kit uses. Both arms use the same config file (`qwen3-4b-online-grpo-long12.yaml`). The base is the unchanged base commit with a plain server.
 
 | Arm | samples/s/GPU | reward | logprob gap | completion length |
 |---|---|---|---|---|
@@ -17,7 +19,18 @@ Five interleaved repeats of each arm. Both arms use the same config file (`qwen3
   - reward: 0.369 against a floor of 0.343.
   - logprob gap: 0.00833 against a ceiling of 0.00939.
   - length: 1749 against a floor of 1661.
+- **Reward noise:** each launch scores 10 steps x 16 completions = 160 binary rewards, so one launch has a binomial standard error of about 0.038 and the mean of five about 0.017. The 0.374 vs 0.361 difference (-0.013) is under one standard error and the kit's reward check passes.
+- **Batch shift (measured run only):** the code measured here trained step t on the prompt batch requested at step t-1 and rolled step 0's batch twice, so steps 3 to 12 trained on plain's batches 2 to 11 and never saw its batch 12. Fixed in the commit "prefetch: train each step's own batch" (each step trains its own batch, in the sync order, each rolled once); the headline numbers are being re-measured with it.
 - **Raw data:** `results/headline/`.
+
+### How stale the async rollouts are
+
+Under `rollout_draft_prefetch`, step t trains on a round sampled by the policy of step t-1. The trainer's old-policy pass runs under those t-1 weights (swapped in for scoring only, `online.py`), so the PPO ratio is exp(log pi_t - log pi_(t-1)) and is genuinely clipped; the vLLM importance-sampling correction measures only the trainer-vs-engine gap against the same weights. In TRL 1.14.2 (`grpo_trainer.py` 2706-2717, 3151-3175, 3218) this is the path taken whenever `vllm_importance_sampling_correction` is on. From the five async launches of the headline run (steps 3 to 12, 50 steps; `results/headline/async-trainer-logs/`):
+
+- **Clip fraction of the PPO ratio (epsilon 0.15):** mean 0.115% of loss tokens (low 0.056%, high 0.059%); the largest single step 0.48%. The clip is active but touches about one token in a thousand, so one step of lag moves the policy little at lr 1e-6.
+- **Policy drift** mean |log pi_t - log pi_(t-1)| was not logged in this run. `prefetch/drift_mean` and `prefetch/drift_max` are logged from now on (commit "prefetch: log one-step policy drift").
+- **Trainer-vs-engine logprob gap:** 0.00834 mean, the same as plain (0.00841).
+- **Overlap:** the trainer waits `prefetch/wait_s` = 0.80 s on average (median 0.80, max 1.82) for a round that takes `prefetch/rollout_s` = 5.18 s on the server, so about 85% of the rollout is hidden. The draft head's update (`draft/finish_s`, mean 1.40 s) runs while the server generates.
 
 ## Where the 2.59x comes from
 
@@ -50,7 +63,7 @@ The ablation was a second job with 4 interleaved repeats per arm, on the same co
    - The server generates round t with the weights from t-1, while the trainer trains on round t-1 and then the draft head.
    - Weights are pushed only at round boundaries, so each round comes from a single policy version.
    - The trainer scores each round under the weights that generated it. The logprob gap therefore measures the same trainer-vs-engine gap as in sync mode; the plain and async gaps are equal.
-   - Staleness is handled by the clipped PPO ratio.
+   - Staleness is handled by the clipped PPO ratio (old log-probs under the sampling weights, verified against TRL 1.14.2; clip fraction in the section above).
    - A 5-step smoke run measured 1.44x over the same setup in sync mode.
 
 ## The draft model comes for free, and that is a feature in itself
@@ -78,10 +91,10 @@ Training the draft head live costs the RL run nothing: in this run speculation p
   - A native-state switcher (about 240 LoC) picks between SGLang's own chain and tree states from the measured verify curve.
   - On H200 for this 4B model it ties the best fixed chain. Verify takes only 3.6-5.5 ms, so a tree's extra cost outweighs its acceptance gain there.
   - Trees pay off where verify is slow relative to the draft: slower GPUs, long contexts, bigger targets.
-- **Why it is not in the entry:** Halo can push online draft weights only to vLLM. SGLang has no draft-update route.
+- **Why it is not in the entry:** Halo can push online draft weights only to vLLM, and `online.py` itself is vLLM-only. SGLang has no draft-update route for a separate EAGLE-3 head.
 
 ## Reproduce
 
-- `modal run research/g2-poc/g2_poc.py::main --setting headline --go`
-- `modal run research/g2-poc/g2_poc.py::main --setting ablation --go`
-- Both settings are in `research/g2-poc/kit/e2e_common.py`.
+- The measurement harness: `modal run research/g2-poc/g2_poc.py::main --setting headline --go` (and `--setting ablation`); both settings are in `research/g2-poc/kit/e2e_common.py`.
+- The entry's own launch (what the judges run): `competition/SUBMISSION.md` and `run.command` in `competition/submission.yaml`, with the vLLM server flags of `notes`.
+- `head-full1` is not yet public; the draft config holds a placeholder for its Hub repo and revision.
