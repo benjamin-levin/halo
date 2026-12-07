@@ -227,7 +227,7 @@ MINISTRAL_SPECS = {
 }
 _MINISTRAL = {**_LONG12, "entry_config": MINISTRAL_CONFIG, "arm_specs": MINISTRAL_SPECS, "head": "econ",
               "model": MINISTRAL, "model_rev": MINISTRAL_REV, "server_extra": MINISTRAL_SERVER,
-              "convert_heads": ("econ",), "overhead_s": 200, "step_s": 25.0}
+              "convert_heads": ("econ",), "overhead_s": 220, "step_s": 16.0}
 SETTINGS["ministral_smoke"] = {**_MINISTRAL, "steps": 4, "max_steps_override": True, "rounds": 1,
                                "arms": ("online_async", "plain"), "sequence": (("online_async", 1), ("plain", 1)),
                                "cap_min": 25}

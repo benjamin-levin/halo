@@ -1,0 +1,723 @@
+(APIServer pid=365) INFO 12-07 13:19:22 [api_utils.py:347] 
+(APIServer pid=365) INFO 12-07 13:19:22 [api_utils.py:347]        █     █     █▄   ▄█
+(APIServer pid=365) INFO 12-07 13:19:22 [api_utils.py:347]  ▄▄ ▄█ █     █     █ ▀▄▀ █  version 0.32.0
+(APIServer pid=365) INFO 12-07 13:19:22 [api_utils.py:347]   █▄█▀ █     █     █     █  model   mistralai/Ministral-3-8B-Instruct-2512-BF16
+(APIServer pid=365) INFO 12-07 13:19:22 [api_utils.py:347]    ▀▀  ▀▀▀▀▀ ▀▀▀▀▀ ▀     ▀
+(APIServer pid=365) INFO 12-07 13:19:22 [api_utils.py:347] 
+(APIServer pid=365) INFO 12-07 13:19:22 [api_utils.py:286] non-default args: {'model_tag': 'mistralai/Ministral-3-8B-Instruct-2512-BF16', 'return_tokens_as_token_ids': True, 'model': 'mistralai/Ministral-3-8B-Instruct-2512-BF16', 'tokenizer_mode': 'hf', 'revision': 'fb3313d27dd71163eb24636a1845883489b542f2', 'max_model_len': 4096, 'logprobs_mode': 'processed_logprobs', 'config_format': 'hf', 'load_format': 'hf', 'gpu_memory_utilization': 0.85, 'enable_prefix_caching': False, 'moe_backend': 'triton', 'speculative_config': {'method': 'eagle3', 'model': '/cache/heads/econ-ministral8b', 'num_speculative_tokens': 3}, 'weight_transfer_config': WeightTransferConfig(backend='nccl')}
+(APIServer pid=365) INFO 12-07 13:19:31 [model.py:733] Resolved architecture: Mistral3ForConditionalGeneration
+(APIServer pid=365) INFO 12-07 13:19:31 [model.py:2152] Using max model len 4096
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+Fetching 13 files:   0%|          | 0/13 [00:00<?, ?it/s]Fetching 13 files: 100%|██████████| 13/13 [00:00<00:00, 1391.54it/s]
+[transformers] The tokenizer you are loading from '/__modal/volumes/vo-nldgD1jyXfjbvKnuP0nVrm/hf/hub/models--mistralai--Ministral-3-8B-Instruct-2512-BF16/snapshots/fb3313d27dd71163eb24636a1845883489b542f2' with an incorrect regex pattern: https://huggingface.co/mistralai/Mistral-Small-3.1-24B-Instruct-2503/discussions/84#69121093e8b480e709447d5e. This will lead to incorrect tokenization. You should set the `fix_mistral_regex=True` flag when loading this tokenizer to fix this issue.
+(APIServer pid=365) INFO 12-07 13:19:42 [model.py:733] Resolved architecture: LlamaForCausalLMEagle3
+(APIServer pid=365) INFO 12-07 13:19:42 [model.py:2152] Using max model len 262144
+(APIServer pid=365) INFO 12-07 13:19:42 [speculative.py:1669] Overriding draft model max model len from 262144 to 4096
+(APIServer pid=365) INFO 12-07 13:19:42 [scheduler.py:307] Chunked prefill is enabled with max_num_batched_tokens=8192.
+(APIServer pid=365) INFO 12-07 13:19:42 [kernel.py:467] Final IR op priority after setting platform defaults: IrOpPriorityConfig(rms_norm=['native'], fused_add_rms_norm=['native'], gelu_and_mul_sparse=['triton', 'native'])
+[transformers] The tokenizer you are loading from '/__modal/volumes/vo-nldgD1jyXfjbvKnuP0nVrm/hf/hub/models--mistralai--Ministral-3-8B-Instruct-2512-BF16/snapshots/fb3313d27dd71163eb24636a1845883489b542f2' with an incorrect regex pattern: https://huggingface.co/mistralai/Mistral-Small-3.1-24B-Instruct-2503/discussions/84#69121093e8b480e709447d5e. This will lead to incorrect tokenization. You should set the `fix_mistral_regex=True` flag when loading this tokenizer to fix this issue.
+[transformers] The tokenizer you are loading from '/__modal/volumes/vo-nldgD1jyXfjbvKnuP0nVrm/hf/hub/models--mistralai--Ministral-3-8B-Instruct-2512-BF16/snapshots/fb3313d27dd71163eb24636a1845883489b542f2' with an incorrect regex pattern: https://huggingface.co/mistralai/Mistral-Small-3.1-24B-Instruct-2503/discussions/84#69121093e8b480e709447d5e. This will lead to incorrect tokenization. You should set the `fix_mistral_regex=True` flag when loading this tokenizer to fix this issue.
+[transformers] The tokenizer you are loading from '/__modal/volumes/vo-nldgD1jyXfjbvKnuP0nVrm/hf/hub/models--mistralai--Ministral-3-8B-Instruct-2512-BF16/snapshots/fb3313d27dd71163eb24636a1845883489b542f2' with an incorrect regex pattern: https://huggingface.co/mistralai/Mistral-Small-3.1-24B-Instruct-2503/discussions/84#69121093e8b480e709447d5e. This will lead to incorrect tokenization. You should set the `fix_mistral_regex=True` flag when loading this tokenizer to fix this issue.
+(APIServer pid=365) INFO 12-07 13:19:53 [base.py:280] Multi-modal warmup completed in 5.529s
+(EngineCore pid=503) INFO 12-07 13:19:55 [core.py:133] Initializing a V1 LLM engine (v0.32.0) with config: model='mistralai/Ministral-3-8B-Instruct-2512-BF16', speculative_config=SpeculativeConfig(method='eagle3', model='/cache/heads/econ-ministral8b', num_spec_tokens=3), tokenizer='mistralai/Ministral-3-8B-Instruct-2512-BF16', skip_tokenizer_init=False, tokenizer_mode=hf, revision=fb3313d27dd71163eb24636a1845883489b542f2, tokenizer_revision=fb3313d27dd71163eb24636a1845883489b542f2, trust_remote_code=False, dtype=torch.bfloat16, max_seq_len=4096, download_dir=None, load_format=hf, tensor_parallel_size=1, pipeline_parallel_size=1, data_parallel_size=1, decode_context_parallel_size=1, dcp_comm_backend=ag_rs, disable_custom_all_reduce=False, quantization=None, quantization_config=None, enforce_eager=False, aux_output_config=AuxOutputConfig(enable_return_routed_experts=False, max_bytes=None), kv_cache_dtype=auto, device_config=cuda, structured_outputs_config=StructuredOutputsConfig(backend='auto', disable_any_whitespace=False, disable_additional_properties=False, reasoning_parser='', reasoning_parser_plugin='', enable_in_reasoning=False), observability_config=ObservabilityConfig(show_hidden_metrics_for_version=None, otlp_traces_endpoint=None, collect_detailed_traces=None, per_request_spec_decode_metrics='none', kv_cache_metrics=False, kv_cache_metrics_sample=0.01, custom_histogram_buckets=None, cudagraph_metrics=False, enable_layerwise_nvtx_tracing=False, enable_mfu_metrics=False, enable_mm_processor_stats=False, enable_logging_iteration_details=False, jit_monitor_mode='warn', jit_monitor_verbose=False), seed=0, served_model_name=mistralai/Ministral-3-8B-Instruct-2512-BF16, enable_prefix_caching=False, enable_chunked_prefill=True, pooler_config=None, compilation_config={'mode': <CompilationMode.VLLM_COMPILE: 3>, 'debug_dump_path': None, 'cache_dir': '', 'compile_cache_save_format': 'binary', 'backend': 'inductor', 'custom_ops': ['none'], 'ir_enable_torch_wrap': True, 'splitting_ops': ['vllm::unified_attention_with_output', 'vllm::unified_mla_attention_with_output', 'vllm::mamba_mixer2', 'vllm::mamba_mixer', 'vllm::short_conv', 'vllm::qwen4_exp_ple_short_conv', 'vllm::qwen4_exp_qsa_with_output', 'vllm::qwen4_exp_qsa_prepare_with_output', 'vllm::linear_attention', 'vllm::qwen_gdn_attention_core', 'vllm::qwen_gdn_attention_core_fused_norm_packed', 'vllm::gdn_attention_core_xpu', 'vllm::olmo_hybrid_gdn_full_forward', 'vllm::sparse_attn_indexer', 'vllm::rocm_aiter_sparse_attn_indexer', 'vllm::deepseek_v4_attention', 'vllm::hpc_rope_norm_forward', 'vllm::unified_kv_cache_update', 'vllm::unified_mla_kv_cache_update'], 'compile_mm_encoder': False, 'cudagraph_mm_encoder': False, 'encoder_cudagraph_token_budgets': [], 'encoder_cudagraph_max_vision_items_per_batch': 0, 'encoder_cudagraph_max_frames_per_batch': None, 'cudagraph_decoder_replay': True, 'decoder_replay_cudagraph_capture_sizes': [], 'decoder_replay_trim_threshold': 768, 'compile_sizes': [], 'compile_ranges_endpoints': [8192], 'inductor_compile_config': {'enable_auto_functionalized_v2': False, 'combo_kernels': True, 'benchmark_combo_kernel': True}, 'inductor_passes': {}, 'cudagraph_mode': <CUDAGraphMode.FULL_AND_PIECEWISE: (2, 1)>, 'cudagraph_num_of_warmups': 1, 'cudagraph_capture_sizes': [1, 2, 4, 8, 16, 24, 32, 40, 48, 56, 64, 72, 80, 88, 96, 104, 112, 120, 128, 136, 144, 152, 160, 168, 176, 184, 192, 200, 208, 216, 224, 232, 240, 248, 256, 272, 288, 304, 320, 336, 352, 368, 384, 400, 416, 432, 448, 464, 480, 496, 512], 'cudagraph_copy_inputs': False, 'cudagraph_specialize_lora': True, 'use_inductor_graph_partition': False, 'pass_config': {'fuse_norm_quant': False, 'fuse_act_quant': False, 'fuse_attn_quant': False, 'fuse_allreduce_rms': False, 'enable_qk_norm_rope_fusion': False, 'fuse_rope_kvcache_cat_mla': False, 'fuse_act_padding': False, 'fuse_qk_norm_rope_kvcache': False}, 'max_cudagraph_capture_size': 512, 'dynamic_shapes_config': {'type': <DynamicShapesType.BACKED: 'backed'>, 'evaluate_guards': False, 'assume_32_bit_indexing': False}, 'local_cache_dir': None, 'fast_moe_cold_start': False, 'static_all_moe_layers': []}, kernel_config=KernelConfig(ir_op_priority=IrOpPriorityConfig(rms_norm=['native'], fused_add_rms_norm=['native'], gelu_and_mul_sparse=['triton', 'native']), enable_flashinfer_autotune=True, enable_rocm_segmented_attn_autotune=False, enable_cutedsl_warmup=True, enable_jit_warmup=True, moe_backend='triton', sparse_indexer_topk_backend='auto', linear_backend='auto', linear_backend_per_quant=None)
+(EngineCore pid=503) INFO 12-07 13:19:57 [parallel_state.py:1906] world_size=1 rank=0 local_rank=0 distributed_init_method=file:///tmp/vllm_dist_f5e6ba7e8616417c8f54846a97a297bb backend=nccl
+(EngineCore pid=503) INFO 12-07 13:19:57 [parallel_state.py:2350] rank 0 in world size 1 is assigned as DP rank 0, PP rank 0, PCP rank 0, TP rank 0, ETP rank 0, EP rank N/A, EPLB rank N/A
+(EngineCore pid=503) INFO 12-07 13:19:57 [gpu_worker.py:518] Using V2 Model Runner
+(EngineCore pid=503) WARNING 12-07 13:19:57 [flashinfer.py:143] FlashInfer's precompiled kernels are missing or do not match flashinfer-python 0.7.0.post1 (flashinfer-cubin not installed, flashinfer-jit-cache not installed). FlashInfer then downloads and compiles kernels at startup, which can take several minutes, or fails to import mismatched ones. Run `vllm download-kernels` in this Python environment to install them.
+(EngineCore pid=503) INFO 12-07 13:19:58 [model_runner.py:392] Loading model from scratch...
+(EngineCore pid=503) INFO 12-07 13:19:58 [cuda.py:565] Using backend AttentionBackendEnum.FLASH_ATTN for vit attention
+(EngineCore pid=503) INFO 12-07 13:19:58 [mm_encoder_attention.py:372] Using AttentionBackendEnum.FLASH_ATTN for MMEncoderAttention.
+(EngineCore pid=503) INFO 12-07 13:20:00 [cuda.py:506] Using FLASH_ATTN attention backend out of potential backends: ['FLASH_ATTN', 'FLASHINFER', 'TRITON_ATTN', 'FLEX_ATTENTION'].
+(EngineCore pid=503) INFO 12-07 13:20:00 [flash_attn.py:1117] Using FlashAttention version 3
+(EngineCore pid=503) INFO 12-07 13:20:00 [base_loader.py:82] Initializing model took 2.608857 seconds
+(EngineCore pid=503) INFO 12-07 13:21:22 [weight_utils.py:532] Time spent downloading weights for mistralai/Ministral-3-8B-Instruct-2512-BF16: 81.323534 seconds
+(EngineCore pid=503) INFO 12-07 13:21:22 [weight_utils.py:1108] Filesystem type for checkpoints: 9P. Checkpoint size: 16.61 GiB. Available RAM: 1015.51 GiB.
+(EngineCore pid=503) INFO 12-07 13:21:22 [weight_utils.py:1131] Auto-prefetch is disabled because the filesystem (9P) is not a recognized network FS (NFS/Lustre). If you want to force prefetching, start vLLM with --safetensors-load-strategy=prefetch.
+Loading safetensors checkpoint shards:   0% Completed | 0/4 [00:00<?, ?it/s]
+Loading safetensors checkpoint shards:  25% Completed | 1/4 [00:00<00:02,  1.35it/s]
+Loading safetensors checkpoint shards:  50% Completed | 2/4 [00:01<00:02,  1.04s/it]
+Loading safetensors checkpoint shards:  75% Completed | 3/4 [00:02<00:00,  1.01it/s]
+Loading safetensors checkpoint shards: 100% Completed | 4/4 [00:03<00:00,  1.19it/s]
+Loading safetensors checkpoint shards: 100% Completed | 4/4 [00:03<00:00,  1.13it/s]
+
+(EngineCore pid=503) INFO 12-07 13:21:25 [default_loader.py:501] Loading weights took 3.57 seconds
+(EngineCore pid=503) INFO 12-07 13:21:26 [eagle3_utils.py:30] Using Eagle3 auxiliary layers from model: (2, 17, 31)
+(EngineCore pid=503) INFO 12-07 13:21:26 [base_loader.py:82] Initializing model took 0.017865 seconds
+(EngineCore pid=503) INFO 12-07 13:21:26 [weight_utils.py:1108] Filesystem type for checkpoints: 9P. Checkpoint size: 0.80 GiB. Available RAM: 1015.51 GiB.
+Loading safetensors checkpoint shards:   0% Completed | 0/1 [00:00<?, ?it/s]
+Loading safetensors checkpoint shards: 100% Completed | 1/1 [00:00<00:00, 10.50it/s]
+
+(EngineCore pid=503) INFO 12-07 13:21:27 [default_loader.py:501] Loading weights took 0.35 seconds
+(EngineCore pid=503) WARNING 12-07 13:21:27 [speculator.py:243] Draft model Eagle3LlamaForCausalLM does not support external multimodal embeddings. Embeddings from the target model will not be passed to the drafter; using text-only draft inputs instead.
+(EngineCore pid=503) INFO 12-07 13:21:28 [model_runner.py:424] Model loading took 17.61 GiB memory and 90.657874 seconds
+(EngineCore pid=503) INFO 12-07 13:21:28 [topk_topp_sampler.py:124] Using FlashInfer for top-p & top-k sampling.
+(EngineCore pid=503) INFO 12-07 13:21:28 [factory.py:116] Creating weight transfer engine: NCCLWeightTransferEngine
+(EngineCore pid=503) WARNING 12-07 13:21:28 [torch_utils.py:283] OMP_NUM_THREADS=12 is set; leaving Torch threads at 12 for serving. Multi-threaded torch CPU ops during serving can degrade performance through spin-wait contention and cgroup CPU-quota throttling.
+(EngineCore pid=503) INFO 12-07 13:21:28 [utils.py:347] Using LBNHC KV cache layout.
+Fetching 13 files:   0%|          | 0/13 [00:00<?, ?it/s]Fetching 13 files: 100%|██████████| 13/13 [00:00<00:00, 2060.77it/s]
+[transformers] The tokenizer you are loading from '/__modal/volumes/vo-nldgD1jyXfjbvKnuP0nVrm/hf/hub/models--mistralai--Ministral-3-8B-Instruct-2512-BF16/snapshots/fb3313d27dd71163eb24636a1845883489b542f2' with an incorrect regex pattern: https://huggingface.co/mistralai/Mistral-Small-3.1-24B-Instruct-2503/discussions/84#69121093e8b480e709447d5e. This will lead to incorrect tokenization. You should set the `fix_mistral_regex=True` flag when loading this tokenizer to fix this issue.
+[transformers] The tokenizer you are loading from '/__modal/volumes/vo-nldgD1jyXfjbvKnuP0nVrm/hf/hub/models--mistralai--Ministral-3-8B-Instruct-2512-BF16/snapshots/fb3313d27dd71163eb24636a1845883489b542f2' with an incorrect regex pattern: https://huggingface.co/mistralai/Mistral-Small-3.1-24B-Instruct-2503/discussions/84#69121093e8b480e709447d5e. This will lead to incorrect tokenization. You should set the `fix_mistral_regex=True` flag when loading this tokenizer to fix this issue.
+[transformers] The tokenizer you are loading from '/__modal/volumes/vo-nldgD1jyXfjbvKnuP0nVrm/hf/hub/models--mistralai--Ministral-3-8B-Instruct-2512-BF16/snapshots/fb3313d27dd71163eb24636a1845883489b542f2' with an incorrect regex pattern: https://huggingface.co/mistralai/Mistral-Small-3.1-24B-Instruct-2503/discussions/84#69121093e8b480e709447d5e. This will lead to incorrect tokenization. You should set the `fix_mistral_regex=True` flag when loading this tokenizer to fix this issue.
+(EngineCore pid=503) INFO 12-07 13:21:32 [encoder_runner.py:131] Encoder cache will be initialized with a budget of 8192 tokens, and profiled with 2 image items of the maximum feature size.
+(EngineCore pid=503) INFO 12-07 13:21:35 [monitor.py:40] [backbone] Starting torch.compile
+(EngineCore pid=503) INFO 12-07 13:21:40 [backends.py:1104] [backbone] Using cache directory: /tmp/vllm-cache/torch_compile_cache/0428728d04/rank_0_0/backbone for vLLM's torch.compile
+(EngineCore pid=503) INFO 12-07 13:21:40 [backends.py:1166] [backbone] Dynamo bytecode transform time: 4.71 s
+(EngineCore pid=503) INFO 12-07 13:21:47 [backends.py:398] [backbone] Compiling a graph for compile range (1, 8192) takes 7.37 s
+(EngineCore pid=503) INFO 12-07 13:21:51 [backends.py:927] collected artifacts: 35 entries, 5 artifacts, 8277166 bytes total
+(EngineCore pid=503) INFO 12-07 13:21:51 [decorators.py:743] [backbone] saved AOT compiled function to /tmp/vllm-cache/torch_compile_cache/torch_aot_compile/f4690c364922e5ae227a02d68979f845a941941a80bba7a6649faead7510f3d5/rank_0_0/model
+(EngineCore pid=503) INFO 12-07 13:21:51 [monitor.py:62] [backbone] torch.compile took 15.62 s in total
+(EngineCore pid=503) INFO 12-07 13:21:51 [monitor.py:91] [backbone] Initial profiling/warmup run took 0.05 s
+(EngineCore pid=503) INFO 12-07 13:21:51 [monitor.py:40] [eagle_head] Starting torch.compile
+(EngineCore pid=503) INFO 12-07 13:21:51 [backends.py:1104] [eagle_head] Using cache directory: /tmp/vllm-cache/torch_compile_cache/0428728d04/rank_0_0/eagle_head for vLLM's torch.compile
+(EngineCore pid=503) INFO 12-07 13:21:51 [backends.py:1166] [eagle_head] Dynamo bytecode transform time: 0.50 s
+(EngineCore pid=503) INFO 12-07 13:21:54 [backends.py:398] [eagle_head] Compiling a graph for compile range (1, 8192) takes 2.38 s
+(EngineCore pid=503) INFO 12-07 13:21:54 [backends.py:927] collected artifacts: 2 entries, 2 artifacts, 3663090 bytes total
+(EngineCore pid=503) INFO 12-07 13:21:54 [decorators.py:743] [eagle_head] saved AOT compiled function to /tmp/vllm-cache/torch_compile_cache/torch_aot_compile/a501a4daa19d4a7ff942fd20a8ff2837cd5bf41c26087b86d561daa0b64ce778/rank_0_0/model
+(EngineCore pid=503) INFO 12-07 13:21:54 [monitor.py:62] [eagle_head] torch.compile took 3.03 s in total
+(EngineCore pid=503) INFO 12-07 13:21:54 [monitor.py:91] [eagle_head] Initial profiling/warmup run took 0.00 s
+Capturing CUDA graphs (PIECEWISE):   0%|          | 0/51 [00:00<?, ?it/s]Capturing CUDA graphs (PIECEWISE):   4%|▍         | 2/51 [00:00<00:05,  9.46it/s]Capturing CUDA graphs (PIECEWISE):   6%|▌         | 3/51 [00:00<00:05,  8.42it/s]Capturing CUDA graphs (PIECEWISE):  10%|▉         | 5/51 [00:00<00:04, 11.26it/s]Capturing CUDA graphs (PIECEWISE):  14%|█▎        | 7/51 [00:00<00:04, 10.71it/s]Capturing CUDA graphs (PIECEWISE):  18%|█▊        | 9/51 [00:00<00:03, 11.69it/s]Capturing CUDA graphs (PIECEWISE):  22%|██▏       | 11/51 [00:00<00:03, 12.61it/s]Capturing CUDA graphs (PIECEWISE):  25%|██▌       | 13/51 [00:01<00:03, 12.65it/s]Capturing CUDA graphs (PIECEWISE):  29%|██▉       | 15/51 [00:01<00:02, 12.23it/s]Capturing CUDA graphs (PIECEWISE):  33%|███▎      | 17/51 [00:01<00:03, 10.59it/s]Capturing CUDA graphs (PIECEWISE):  37%|███▋      | 19/51 [00:01<00:02, 11.34it/s]Capturing CUDA graphs (PIECEWISE):  41%|████      | 21/51 [00:01<00:02, 10.65it/s]Capturing CUDA graphs (PIECEWISE):  45%|████▌     | 23/51 [00:02<00:02, 10.65it/s]Capturing CUDA graphs (PIECEWISE):  49%|████▉     | 25/51 [00:02<00:02,  9.43it/s]Capturing CUDA graphs (PIECEWISE):  53%|█████▎    | 27/51 [00:02<00:02, 10.60it/s]Capturing CUDA graphs (PIECEWISE):  57%|█████▋    | 29/51 [00:02<00:02, 10.67it/s]Capturing CUDA graphs (PIECEWISE):  61%|██████    | 31/51 [00:02<00:01, 11.78it/s]Capturing CUDA graphs (PIECEWISE):  65%|██████▍   | 33/51 [00:02<00:01, 12.74it/s]Capturing CUDA graphs (PIECEWISE):  69%|██████▊   | 35/51 [00:03<00:01, 13.63it/s]Capturing CUDA graphs (PIECEWISE):  73%|███████▎  | 37/51 [00:03<00:01, 13.67it/s]Capturing CUDA graphs (PIECEWISE):  76%|███████▋  | 39/51 [00:03<00:01, 11.48it/s]Capturing CUDA graphs (PIECEWISE):  80%|████████  | 41/51 [00:03<00:00, 11.24it/s]Capturing CUDA graphs (PIECEWISE):  84%|████████▍ | 43/51 [00:03<00:00, 11.37it/s]Capturing CUDA graphs (PIECEWISE):  88%|████████▊ | 45/51 [00:03<00:00, 12.13it/s]Capturing CUDA graphs (PIECEWISE):  92%|█████████▏| 47/51 [00:04<00:00, 13.06it/s]Capturing CUDA graphs (PIECEWISE):  96%|█████████▌| 49/51 [00:04<00:00, 10.24it/s]Capturing CUDA graphs (PIECEWISE): 100%|██████████| 51/51 [00:04<00:00, 11.52it/s]Capturing CUDA graphs (PIECEWISE): 100%|██████████| 51/51 [00:04<00:00, 11.40it/s]
+Capturing CUDA graphs (FULL):   0%|          | 0/2 [00:00<?, ?it/s]Capturing CUDA graphs (FULL): 100%|██████████| 2/2 [00:00<00:00, 20.20it/s]
+(EngineCore pid=503) INFO 12-07 13:22:01 [speculator.py:110] Capturing model for speculator...
+Capturing prefill CUDA graphs (PIECEWISE):   0%|          | 0/51 [00:00<?, ?it/s]Capturing prefill CUDA graphs (PIECEWISE):  24%|██▎       | 12/51 [00:00<00:00, 117.70it/s]Capturing prefill CUDA graphs (PIECEWISE):  63%|██████▎   | 32/51 [00:00<00:00, 158.55it/s]Capturing prefill CUDA graphs (PIECEWISE): 100%|██████████| 51/51 [00:00<00:00, 165.84it/s]
+Capturing prefill CUDA graphs (FULL):   0%|          | 0/49 [00:00<?, ?it/s]Capturing prefill CUDA graphs (FULL):  43%|████▎     | 21/49 [00:00<00:00, 205.31it/s]Capturing prefill CUDA graphs (FULL):  86%|████████▌ | 42/49 [00:00<00:00, 203.74it/s]Capturing prefill CUDA graphs (FULL): 100%|██████████| 49/49 [00:00<00:00, 212.00it/s]
+Capturing decode CUDA graphs (FULL):   0%|          | 0/51 [00:00<?, ?it/s]Capturing decode CUDA graphs (FULL):   2%|▏         | 1/51 [00:00<00:06,  7.66it/s]Capturing decode CUDA graphs (FULL):  18%|█▊        | 9/51 [00:00<00:01, 40.33it/s]Capturing decode CUDA graphs (FULL):  41%|████      | 21/51 [00:00<00:00, 62.86it/s]Capturing decode CUDA graphs (FULL):  69%|██████▊   | 35/51 [00:00<00:00, 87.50it/s]Capturing decode CUDA graphs (FULL): 100%|██████████| 51/51 [00:00<00:00, 109.79it/s]Capturing decode CUDA graphs (FULL): 100%|██████████| 51/51 [00:00<00:00, 85.32it/s] 
+(EngineCore pid=503) INFO 12-07 13:22:03 [model_runner.py:1127] Graph capturing finished in 7 secs, took 1.55 GiB
+(EngineCore pid=503) INFO 12-07 13:22:03 [gpu_worker.py:759] Available KV cache memory: 45.15 GiB
+(EngineCore pid=503) INFO 12-07 13:22:03 [gpu_worker.py:774] CUDA graph memory profiling is enabled (default since v0.21.0). The current --gpu-memory-utilization=0.8500 is equivalent to --gpu-memory-utilization=0.8267 without CUDA graph memory profiling. To maintain the same effective KV cache size as before, increase --gpu-memory-utilization to 0.8733. To disable, set VLLM_MEMORY_PROFILER_ESTIMATE_CUDAGRAPHS=0.
+(EngineCore pid=503) INFO 12-07 13:22:03 [kv_cache_utils.py:2327] GPU KV cache size: 338,176 tokens, Maximum concurrency for 4,096 tokens per request: 82.56x
+(EngineCore pid=503) INFO 12-07 13:22:03 [kernel_warmup.py:176] JIT kernel warmup starting.
+(EngineCore pid=503) INFO 12-07 13:22:03 [kernel_warmup.py:189] JIT kernel warmup finished in 0.00s.
+(EngineCore pid=503) INFO 12-07 13:22:03 [kernel.py:467] Final IR op priority after setting platform defaults: IrOpPriorityConfig(rms_norm=['native'], fused_add_rms_norm=['native'], gelu_and_mul_sparse=['triton', 'native'])
+(EngineCore pid=503) INFO 12-07 13:22:03 [kernel_warmup.py:460] Using FlashInfer autotune cache file: /tmp/vllm-cache/flashinfer_autotune_cache/0.7.0.post1/90a/a57a8c8899667dadbb4aff7438f356d273ad0b23c50f7a1bcabf44beac5d6204/autotune_configs_dp0_rank0.json
+2026-12-07 13:22:03,890 - INFO - autotuner.py:1046 - flashinfer.jit: [Autotuner]: Autotuning process starts ...
+(EngineCore pid=503) INFO 12-07 13:22:03 [kernel_warmup.py:367] Running FlashInfer autotune with 8192 tokens and token buckets (1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 768, 1024, 1280, 1536, 1792, 2048, 2560, 3072, 3584, 4096, 8192).
+2026-12-07 13:22:03,924 - INFO - autotuner.py:1069 - flashinfer.jit: [Autotuner]: Autotuning process ends
+Capturing CUDA graphs (PIECEWISE):   0%|          | 0/51 [00:00<?, ?it/s]Capturing CUDA graphs (PIECEWISE):   2%|▏         | 1/51 [00:00<00:10,  4.78it/s]Capturing CUDA graphs (PIECEWISE):   6%|▌         | 3/51 [00:00<00:05,  8.95it/s]Capturing CUDA graphs (PIECEWISE):  10%|▉         | 5/51 [00:00<00:04, 10.04it/s]Capturing CUDA graphs (PIECEWISE):  14%|█▎        | 7/51 [00:00<00:03, 11.43it/s]Capturing CUDA graphs (PIECEWISE):  18%|█▊        | 9/51 [00:00<00:03, 12.68it/s]Capturing CUDA graphs (PIECEWISE):  22%|██▏       | 11/51 [00:01<00:03, 11.18it/s]Capturing CUDA graphs (PIECEWISE):  25%|██▌       | 13/51 [00:01<00:03, 12.48it/s]Capturing CUDA graphs (PIECEWISE):  29%|██▉       | 15/51 [00:01<00:02, 12.57it/s]Capturing CUDA graphs (PIECEWISE):  33%|███▎      | 17/51 [00:01<00:02, 13.59it/s]Capturing CUDA graphs (PIECEWISE):  37%|███▋      | 19/51 [00:01<00:02, 14.90it/s]Capturing CUDA graphs (PIECEWISE):  41%|████      | 21/51 [00:01<00:01, 15.80it/s]Capturing CUDA graphs (PIECEWISE):  45%|████▌     | 23/51 [00:01<00:01, 16.25it/s]Capturing CUDA graphs (PIECEWISE):  49%|████▉     | 25/51 [00:01<00:01, 16.76it/s]Capturing CUDA graphs (PIECEWISE):  53%|█████▎    | 27/51 [00:02<00:01, 13.62it/s]Capturing CUDA graphs (PIECEWISE):  57%|█████▋    | 29/51 [00:02<00:01, 13.00it/s]Capturing CUDA graphs (PIECEWISE):  61%|██████    | 31/51 [00:02<00:01, 13.92it/s]Capturing CUDA graphs (PIECEWISE):  65%|██████▍   | 33/51 [00:02<00:01, 13.84it/s]Capturing CUDA graphs (PIECEWISE):  69%|██████▊   | 35/51 [00:02<00:01, 14.73it/s]Capturing CUDA graphs (PIECEWISE):  73%|███████▎  | 37/51 [00:02<00:00, 15.66it/s]Capturing CUDA graphs (PIECEWISE):  76%|███████▋  | 39/51 [00:03<00:01, 11.50it/s]Capturing CUDA graphs (PIECEWISE):  80%|████████  | 41/51 [00:03<00:00, 12.18it/s]Capturing CUDA graphs (PIECEWISE):  84%|████████▍ | 43/51 [00:03<00:00, 12.13it/s]Capturing CUDA graphs (PIECEWISE):  88%|████████▊ | 45/51 [00:03<00:00, 13.38it/s]Capturing CUDA graphs (PIECEWISE):  92%|█████████▏| 47/51 [00:03<00:00, 14.74it/s]Capturing CUDA graphs (PIECEWISE):  96%|█████████▌| 49/51 [00:03<00:00, 15.41it/s]Capturing CUDA graphs (PIECEWISE): 100%|██████████| 51/51 [00:03<00:00, 15.96it/s]Capturing CUDA graphs (PIECEWISE): 100%|██████████| 51/51 [00:03<00:00, 13.49it/s]
+Capturing CUDA graphs (FULL):   0%|          | 0/49 [00:00<?, ?it/s]Capturing CUDA graphs (FULL):   8%|▊         | 4/49 [00:00<00:01, 34.63it/s]Capturing CUDA graphs (FULL):  16%|█▋        | 8/49 [00:00<00:01, 28.35it/s]Capturing CUDA graphs (FULL):  24%|██▍       | 12/49 [00:00<00:01, 29.86it/s]Capturing CUDA graphs (FULL):  33%|███▎      | 16/49 [00:00<00:01, 30.15it/s]Capturing CUDA graphs (FULL):  41%|████      | 20/49 [00:00<00:00, 31.78it/s]Capturing CUDA graphs (FULL):  49%|████▉     | 24/49 [00:00<00:00, 30.68it/s]Capturing CUDA graphs (FULL):  57%|█████▋    | 28/49 [00:00<00:00, 32.89it/s]Capturing CUDA graphs (FULL):  65%|██████▌   | 32/49 [00:00<00:00, 34.05it/s]Capturing CUDA graphs (FULL):  73%|███████▎  | 36/49 [00:01<00:00, 29.52it/s]Capturing CUDA graphs (FULL):  82%|████████▏ | 40/49 [00:01<00:00, 26.78it/s]Capturing CUDA graphs (FULL):  90%|████████▉ | 44/49 [00:01<00:00, 28.07it/s]Capturing CUDA graphs (FULL):  96%|█████████▌| 47/49 [00:01<00:00, 27.80it/s]Capturing CUDA graphs (FULL): 100%|██████████| 49/49 [00:01<00:00, 29.84it/s]
+(EngineCore pid=503) INFO 12-07 13:22:23 [speculator.py:110] Capturing model for speculator...
+Capturing prefill CUDA graphs (PIECEWISE):   0%|          | 0/51 [00:00<?, ?it/s]Capturing prefill CUDA graphs (PIECEWISE):  27%|██▋       | 14/51 [00:00<00:00, 137.89it/s]Capturing prefill CUDA graphs (PIECEWISE):  63%|██████▎   | 32/51 [00:00<00:00, 161.88it/s]Capturing prefill CUDA graphs (PIECEWISE): 100%|██████████| 51/51 [00:00<00:00, 181.22it/s]
+Capturing prefill CUDA graphs (FULL):   0%|          | 0/49 [00:00<?, ?it/s]Capturing prefill CUDA graphs (FULL):  47%|████▋     | 23/49 [00:00<00:00, 203.21it/s]Capturing prefill CUDA graphs (FULL):  90%|████████▉ | 44/49 [00:00<00:00, 159.66it/s]Capturing prefill CUDA graphs (FULL): 100%|██████████| 49/49 [00:00<00:00, 168.46it/s]
+Capturing decode CUDA graphs (FULL):   0%|          | 0/51 [00:00<?, ?it/s]Capturing decode CUDA graphs (FULL):  10%|▉         | 5/51 [00:00<00:00, 49.50it/s]Capturing decode CUDA graphs (FULL):  25%|██▌       | 13/51 [00:00<00:00, 57.54it/s]Capturing decode CUDA graphs (FULL):  51%|█████     | 26/51 [00:00<00:00, 86.16it/s]Capturing decode CUDA graphs (FULL):  80%|████████  | 41/51 [00:00<00:00, 95.96it/s]Capturing decode CUDA graphs (FULL): 100%|██████████| 51/51 [00:00<00:00, 92.95it/s]
+(EngineCore pid=503) INFO 12-07 13:22:25 [model_runner.py:1127] Graph capturing finished in 8 secs, took 1.37 GiB
+(EngineCore pid=503) INFO 12-07 13:22:25 [gpu_worker.py:971] CUDA graph pool memory: 1.37 GiB (actual), 1.84 GiB (estimated), difference: 0.47 GiB (34.5%).
+(EngineCore pid=503) INFO 12-07 13:22:25 [gpu_worker.py:1034] Free memory on device (78.68/79.19 GiB) on startup. Desired GPU memory utilization is (0.85, 67.31 GiB). Actual usage is 18.6 GiB for consumed memory (weights + non-torch), 3.56 GiB for peak activation, and 1.37 GiB for CUDAGraph memory. Replace gpu_memory_utilization config with `--kv-cache-memory=46854740685` (43.64 GiB) to fit into requested memory, or `--kv-cache-memory=59058064896` (55.0 GiB) to fully utilize gpu memory. Current kv cache memory in use is 45.15 GiB.
+(EngineCore pid=503) INFO 12-07 13:22:26 [jit_monitor.py:84] Kernel JIT monitor activated; monitored JIT compilations during inference will use mode=warn.
+(EngineCore pid=503) INFO 12-07 13:22:26 [core.py:395] init engine (profile, create kv cache, warmup model) took 58.26 s (compilation: 18.65 s)
+(EngineCore pid=503) INFO 12-07 13:22:26 [kernel.py:467] Final IR op priority after setting platform defaults: IrOpPriorityConfig(rms_norm=['native'], fused_add_rms_norm=['native'], gelu_and_mul_sparse=['triton', 'native'])
+(APIServer pid=365) INFO 12-07 13:22:26 [entry.py:136] Supported tasks: ['generate']
+(APIServer pid=365) WARNING 12-07 13:22:27 [__init__.py:44] SECURITY WARNING: Development endpoints are enabled! This should NOT be used in production!
+(APIServer pid=365) INFO 12-07 13:22:27 [factories.py:89] Scale-out endpoints are disabled. Restart vllm serve with --enable-scale-out to enable them.
+[transformers] The tokenizer you are loading from '/__modal/volumes/vo-nldgD1jyXfjbvKnuP0nVrm/hf/hub/models--mistralai--Ministral-3-8B-Instruct-2512-BF16/snapshots/fb3313d27dd71163eb24636a1845883489b542f2' with an incorrect regex pattern: https://huggingface.co/mistralai/Mistral-Small-3.1-24B-Instruct-2503/discussions/84#69121093e8b480e709447d5e. This will lead to incorrect tokenization. You should set the `fix_mistral_regex=True` flag when loading this tokenizer to fix this issue.
+(APIServer pid=365) INFO 12-07 13:22:28 [hf.py:648] Detected the chat template content format to be 'openai'. You can set `--chat-template-content-format` to override this.
+(APIServer pid=365) WARNING 12-07 13:22:28 [serving.py:262] The chat template requires system-first ordering, so inline system messages in /v1/messages requests (e.g. Claude Code's per-turn reminders) are merged into the leading system prompt. Each new one changes the prompt prefix, so the rest of the conversation misses the prefix cache. Pass a --chat-template that accepts non-leading system messages to avoid this.
+(APIServer pid=365) INFO 12-07 13:22:28 [entry.py:140] Starting vLLM server on http://0.0.0.0:8000
+(APIServer pid=365) INFO 12-07 13:22:28 [launcher.py:186] Available routes are:
+(APIServer pid=365) INFO 12-07 13:22:28 [launcher.py:195] Route: /openapi.json, Methods: GET, HEAD
+(APIServer pid=365) INFO 12-07 13:22:28 [launcher.py:195] Route: /docs, Methods: GET, HEAD
+(APIServer pid=365) INFO 12-07 13:22:28 [launcher.py:195] Route: /docs/oauth2-redirect, Methods: GET, HEAD
+(APIServer pid=365) INFO 12-07 13:22:28 [launcher.py:195] Route: /redoc, Methods: GET, HEAD
+(APIServer pid=365) INFO 12-07 13:22:28 [launcher.py:195] Route: /load, Methods: GET
+(APIServer pid=365) INFO 12-07 13:22:28 [launcher.py:195] Route: /version, Methods: GET
+(APIServer pid=365) INFO 12-07 13:22:28 [launcher.py:195] Route: /kv_event_sources, Methods: GET
+(APIServer pid=365) INFO 12-07 13:22:28 [launcher.py:195] Route: /health, Methods: GET
+(APIServer pid=365) INFO 12-07 13:22:28 [launcher.py:195] Route: /metrics, Methods: GET
+(APIServer pid=365) INFO 12-07 13:22:28 [launcher.py:195] Route: /tokenize, Methods: POST
+(APIServer pid=365) INFO 12-07 13:22:28 [launcher.py:195] Route: /detokenize, Methods: POST
+(APIServer pid=365) INFO 12-07 13:22:28 [launcher.py:195] Route: /v1/models, Methods: GET
+(APIServer pid=365) INFO 12-07 13:22:28 [launcher.py:195] Route: /v1/systemone, Methods: POST
+(APIServer pid=365) INFO 12-07 13:22:28 [launcher.py:195] Route: /ping, Methods: GET
+(APIServer pid=365) INFO 12-07 13:22:28 [launcher.py:195] Route: /ping, Methods: POST
+(APIServer pid=365) INFO 12-07 13:22:28 [launcher.py:195] Route: /invocations, Methods: POST
+(APIServer pid=365) INFO 12-07 13:22:28 [launcher.py:195] Route: /reset_prefix_cache, Methods: POST
+(APIServer pid=365) INFO 12-07 13:22:28 [launcher.py:195] Route: /reset_mm_cache, Methods: POST
+(APIServer pid=365) INFO 12-07 13:22:28 [launcher.py:195] Route: /reset_encoder_cache, Methods: POST
+(APIServer pid=365) INFO 12-07 13:22:28 [launcher.py:195] Route: /collective_rpc, Methods: POST
+(APIServer pid=365) INFO 12-07 13:22:28 [launcher.py:195] Route: /server_info, Methods: GET
+(APIServer pid=365) INFO 12-07 13:22:28 [launcher.py:195] Route: /sleep, Methods: POST
+(APIServer pid=365) INFO 12-07 13:22:28 [launcher.py:195] Route: /release_kv_cache_memory, Methods: POST
+(APIServer pid=365) INFO 12-07 13:22:28 [launcher.py:195] Route: /wake_up, Methods: POST
+(APIServer pid=365) INFO 12-07 13:22:28 [launcher.py:195] Route: /is_sleeping, Methods: GET
+(APIServer pid=365) INFO 12-07 13:22:28 [launcher.py:195] Route: /pause, Methods: POST
+(APIServer pid=365) INFO 12-07 13:22:28 [launcher.py:195] Route: /resume, Methods: POST
+(APIServer pid=365) INFO 12-07 13:22:28 [launcher.py:195] Route: /abort_requests, Methods: POST
+(APIServer pid=365) INFO 12-07 13:22:28 [launcher.py:195] Route: /is_paused, Methods: GET
+(APIServer pid=365) INFO 12-07 13:22:28 [launcher.py:195] Route: /init_weight_transfer_engine, Methods: POST
+(APIServer pid=365) INFO 12-07 13:22:28 [launcher.py:195] Route: /shutdown_weight_transfer_engine, Methods: POST
+(APIServer pid=365) INFO 12-07 13:22:28 [launcher.py:195] Route: /start_weight_update, Methods: POST
+(APIServer pid=365) INFO 12-07 13:22:28 [launcher.py:195] Route: /start_draft_weight_update, Methods: POST
+(APIServer pid=365) INFO 12-07 13:22:28 [launcher.py:195] Route: /update_weights, Methods: POST
+(APIServer pid=365) INFO 12-07 13:22:28 [launcher.py:195] Route: /finish_weight_update, Methods: POST
+(APIServer pid=365) INFO 12-07 13:22:28 [launcher.py:195] Route: /update_weight_version, Methods: POST
+(APIServer pid=365) INFO 12-07 13:22:28 [launcher.py:195] Route: /weight_info, Methods: GET
+(APIServer pid=365) INFO 12-07 13:22:28 [launcher.py:195] Route: /weight_checker, Methods: POST
+(APIServer pid=365) INFO 12-07 13:22:28 [launcher.py:195] Route: /get_world_size, Methods: GET
+(APIServer pid=365) INFO 12-07 13:22:28 [launcher.py:195] Route: /v1/chat/completions, Methods: POST
+(APIServer pid=365) INFO 12-07 13:22:28 [launcher.py:195] Route: /v1/chat/completions/batch, Methods: POST
+(APIServer pid=365) INFO 12-07 13:22:28 [launcher.py:195] Route: /v1/responses, Methods: POST
+(APIServer pid=365) INFO 12-07 13:22:28 [launcher.py:195] Route: /v1/responses/{response_id}, Methods: GET
+(APIServer pid=365) INFO 12-07 13:22:28 [launcher.py:195] Route: /v1/responses/{response_id}/cancel, Methods: POST
+(APIServer pid=365) INFO 12-07 13:22:28 [launcher.py:195] Route: /v1/completions, Methods: POST
+(APIServer pid=365) INFO 12-07 13:22:28 [launcher.py:195] Route: /v1/messages, Methods: POST
+(APIServer pid=365) INFO 12-07 13:22:28 [launcher.py:195] Route: /v1/messages/count_tokens, Methods: POST
+(APIServer pid=365) INFO 12-07 13:22:28 [launcher.py:195] Route: /generative_scoring, Methods: POST
+(APIServer pid=365) INFO 12-07 13:22:28 [launcher.py:195] Route: /scale_elastic_ep, Methods: POST
+(APIServer pid=365) INFO 12-07 13:22:28 [launcher.py:195] Route: /is_scaling_elastic_ep, Methods: POST
+(APIServer pid=365) INFO 12-07 13:22:28 [launcher.py:195] Route: /v1/chat/completions/render, Methods: POST
+(APIServer pid=365) INFO 12-07 13:22:28 [launcher.py:195] Route: /v1/messages/render, Methods: POST
+(APIServer pid=365) INFO 12-07 13:22:28 [launcher.py:195] Route: /v1/completions/render, Methods: POST
+(APIServer pid=365) INFO 12-07 13:22:28 [launcher.py:195] Route: /v1/responses/render, Methods: POST
+(APIServer pid=365) INFO 12-07 13:22:28 [launcher.py:195] Route: /v1/chat/completions/derender, Methods: POST
+(APIServer pid=365) INFO 12-07 13:22:28 [launcher.py:195] Route: /v1/completions/derender, Methods: POST
+(APIServer pid=365) INFO 12-07 13:22:28 [launcher.py:195] Route: /inference/v1/generate, Methods: POST
+(APIServer pid=365) INFO 12-07 13:22:28 [launcher.py:195] Route: /inference/v1/abort_requests, Methods: POST
+INFO:     Started server process [365]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     127.0.0.1:50881 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51483 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49513 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:22386 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43497 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36478 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:32731 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:28167 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44459 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42047 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60688 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:27457 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:40469 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44585 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:21946 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37997 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:19132 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43624 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45132 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44869 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:20153 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:48292 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:25750 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64411 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:27088 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:24615 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:21376 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:47834 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45693 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:25251 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54757 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:25268 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62437 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35225 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:29725 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:32255 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:28001 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55896 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:21627 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61762 - "GET /is_paused HTTP/1.1" 200 OK
+INFO:     127.0.0.1:34423 - "GET /v1/models HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49146 - "POST /v1/completions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45747 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:24562 - "GET /v1/models HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43347 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:32544 - "GET /is_paused HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54450 - "GET /v1/models HTTP/1.1" 200 OK
+INFO:     127.0.0.1:47720 - "POST /v1/completions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:18840 - "GET /health HTTP/1.1" 200 OK
+uv is set
+INFO:     127.0.0.1:63526 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:19339 - "GET /metrics HTTP/1.1" 200 OK
+(APIServer pid=365) INFO 12-07 13:23:08 [loggers.py:335] Engine 000: Avg prompt throughput: 0.4 tokens/s, Avg generation throughput: 0.2 tokens/s, Running: 0 reqs, Waiting: 0 reqs, GPU KV cache usage: 0.0%
+INFO:     127.0.0.1:42202 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:34236 - "GET /server_info?config_format=json HTTP/1.1" 200 OK
+INFO:     127.0.0.1:26190 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61443 - "GET /v1/models HTTP/1.1" 200 OK
+INFO:     127.0.0.1:17742 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50452 - "GET /is_paused HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35984 - "GET /v1/models HTTP/1.1" 200 OK
+INFO:     127.0.0.1:29411 - "POST /v1/completions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49690 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:31907 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57397 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:28797 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:31107 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37386 - "GET /server_info?config_format=json HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58551 - "GET /is_paused HTTP/1.1" 200 OK
+INFO:     127.0.0.1:19253 - "GET /v1/models HTTP/1.1" 200 OK
+INFO:     127.0.0.1:32768 - "POST /v1/completions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:48146 - "GET /get_world_size HTTP/1.1" 200 OK
+(EngineCore pid=503) INFO 12-07 13:23:14 [nccl.py:27] Found nccl from environment variable VLLM_NCCL_SO_PATH=/opt/vllm-venv/lib/python3.12/site-packages/nvidia/nccl/lib/libnccl.so.2
+modal:503:503 [0] NCCL INFO ENV/Plugin: Could not find: libnccl-env.so
+modal:503:503 [0] NCCL INFO cudaDriverVersion 13050
+modal:503:503 [0] NCCL INFO Stack size limit (unlimited) is unsafe; will use 8192KB for newly launched threads
+modal:503:503 [0] NCCL INFO NCCL version 2.31.2+cuda13.3
+modal:503:503 [0] NCCL INFO NCCL git version unknown unknown
+INFO:     127.0.0.1:25689 - "GET /metrics HTTP/1.1" 200 OK
+modal:503:503 [0] NCCL INFO NET/Plugin: Loaded net plugin Libfabric (v12)
+modal:503:503 [0] NCCL INFO Successfully loaded external network plugin /opt/amazon/aws-ofi-nccl/lib/libnccl-net.so
+modal:503:503 [0] NCCL INFO NET/OFI Initializing aws-ofi-nccl git-1f0a976
+modal:503:503 [0] NCCL INFO NET/OFI Using Libfabric version 2.3
+modal:503:503 [0] NCCL INFO NET/OFI Using CUDA driver version 13050 with runtime 13020
+modal:503:503 [0] NCCL INFO NET/OFI Plugin selected platform: Default
+modal:503:503 [0] NCCL INFO NET/OFI No eligible providers were found
+modal:503:503 [0] NCCL INFO NET/OFI Selected provider is tcp, fabric is 172.20.0.0/16 (found 1 nics)
+modal:503:503 [0] NCCL INFO NET/OFI Using transport protocol SENDRECV
+modal:503:503 [0] NCCL INFO NET/OFI No NIC info for dev 0. Supplying default values for NIC properties.
+modal:503:503 [0] NCCL INFO NET/OFI Support for global registrations: false
+modal:503:503 [0] NCCL INFO NET/OFI Support for DMA-BUF registrations: false
+modal:503:503 [0] NCCL INFO NET/OFI MR cache 0 hits 0 misses
+modal:503:503 [0] NCCL INFO NET/OFI Need to force simple protocol: GDR not supported
+modal:503:503 [0] NCCL INFO NET/OFI Adding NCCL_PROTO=simple to environment
+modal:503:503 [0] NCCL INFO Initialized NET plugin Libfabric
+modal:503:503 [0] NCCL INFO NET/OFI No NIC info for dev 0. Supplying default values for NIC properties.
+modal:503:503 [0] NCCL INFO Assigned NET plugin Libfabric to comm
+modal:503:503 [0] NCCL INFO RMA/Plugin: Could not find: libnccl-rma.so
+modal:503:503 [0] NCCL INFO RMA/Plugin: Loaded rma plugin Libfabric (v15)
+modal:503:503 [0] NCCL INFO RMA/Plugin: Successfully loaded external plugin /opt/amazon/aws-ofi-nccl/lib/libnccl-net.so
+modal:503:503 [0] NCCL INFO NET/OFI gin: Initializing
+
+[2026-12-07 13:23:14] modal:503:503 [0] ncclResult_t nccl_ofi_gin_init(void**, uint64_t, ncclDebugLogger_t):52 NCCL WARN NET/OFI GIN only supports RDMA transport protocol.
+modal:503:503 [0] NCCL INFO transport/net_ib/gin.cc:77 (ncclGinIbInitType) -> 3
+modal:503:503 [0] NCCL INFO RMA/Plugin: Failed to initialize any plugin
+modal:503:503 [0] NCCL INFO GIN/Plugin: Loaded gin plugin Libfabric (v13)
+modal:503:503 [0] NCCL INFO GIN/Plugin: Successfully loaded external plugin /lib/x86_64-linux-gnu/libnccl-gin.so
+modal:503:503 [0] NCCL INFO NET/OFI gin: Initializing
+
+[2026-12-07 13:23:14] modal:503:503 [0] ncclResult_t nccl_ofi_gin_init(void**, uint64_t, ncclDebugLogger_t):45 NCCL WARN NET/OFI gin: OFI NET plugin has not been initialized. GIN requires the OFI NET plugin to be active.
+modal:503:503 [0] NCCL INFO GIN/Plugin: Loaded gin plugin Libfabric (v13)
+modal:503:503 [0] NCCL INFO GIN/Plugin: Successfully loaded external plugin /lib/x86_64-linux-gnu/libnccl-gin.so
+modal:503:503 [0] NCCL INFO NET/OFI gin: Initializing
+
+[2026-12-07 13:23:14] modal:503:503 [0] ncclResult_t nccl_ofi_gin_init(void**, uint64_t, ncclDebugLogger_t):52 NCCL WARN NET/OFI GIN only supports RDMA transport protocol.
+modal:503:503 [0] NCCL INFO GIN/Plugin: Failed to initialize any GIN plugin
+modal:503:503 [0] NCCL INFO Using network Libfabric
+modal:503:503 [0] NCCL INFO Loaded NVML from libnvidia-ml.so.1
+modal:503:503 [0] NCCL INFO DMA-BUF is available on GPU device 0
+modal:503:503 [0] NCCL INFO [Rank 1] ncclCommInitRank comm 0x54b1df90 rank 1 nranks 2 cudaDev 0 nvmlDev 0 busId b0 commId 0xebb8bccec7314ccd - Init START
+modal:503:503 [0] NCCL INFO RAS client listening socket at 127.0.0.1<28028>
+modal:503:503 [0] NCCL INFO MNNVL busId 0xb0 fabric UUID 0.0 cliqueId 0x0 state 3 healthMask 0x0
+modal:503:503 [0] NCCL INFO NCCL_P2P_LEVEL set by environment to NVL
+modal:503:503 [0] NCCL INFO NET/OFI No NIC info for dev 0. Supplying default values for NIC properties.
+modal:503:503 [0] NCCL INFO NET/Libfabric : GPU Direct RDMA Disabled for HCA 0 'eth0'
+modal:503:503 [0] NCCL INFO ncclTopoGetCpuAffinity: Affinity for GPU 0 is empty, ignoring. (GPU affinity =  ; CPU affinity = 0-27).
+modal:503:503 [0] NCCL INFO NVLS multicast support is available on dev 0
+modal:503:503 [0] NCCL INFO Rank 1: 1 Net devices
+modal:503:503 [0] NCCL INFO Rank 1: 0 CollNet devices
+modal:503:503 [0] NCCL INFO comm 0x54b1df90 rank 1 nRanks 2 nNodes 1 localRanks 2 localRank 1 MNNVL 0
+modal:503:503 [0] NCCL INFO NVLS tuning: nChannels 16 chunkSize 131072 treeMaxChunkSize 131072
+modal:503:503 [0] NCCL INFO Trees [0] -1/-1/-1->1->0 [1] -1/-1/-1->1->0 [2] -1/-1/-1->1->0 [3] -1/-1/-1->1->0 [4] -1/-1/-1->1->0 [5] -1/-1/-1->1->0 [6] 0/-1/-1->1->-1 [7] 0/-1/-1->1->-1 [8] 0/-1/-1->1->-1 [9] 0/-1/-1->1->-1 [10] 0/-1/-1->1->-1 [11] 0/-1/-1->1->-1 [12] -1/-1/-1->1->0 [13] -1/-1/-1->1->0 [14] -1/-1/-1->1->0 [15] -1/-1/-1->1->0 [16] -1/-1/-1->1->0 [17] -1/-1/-1->1->0 [18] 0/-1/-1->1->-1 [19] 0/-1/-1->1->-1 [20] 0/-1/-1->1->-1 [21] 0/-1/-1->1->-1 [22] 0/-1/-1->1->-1 [23] 0/-1/-1->1->-1
+modal:503:503 [0] NCCL INFO P2P Chunksize set to 524288
+modal:503:503 [0] NCCL INFO PROFILER/Plugin: Could not find: libnccl-profiler.so
+modal:503:503 [0] NCCL INFO Check P2P Type isAllDirectP2p 1 directMode 0 isAllCudaP2p 1
+modal:503:1927 [0] NCCL INFO [Proxy Service] Device 0 CPU core 23
+modal:503:1927 [0] NCCL INFO proxy listening socket at 172.20.2.32<28981>
+modal:503:1928 [0] NCCL INFO [Proxy Service UDS] Device 0 CPU core 24
+modal:503:503 [0] NCCL INFO TUNER/Plugin: Could not find: libnccl-tuner.so
+modal:503:503 [0] NCCL INFO TUNER/Plugin: Using nccl_ofi_tuner (v6)
+modal:503:503 [0] NCCL INFO NET/OFI Tuner selected platform: Default
+modal:503:503 [0] NCCL INFO NET/OFI NCCL_OFI_TUNER is not available because platform type is unavailable.
+modal:503:503 [0] NCCL INFO threadThresholds 8/8/64 | 16/8/64 | 512 | 512
+modal:503:503 [0] NCCL INFO 24 coll channels, 24 collnet channels, 16 nvls channels, 32 p2p channels, 32 p2p channels per peer
+modal:503:503 [0] NCCL INFO symmetricSupport 1, cuMemEnable 1, globalGinSupport 0, cuMemGdrSupport 1, contiguousRanksPerHost 2, crossNicSupport 1
+modal:503:503 [0] NCCL INFO ncclCommInitRank comm 0x54b1df90 rank 1 nranks 2 cudaDev 0 nvmlDev 0 busId b0 commId 0xebb8bccec7314ccd - Init COMPLETE
+modal:503:503 [0] NCCL INFO Init timings - ncclCommInitRank: rank 1 nranks 2 total 0.64 (kernels 0.40, alloc 0.05, bootstrap 0.00, allgathers 0.00, topo 0.03, graphs 0.00, connections 0.15, rest 0.01)
+modal:503:503 [0] NCCL INFO Symmetric VA size=80GB
+modal:503:1927 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x2ac58d600000 size 10485760 ipcDesc 0x2ac874004810
+modal:503:1927 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x2ac589000000 size 10485760 ipcDesc 0x2ac874010600
+modal:503:1927 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x2ac571000000 size 10485760 ipcDesc 0x2ac874012110
+modal:503:1927 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x2ac56d000000 size 10485760 ipcDesc 0x2ac874013be0
+modal:503:1927 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x2ac555000000 size 10485760 ipcDesc 0x2ac874015690
+modal:503:1927 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x2ac551000000 size 10485760 ipcDesc 0x2ac874017140
+modal:503:1927 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x2ac539000000 size 10485760 ipcDesc 0x2ac874018bf0
+modal:503:1927 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x2ac535000000 size 10485760 ipcDesc 0x2ac87401a660
+modal:503:1927 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x2ac51d000000 size 10485760 ipcDesc 0x2ac87401c0d0
+modal:503:1927 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x2ac519000000 size 10485760 ipcDesc 0x2ac87401c0d0
+modal:503:1927 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x2ac501000000 size 10485760 ipcDesc 0x2ac87401c0d0
+modal:503:1927 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x2ac4fd000000 size 10485760 ipcDesc 0x2ac87401c0d0
+modal:503:1927 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x2ac4e5000000 size 10485760 ipcDesc 0x2ac87401c0d0
+modal:503:1927 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x2ac4e1000000 size 10485760 ipcDesc 0x2ac87401c0d0
+modal:503:1927 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x2ac4c9000000 size 10485760 ipcDesc 0x2ac87401c0d0
+modal:503:1927 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x2ac4c5000000 size 10485760 ipcDesc 0x2ac87401c0d0
+modal:503:1927 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x2ac4ad000000 size 10485760 ipcDesc 0x2ac87401c0d0
+modal:503:1927 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x2ac4a9000000 size 10485760 ipcDesc 0x2ac87401c0d0
+modal:503:1927 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x2ac491000000 size 10485760 ipcDesc 0x2ac87401c0d0
+modal:503:1927 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x2ac48d000000 size 10485760 ipcDesc 0x2ac87401c0d0
+modal:503:1927 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x2ac475000000 size 10485760 ipcDesc 0x2ac87401c0d0
+modal:503:1927 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x2ac471000000 size 10485760 ipcDesc 0x2ac87401c0d0
+modal:503:1927 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x2ac459000000 size 10485760 ipcDesc 0x2ac87401c0d0
+modal:503:1927 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x2ac455000000 size 10485760 ipcDesc 0x2ac87401c0d0
+modal:503:503 [0] NCCL INFO Channel 00/0 : 1[0] -> 0[1] via P2P/CUMEM
+modal:503:1927 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x2ac589a00000 size 2097152 ipcDesc 0x2ac87401c0d0
+modal:503:503 [0] NCCL INFO Channel 01/0 : 1[0] -> 0[1] via P2P/CUMEM
+modal:503:1927 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x2ac589c00000 size 2097152 ipcDesc 0x2ac87401c0d0
+modal:503:503 [0] NCCL INFO Channel 02/0 : 1[0] -> 0[1] via P2P/CUMEM
+modal:503:1927 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x2ac589e00000 size 2097152 ipcDesc 0x2ac87401c0d0
+modal:503:503 [0] NCCL INFO Channel 03/0 : 1[0] -> 0[1] via P2P/CUMEM
+modal:503:1927 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x2ac571a00000 size 2097152 ipcDesc 0x2ac87401c0d0
+modal:503:503 [0] NCCL INFO Channel 04/0 : 1[0] -> 0[1] via P2P/CUMEM
+modal:503:1927 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x2ac571c00000 size 2097152 ipcDesc 0x2ac87401c0d0
+modal:503:503 [0] NCCL INFO Channel 05/0 : 1[0] -> 0[1] via P2P/CUMEM
+modal:503:1927 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x2ac571e00000 size 2097152 ipcDesc 0x2ac87401c0d0
+modal:503:503 [0] NCCL INFO Channel 06/0 : 1[0] -> 0[1] via P2P/CUMEM
+modal:503:1927 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x2ac56da00000 size 2097152 ipcDesc 0x2ac87401c0d0
+modal:503:503 [0] NCCL INFO Channel 07/0 : 1[0] -> 0[1] via P2P/CUMEM
+modal:503:1927 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x2ac56dc00000 size 2097152 ipcDesc 0x2ac87401c0d0
+modal:503:503 [0] NCCL INFO Channel 08/0 : 1[0] -> 0[1] via P2P/CUMEM
+modal:503:1927 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x2ac56de00000 size 2097152 ipcDesc 0x2ac87401c0d0
+modal:503:503 [0] NCCL INFO Channel 09/0 : 1[0] -> 0[1] via P2P/CUMEM
+modal:503:1927 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x2ac555a00000 size 2097152 ipcDesc 0x2ac87401c0d0
+modal:503:503 [0] NCCL INFO Channel 10/0 : 1[0] -> 0[1] via P2P/CUMEM
+modal:503:1927 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x2ac555c00000 size 2097152 ipcDesc 0x2ac87401c0d0
+modal:503:503 [0] NCCL INFO Channel 11/0 : 1[0] -> 0[1] via P2P/CUMEM
+modal:503:1927 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x2ac555e00000 size 2097152 ipcDesc 0x2ac87401c0d0
+modal:503:503 [0] NCCL INFO Channel 12/0 : 1[0] -> 0[1] via P2P/CUMEM
+modal:503:1927 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x2ac551a00000 size 2097152 ipcDesc 0x2ac87401c0d0
+modal:503:503 [0] NCCL INFO Channel 13/0 : 1[0] -> 0[1] via P2P/CUMEM
+modal:503:1927 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x2ac551c00000 size 2097152 ipcDesc 0x2ac87401c0d0
+modal:503:503 [0] NCCL INFO Channel 14/0 : 1[0] -> 0[1] via P2P/CUMEM
+modal:503:1927 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x2ac551e00000 size 2097152 ipcDesc 0x2ac87401c0d0
+modal:503:503 [0] NCCL INFO Channel 15/0 : 1[0] -> 0[1] via P2P/CUMEM
+modal:503:1927 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x2ac539a00000 size 2097152 ipcDesc 0x2ac87401c0d0
+modal:503:503 [0] NCCL INFO Channel 16/0 : 1[0] -> 0[1] via P2P/CUMEM
+modal:503:1927 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x2ac539c00000 size 2097152 ipcDesc 0x2ac87401c0d0
+modal:503:503 [0] NCCL INFO Channel 17/0 : 1[0] -> 0[1] via P2P/CUMEM
+modal:503:1927 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x2ac539e00000 size 2097152 ipcDesc 0x2ac87401c0d0
+modal:503:503 [0] NCCL INFO Channel 18/0 : 1[0] -> 0[1] via P2P/CUMEM
+modal:503:1927 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x2ac535a00000 size 2097152 ipcDesc 0x2ac87401c0d0
+modal:503:503 [0] NCCL INFO Channel 19/0 : 1[0] -> 0[1] via P2P/CUMEM
+modal:503:1927 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x2ac535c00000 size 2097152 ipcDesc 0x2ac87401c0d0
+modal:503:503 [0] NCCL INFO Channel 20/0 : 1[0] -> 0[1] via P2P/CUMEM
+modal:503:1927 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x2ac535e00000 size 2097152 ipcDesc 0x2ac87401c0d0
+modal:503:503 [0] NCCL INFO Channel 21/0 : 1[0] -> 0[1] via P2P/CUMEM
+modal:503:1927 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x2ac51da00000 size 2097152 ipcDesc 0x2ac87401c0d0
+modal:503:503 [0] NCCL INFO Channel 22/0 : 1[0] -> 0[1] via P2P/CUMEM
+modal:503:1927 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x2ac51dc00000 size 2097152 ipcDesc 0x2ac87401c0d0
+modal:503:503 [0] NCCL INFO Channel 23/0 : 1[0] -> 0[1] via P2P/CUMEM
+modal:503:1927 [0] NCCL INFO transport/p2p.cc:258 (ncclP2pAllocateShareableBuffer) Allocated shareable buffer 0x2ac51de00000 size 2097152 ipcDesc 0x2ac87401c0d0
+modal:503:503 [0] NCCL INFO UDS converted handle 0x2b6440007a80 to fd 115 on remote peer 0
+modal:503:503 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 10485760 ptr 0x2ac43d000000
+modal:503:503 [0] NCCL INFO UDS converted handle 0x2b6440041ca0 to fd 115 on remote peer 0
+modal:503:503 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 2097152 ptr 0x2ac519a00000
+modal:503:503 [0] NCCL INFO UDS converted handle 0x2b6440004fe0 to fd 115 on remote peer 0
+modal:503:503 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 10485760 ptr 0x2ac439000000
+modal:503:503 [0] NCCL INFO UDS converted handle 0x2b6440043500 to fd 115 on remote peer 0
+modal:503:503 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 2097152 ptr 0x2ac519c00000
+modal:503:503 [0] NCCL INFO UDS converted handle 0x2b64400068f0 to fd 115 on remote peer 0
+modal:503:503 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 10485760 ptr 0x2ac421000000
+modal:503:503 [0] NCCL INFO UDS converted handle 0x2b6440044d60 to fd 118 on remote peer 0
+modal:503:503 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 2097152 ptr 0x2ac519e00000
+modal:503:503 [0] NCCL INFO UDS converted handle 0x2b64400163e0 to fd 118 on remote peer 0
+modal:503:503 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 10485760 ptr 0x2ac409000000
+modal:503:503 [0] NCCL INFO UDS converted handle 0x2b64400465c0 to fd 118 on remote peer 0
+modal:503:503 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 2097152 ptr 0x2ac501a00000
+modal:503:503 [0] NCCL INFO UDS converted handle 0x2b6440017cf0 to fd 118 on remote peer 0
+modal:503:503 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 10485760 ptr 0x2ac379000000
+modal:503:503 [0] NCCL INFO UDS converted handle 0x2b6440047e20 to fd 115 on remote peer 0
+modal:503:503 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 2097152 ptr 0x2ac501c00000
+modal:503:503 [0] NCCL INFO UDS converted handle 0x2b6440026130 to fd 115 on remote peer 0
+modal:503:503 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 10485760 ptr 0x2ac373400000
+modal:503:503 [0] NCCL INFO UDS converted handle 0x2b6440049680 to fd 115 on remote peer 0
+modal:503:503 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 2097152 ptr 0x2ac501e00000
+modal:503:503 [0] NCCL INFO UDS converted handle 0x2b6440027090 to fd 115 on remote peer 0
+modal:503:503 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 10485760 ptr 0x2ac36b400000
+modal:503:503 [0] NCCL INFO UDS converted handle 0x2b644004aee0 to fd 115 on remote peer 0
+modal:503:503 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 2097152 ptr 0x2ac4fda00000
+modal:503:503 [0] NCCL INFO UDS converted handle 0x2b6440027ff0 to fd 115 on remote peer 0
+modal:503:503 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 10485760 ptr 0x2ac369400000
+modal:503:503 [0] NCCL INFO UDS converted handle 0x2b644004c740 to fd 115 on remote peer 0
+modal:503:503 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 2097152 ptr 0x2ac4fdc00000
+modal:503:503 [0] NCCL INFO UDS converted handle 0x2b6440028f50 to fd 115 on remote peer 0
+modal:503:503 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 10485760 ptr 0x2ac365400000
+modal:503:503 [0] NCCL INFO UDS converted handle 0x2b644004dfa0 to fd 115 on remote peer 0
+modal:503:503 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 2097152 ptr 0x2ac4fde00000
+modal:503:503 [0] NCCL INFO UDS converted handle 0x2b644002a130 to fd 115 on remote peer 0
+modal:503:503 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 10485760 ptr 0x2ac363400000
+modal:503:503 [0] NCCL INFO UDS converted handle 0x2b644004f800 to fd 115 on remote peer 0
+modal:503:503 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 2097152 ptr 0x2ac4e5a00000
+modal:503:503 [0] NCCL INFO UDS converted handle 0x2b644002b730 to fd 115 on remote peer 0
+modal:503:503 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 10485760 ptr 0x2ac35f400000
+modal:503:503 [0] NCCL INFO UDS converted handle 0x2b6440051060 to fd 115 on remote peer 0
+modal:503:503 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 2097152 ptr 0x2ac4e5c00000
+modal:503:503 [0] NCCL INFO UDS converted handle 0x2b644002ced0 to fd 118 on remote peer 0
+modal:503:503 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 10485760 ptr 0x2ac35d400000
+modal:503:503 [0] NCCL INFO UDS converted handle 0x2b6440052820 to fd 115 on remote peer 0
+modal:503:503 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 2097152 ptr 0x2ac4e5e00000
+modal:503:503 [0] NCCL INFO UDS converted handle 0x2b644002eae0 to fd 118 on remote peer 0
+modal:503:503 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 10485760 ptr 0x2ac35b400000
+modal:503:503 [0] NCCL INFO UDS converted handle 0x2b6440053d60 to fd 119 on remote peer 0
+modal:503:503 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 2097152 ptr 0x2ac4e1a00000
+modal:503:503 [0] NCCL INFO UDS converted handle 0x2b6440030240 to fd 119 on remote peer 0
+modal:503:503 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 10485760 ptr 0x2ac357400000
+modal:503:503 [0] NCCL INFO UDS converted handle 0x2b64400552a0 to fd 115 on remote peer 0
+modal:503:503 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 2097152 ptr 0x2ac4e1c00000
+modal:503:503 [0] NCCL INFO UDS converted handle 0x2b64400319f0 to fd 115 on remote peer 0
+modal:503:503 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 10485760 ptr 0x2ac355400000
+modal:503:503 [0] NCCL INFO UDS converted handle 0x2b64400567e0 to fd 118 on remote peer 0
+modal:503:503 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 2097152 ptr 0x2ac4e1e00000
+modal:503:503 [0] NCCL INFO UDS converted handle 0x2b6440033610 to fd 115 on remote peer 0
+modal:503:503 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 10485760 ptr 0x2ac353400000
+modal:503:503 [0] NCCL INFO UDS converted handle 0x2b6440057d20 to fd 118 on remote peer 0
+modal:503:503 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 2097152 ptr 0x2ac4c9a00000
+modal:503:503 [0] NCCL INFO UDS converted handle 0x2b6440034dc0 to fd 118 on remote peer 0
+modal:503:503 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 10485760 ptr 0x2ac34f400000
+modal:503:503 [0] NCCL INFO UDS converted handle 0x2b6440059260 to fd 118 on remote peer 0
+modal:503:503 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 2097152 ptr 0x2ac4c9c00000
+modal:503:503 [0] NCCL INFO UDS converted handle 0x2b6440036570 to fd 118 on remote peer 0
+modal:503:503 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 10485760 ptr 0x2ac34d400000
+modal:503:503 [0] NCCL INFO UDS converted handle 0x2b644005a7a0 to fd 118 on remote peer 0
+modal:503:503 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 2097152 ptr 0x2ac4c9e00000
+modal:503:503 [0] NCCL INFO UDS converted handle 0x2b6440038190 to fd 118 on remote peer 0
+modal:503:503 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 10485760 ptr 0x2ac349400000
+modal:503:503 [0] NCCL INFO UDS converted handle 0x2b644005bce0 to fd 118 on remote peer 0
+modal:503:503 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 2097152 ptr 0x2ac4c5a00000
+modal:503:503 [0] NCCL INFO UDS converted handle 0x2b64400399e0 to fd 118 on remote peer 0
+modal:503:503 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 10485760 ptr 0x302000000
+modal:503:503 [0] NCCL INFO UDS converted handle 0x2b644005d540 to fd 118 on remote peer 0
+modal:503:503 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 2097152 ptr 0x302a00000
+modal:503:503 [0] NCCL INFO UDS converted handle 0x2b644003b240 to fd 118 on remote peer 0
+modal:503:503 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 10485760 ptr 0x302c00000
+modal:503:503 [0] NCCL INFO UDS converted handle 0x2b644005eda0 to fd 118 on remote peer 0
+modal:503:503 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 2097152 ptr 0x303600000
+modal:503:503 [0] NCCL INFO UDS converted handle 0x2b644003cf10 to fd 118 on remote peer 0
+modal:503:503 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 10485760 ptr 0x304000000
+modal:503:503 [0] NCCL INFO UDS converted handle 0x2b6440060600 to fd 118 on remote peer 0
+modal:503:503 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 2097152 ptr 0x304a00000
+modal:503:503 [0] NCCL INFO UDS converted handle 0x2b644003e770 to fd 118 on remote peer 0
+modal:503:503 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 10485760 ptr 0x304c00000
+modal:503:503 [0] NCCL INFO UDS converted handle 0x2b6440061dc0 to fd 118 on remote peer 0
+modal:503:503 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 2097152 ptr 0x305600000
+modal:503:503 [0] NCCL INFO UDS converted handle 0x2b644003ffd0 to fd 118 on remote peer 0
+modal:503:503 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 10485760 ptr 0x306000000
+modal:503:503 [0] NCCL INFO UDS converted handle 0x2b6440063810 to fd 118 on remote peer 0
+modal:503:503 [0] NCCL INFO transport/p2p.cc:324 (ncclP2pImportShareableBuffer) Imported shareable buffer device 0 size 2097152 ptr 0x306a00000
+modal:503:503 [0] NCCL INFO Connected all rings, use ring PXN 0 GDR 1
+INFO:     127.0.0.1:31391 - "POST /init_weight_transfer_engine HTTP/1.1" 200 OK
+INFO:     127.0.0.1:47947 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65426 - "GET /server_info?config_format=json HTTP/1.1" 200 OK
+(EngineCore pid=503) INFO 12-07 13:23:16 [scheduler.py:2756] setting pause state to PAUSED_ALL
+(EngineCore pid=503) INFO 12-07 13:23:16 [block_pool.py:861] Successfully reset prefix cache
+INFO:     127.0.0.1:19253 - "POST /pause?mode=keep HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44085 - "POST /start_weight_update HTTP/1.1" 200 OK
+INFO:     127.0.0.1:16488 - "POST /update_weights HTTP/1.1" 200 OK
+INFO:     127.0.0.1:29441 - "POST /update_weights HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41258 - "POST /update_weights HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36181 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:23151 - "POST /update_weights HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50360 - "POST /update_weights HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61622 - "POST /update_weights HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56206 - "POST /update_weights HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62505 - "POST /update_weights HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36423 - "POST /update_weights HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64528 - "POST /update_weights HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44916 - "POST /update_weights HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49397 - "POST /update_weights HTTP/1.1" 200 OK
+INFO:     127.0.0.1:18619 - "POST /update_weights HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63963 - "POST /update_weights HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41182 - "POST /update_weights HTTP/1.1" 200 OK
+INFO:     127.0.0.1:21159 - "POST /update_weights HTTP/1.1" 200 OK
+INFO:     127.0.0.1:29748 - "POST /update_weights HTTP/1.1" 200 OK
+INFO:     127.0.0.1:25123 - "POST /update_weights HTTP/1.1" 200 OK
+(EngineCore pid=503) WARNING 12-07 13:23:16 [layerwise.py:266] FusedMMInputNorm: Failed to load weights
+(EngineCore pid=503) WARNING 12-07 13:23:16 [layerwise.py:266] PixtralVisionRotaryEmbedding: Failed to load weights
+(EngineCore pid=503) WARNING 12-07 13:23:16 [layerwise.py:266] YaRNScalingRotaryEmbedding: Failed to load weights
+INFO:     127.0.0.1:53712 - "POST /finish_weight_update HTTP/1.1" 200 OK
+(EngineCore pid=503) INFO 12-07 13:23:16 [scheduler.py:2756] setting pause state to UNPAUSED
+INFO:     127.0.0.1:55736 - "POST /resume HTTP/1.1" 200 OK
+INFO:     127.0.0.1:47653 - "GET /server_info?config_format=json HTTP/1.1" 200 OK
+(EngineCore pid=503) INFO 12-07 13:23:16 [scheduler.py:2756] setting pause state to PAUSED_ALL
+(EngineCore pid=503) INFO 12-07 13:23:16 [block_pool.py:861] Successfully reset prefix cache
+INFO:     127.0.0.1:19253 - "POST /pause?mode=keep HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63452 - "POST /start_draft_weight_update HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49958 - "POST /update_weights HTTP/1.1" 200 OK
+(EngineCore pid=503) WARNING 12-07 13:23:16 [layerwise.py:266] Eagle3LlamaForCausalLM: Failed to load weights
+(EngineCore pid=503) WARNING 12-07 13:23:16 [layerwise.py:266] YaRNScalingRotaryEmbedding: Failed to load weights
+(EngineCore pid=503) WARNING 12-07 13:23:16 [layerwise.py:266] VocabParallelEmbedding: Failed to load weights
+INFO:     127.0.0.1:40436 - "POST /finish_weight_update HTTP/1.1" 200 OK
+(EngineCore pid=503) INFO 12-07 13:23:16 [scheduler.py:2756] setting pause state to UNPAUSED
+INFO:     127.0.0.1:34490 - "POST /resume HTTP/1.1" 200 OK
+INFO:     127.0.0.1:19253 - "GET /v1/models HTTP/1.1" 200 OK
+INFO:     127.0.0.1:38043 - "GET /metrics HTTP/1.1" 200 OK
+(EngineCore pid=503) WARNING 12-07 13:23:17 [jit_monitor.py:140] Triton kernel JIT compilation during inference: _topk_log_softmax_kernel. This causes a latency spike; consider extending warmup to cover this shape/config.
+INFO:     127.0.0.1:19253 - "POST /v1/completions HTTP/1.1" 200 OK
+(EngineCore pid=503) WARNING 12-07 13:23:18 [jit_monitor.py:140] Triton kernel JIT compilation during inference: _compute_local_logits_stats_kernel. This causes a latency spike; consider extending warmup to cover this shape/config.
+INFO:     127.0.0.1:34503 - "GET /metrics HTTP/1.1" 200 OK
+(EngineCore pid=503) WARNING 12-07 13:23:18 [jit_monitor.py:140] Triton kernel JIT compilation during inference: _rejection_kernel. This causes a latency spike; consider extending warmup to cover this shape/config.
+(EngineCore pid=503) WARNING 12-07 13:23:18 [jit_monitor.py:140] Triton kernel JIT compilation during inference: _resample_kernel. This causes a latency spike; consider extending warmup to cover this shape/config.
+(APIServer pid=365) INFO 12-07 13:23:18 [loggers.py:335] Engine 000: Avg prompt throughput: 232.4 tokens/s, Avg generation throughput: 50.0 tokens/s, Running: 16 reqs, Waiting: 0 reqs, GPU KV cache usage: 0.6%
+(APIServer pid=365) INFO 12-07 13:23:18 [metrics.py:120] SpecDecoding metrics: Mean acceptance length: 2.99, Accepted throughput: 6.17 tokens/s, Drafted throughput: 9.32 tokens/s, Accepted: 320 tokens, Drafted: 483 tokens, Per-position acceptance rate: 0.901, 0.652, 0.435, Avg Draft acceptance rate: 66.3%
+INFO:     127.0.0.1:60980 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62660 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61705 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:17012 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:27615 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61463 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:47681 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41583 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:22110 - "POST /v1/completions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58727 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44211 - "GET /metrics HTTP/1.1" 200 OK
+(APIServer pid=365) INFO 12-07 13:23:28 [loggers.py:335] Engine 000: Avg prompt throughput: 122.0 tokens/s, Avg generation throughput: 3782.7 tokens/s, Running: 16 reqs, Waiting: 0 reqs, GPU KV cache usage: 2.6%
+(APIServer pid=365) INFO 12-07 13:23:28 [metrics.py:120] SpecDecoding metrics: Mean acceptance length: 2.56, Accepted throughput: 2307.86 tokens/s, Drafted throughput: 4427.24 tokens/s, Accepted: 23081 tokens, Drafted: 44277 tokens, Per-position acceptance rate: 0.729, 0.502, 0.333, Avg Draft acceptance rate: 52.1%
+INFO:     127.0.0.1:51389 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44842 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:22874 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:33739 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:39708 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49903 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50965 - "POST /v1/completions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:53185 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56229 - "GET /server_info?config_format=json HTTP/1.1" 200 OK
+(EngineCore pid=503) INFO 12-07 13:23:35 [scheduler.py:2756] setting pause state to PAUSED_ALL
+(EngineCore pid=503) INFO 12-07 13:23:35 [block_pool.py:861] Successfully reset prefix cache
+INFO:     127.0.0.1:19642 - "POST /pause?mode=keep HTTP/1.1" 200 OK
+INFO:     127.0.0.1:31038 - "POST /start_weight_update HTTP/1.1" 200 OK
+INFO:     127.0.0.1:21466 - "POST /update_weights HTTP/1.1" 200 OK
+INFO:     127.0.0.1:19805 - "POST /update_weights HTTP/1.1" 200 OK
+INFO:     127.0.0.1:22071 - "POST /update_weights HTTP/1.1" 200 OK
+INFO:     127.0.0.1:29393 - "POST /update_weights HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44671 - "POST /update_weights HTTP/1.1" 200 OK
+INFO:     127.0.0.1:48036 - "POST /update_weights HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65442 - "POST /update_weights HTTP/1.1" 200 OK
+INFO:     127.0.0.1:34859 - "POST /update_weights HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64578 - "POST /update_weights HTTP/1.1" 200 OK
+INFO:     127.0.0.1:17762 - "POST /update_weights HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46720 - "POST /update_weights HTTP/1.1" 200 OK
+INFO:     127.0.0.1:20401 - "POST /update_weights HTTP/1.1" 200 OK
+INFO:     127.0.0.1:16017 - "POST /update_weights HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58589 - "POST /update_weights HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50675 - "POST /update_weights HTTP/1.1" 200 OK
+INFO:     127.0.0.1:31780 - "POST /update_weights HTTP/1.1" 200 OK
+INFO:     127.0.0.1:17647 - "POST /update_weights HTTP/1.1" 200 OK
+INFO:     127.0.0.1:39254 - "POST /update_weights HTTP/1.1" 200 OK
+(EngineCore pid=503) WARNING 12-07 13:23:35 [layerwise.py:266] FusedMMInputNorm: Failed to load weights
+(EngineCore pid=503) WARNING 12-07 13:23:35 [layerwise.py:266] PixtralVisionRotaryEmbedding: Failed to load weights
+(EngineCore pid=503) WARNING 12-07 13:23:35 [layerwise.py:266] YaRNScalingRotaryEmbedding: Failed to load weights
+INFO:     127.0.0.1:56033 - "POST /finish_weight_update HTTP/1.1" 200 OK
+(EngineCore pid=503) INFO 12-07 13:23:35 [scheduler.py:2756] setting pause state to UNPAUSED
+INFO:     127.0.0.1:40058 - "POST /resume HTTP/1.1" 200 OK
+INFO:     127.0.0.1:22284 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41673 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:17739 - "GET /metrics HTTP/1.1" 200 OK
+(APIServer pid=365) INFO 12-07 13:23:38 [loggers.py:335] Engine 000: Avg prompt throughput: 187.1 tokens/s, Avg generation throughput: 3631.8 tokens/s, Running: 16 reqs, Waiting: 0 reqs, GPU KV cache usage: 4.2%
+(APIServer pid=365) INFO 12-07 13:23:38 [metrics.py:120] SpecDecoding metrics: Mean acceptance length: 2.49, Accepted throughput: 2172.07 tokens/s, Drafted throughput: 4379.73 tokens/s, Accepted: 21725 tokens, Drafted: 43806 tokens, Per-position acceptance rate: 0.706, 0.477, 0.304, Avg Draft acceptance rate: 49.6%
+INFO:     127.0.0.1:32120 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:47463 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:21206 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:16309 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58775 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:26779 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50966 - "POST /v1/completions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58924 - "GET /server_info?config_format=json HTTP/1.1" 200 OK
+(EngineCore pid=503) INFO 12-07 13:23:45 [scheduler.py:2756] setting pause state to PAUSED_ALL
+(EngineCore pid=503) INFO 12-07 13:23:45 [block_pool.py:861] Successfully reset prefix cache
+INFO:     127.0.0.1:40383 - "POST /pause?mode=keep HTTP/1.1" 200 OK
+INFO:     127.0.0.1:16074 - "POST /start_weight_update HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43492 - "POST /update_weights HTTP/1.1" 200 OK
+INFO:     127.0.0.1:28874 - "POST /update_weights HTTP/1.1" 200 OK
+INFO:     127.0.0.1:20601 - "POST /update_weights HTTP/1.1" 200 OK
+INFO:     127.0.0.1:28763 - "POST /update_weights HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41847 - "POST /update_weights HTTP/1.1" 200 OK
+INFO:     127.0.0.1:25915 - "POST /update_weights HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65113 - "POST /update_weights HTTP/1.1" 200 OK
+INFO:     127.0.0.1:48546 - "POST /update_weights HTTP/1.1" 200 OK
+INFO:     127.0.0.1:25892 - "POST /update_weights HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51461 - "POST /update_weights HTTP/1.1" 200 OK
+INFO:     127.0.0.1:26534 - "POST /update_weights HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55454 - "POST /update_weights HTTP/1.1" 200 OK
+INFO:     127.0.0.1:28378 - "POST /update_weights HTTP/1.1" 200 OK
+INFO:     127.0.0.1:30557 - "POST /update_weights HTTP/1.1" 200 OK
+INFO:     127.0.0.1:33204 - "POST /update_weights HTTP/1.1" 200 OK
+INFO:     127.0.0.1:27822 - "POST /update_weights HTTP/1.1" 200 OK
+INFO:     127.0.0.1:38955 - "POST /update_weights HTTP/1.1" 200 OK
+INFO:     127.0.0.1:16771 - "POST /update_weights HTTP/1.1" 200 OK
+(EngineCore pid=503) WARNING 12-07 13:23:45 [layerwise.py:266] FusedMMInputNorm: Failed to load weights
+(EngineCore pid=503) WARNING 12-07 13:23:45 [layerwise.py:266] PixtralVisionRotaryEmbedding: Failed to load weights
+(EngineCore pid=503) WARNING 12-07 13:23:45 [layerwise.py:266] YaRNScalingRotaryEmbedding: Failed to load weights
+INFO:     127.0.0.1:32606 - "POST /finish_weight_update HTTP/1.1" 200 OK
+(EngineCore pid=503) INFO 12-07 13:23:45 [scheduler.py:2756] setting pause state to UNPAUSED
+INFO:     127.0.0.1:21543 - "POST /resume HTTP/1.1" 200 OK
+INFO:     127.0.0.1:31371 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54733 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:22208 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:40090 - "GET /metrics HTTP/1.1" 200 OK
+(APIServer pid=365) INFO 12-07 13:23:48 [loggers.py:335] Engine 000: Avg prompt throughput: 181.2 tokens/s, Avg generation throughput: 3477.8 tokens/s, Running: 16 reqs, Waiting: 0 reqs, GPU KV cache usage: 4.8%
+(APIServer pid=365) INFO 12-07 13:23:48 [metrics.py:120] SpecDecoding metrics: Mean acceptance length: 2.30, Accepted throughput: 1967.03 tokens/s, Drafted throughput: 4529.74 tokens/s, Accepted: 19674 tokens, Drafted: 45306 tokens, Per-position acceptance rate: 0.654, 0.404, 0.245, Avg Draft acceptance rate: 43.4%
+INFO:     127.0.0.1:33787 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:26516 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:38874 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60884 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:20073 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56014 - "POST /v1/completions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:31789 - "GET /server_info?config_format=json HTTP/1.1" 200 OK
+(EngineCore pid=503) INFO 12-07 13:23:54 [scheduler.py:2756] setting pause state to PAUSED_ALL
+(EngineCore pid=503) INFO 12-07 13:23:54 [block_pool.py:861] Successfully reset prefix cache
+INFO:     127.0.0.1:23533 - "POST /pause?mode=keep HTTP/1.1" 200 OK
+INFO:     127.0.0.1:25383 - "POST /start_weight_update HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57658 - "POST /update_weights HTTP/1.1" 200 OK
+INFO:     127.0.0.1:16268 - "POST /update_weights HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46732 - "POST /update_weights HTTP/1.1" 200 OK
+INFO:     127.0.0.1:39128 - "POST /update_weights HTTP/1.1" 200 OK
+INFO:     127.0.0.1:29840 - "POST /update_weights HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41792 - "POST /update_weights HTTP/1.1" 200 OK
+INFO:     127.0.0.1:25784 - "POST /update_weights HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63504 - "POST /update_weights HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61514 - "POST /update_weights HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62626 - "POST /update_weights HTTP/1.1" 200 OK
+INFO:     127.0.0.1:34124 - "POST /update_weights HTTP/1.1" 200 OK
+INFO:     127.0.0.1:29213 - "POST /update_weights HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41711 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:17326 - "POST /update_weights HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35350 - "POST /update_weights HTTP/1.1" 200 OK
+INFO:     127.0.0.1:29855 - "POST /update_weights HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61256 - "POST /update_weights HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58139 - "POST /update_weights HTTP/1.1" 200 OK
+INFO:     127.0.0.1:40450 - "POST /update_weights HTTP/1.1" 200 OK
+(EngineCore pid=503) WARNING 12-07 13:23:54 [layerwise.py:266] FusedMMInputNorm: Failed to load weights
+(EngineCore pid=503) WARNING 12-07 13:23:54 [layerwise.py:266] PixtralVisionRotaryEmbedding: Failed to load weights
+(EngineCore pid=503) WARNING 12-07 13:23:54 [layerwise.py:266] YaRNScalingRotaryEmbedding: Failed to load weights
+INFO:     127.0.0.1:42033 - "POST /finish_weight_update HTTP/1.1" 200 OK
+(EngineCore pid=503) INFO 12-07 13:23:54 [scheduler.py:2756] setting pause state to UNPAUSED
+INFO:     127.0.0.1:54737 - "POST /resume HTTP/1.1" 200 OK
+INFO:     127.0.0.1:47601 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:40936 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56249 - "GET /metrics HTTP/1.1" 200 OK
+(APIServer pid=365) INFO 12-07 13:23:58 [loggers.py:335] Engine 000: Avg prompt throughput: 144.0 tokens/s, Avg generation throughput: 3549.3 tokens/s, Running: 16 reqs, Waiting: 0 reqs, GPU KV cache usage: 5.8%
+(APIServer pid=365) INFO 12-07 13:23:58 [metrics.py:120] SpecDecoding metrics: Mean acceptance length: 2.41, Accepted throughput: 2075.70 tokens/s, Drafted throughput: 4420.15 tokens/s, Accepted: 20760 tokens, Drafted: 44208 tokens, Per-position acceptance rate: 0.691, 0.443, 0.275, Avg Draft acceptance rate: 47.0%
+INFO:     127.0.0.1:52665 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62775 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45458 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43287 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54142 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59682 - "POST /v1/completions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42177 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:16165 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49179 - "GET /metrics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:53945 - "GET /metrics HTTP/1.1" 200 OK
+(APIServer pid=365) INFO 12-07 13:24:05 [launcher.py:254] [shutdown] API server: shutdown triggered
+(EngineCore pid=503) INFO 12-07 13:24:05 [core.py:1454] [shutdown] EngineCore: trigger received signal=SIGTERM
+(APIServer pid=365) INFO 12-07 13:24:05 [launcher.py:270] [shutdown] API server: stopping engine client mode=abort timeout=0s
+(EngineCore pid=503) INFO 12-07 13:24:05 [core.py:1635] [shutdown] EngineCore: start mode=abort timeout=0s
+(APIServer pid=365) INFO 12-07 13:24:05 [core_client.py:770] [shutdown] MPClient: start timeout=0s
+(EngineCore pid=503) INFO 12-07 13:24:05 [core.py:1666] [shutdown] EngineCore: request processing complete; starting resource teardown
+(APIServer pid=365) INFO 12-07 13:24:05 [core_client.py:772] [shutdown] MPClient: stopping engine manager
+(EngineCore pid=503) INFO 12-07 13:24:05 [core.py:1499] [shutdown] EngineCore: exiting busy loop
+(APIServer pid=365) INFO 12-07 13:24:05 [utils.py:628] [shutdown] Process manager: send sigterm to process EngineCore
+(APIServer pid=365) WARNING 12-07 13:24:05 [utils.py:648] [shutdown] Process manager: force killing remaining processes count=1
+(APIServer pid=365) WARNING 12-07 13:24:05 [utils.py:653] [shutdown] Process manager: force killing remaining process EngineCore pid 503
+(APIServer pid=365) INFO 12-07 13:24:05 [core_client.py:774] [shutdown] MPClient: engine manager stopped
+(APIServer pid=365) INFO 12-07 13:24:05 [core_client.py:775] [shutdown] MPClient: cleaning up background resources
+(APIServer pid=365) INFO 12-07 13:24:05 [core_client.py:777] [shutdown] MPClient: complete
+(APIServer pid=365) ERROR 12-07 13:24:05 [async_llm.py:906] AsyncLLM output_handler failed.
+(APIServer pid=365) ERROR 12-07 13:24:05 [async_llm.py:906] Traceback (most recent call last):
+(APIServer pid=365) ERROR 12-07 13:24:05 [async_llm.py:906]   File "/opt/vllm-venv/lib/python3.12/site-packages/vllm/v1/engine/async_llm.py", line 849, in output_handler
+(APIServer pid=365) ERROR 12-07 13:24:05 [async_llm.py:906]     outputs = await engine_core.get_output_async()
+(APIServer pid=365) ERROR 12-07 13:24:05 [async_llm.py:906]               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+(APIServer pid=365) ERROR 12-07 13:24:05 [async_llm.py:906]   File "/opt/vllm-venv/lib/python3.12/site-packages/vllm/v1/engine/core_client.py", line 1235, in get_output_async
+(APIServer pid=365) ERROR 12-07 13:24:05 [async_llm.py:906]     raise self._format_exception(outputs) from None
+(APIServer pid=365) ERROR 12-07 13:24:05 [async_llm.py:906] vllm.v1.engine.exceptions.EngineDeadError: EngineCore encountered an issue. See stack trace (above) for the root cause.
+(APIServer pid=365) INFO 12-07 13:24:05 [launcher.py:279] [shutdown] API server: engine client stopped
+(APIServer pid=365) INFO 12-07 13:24:05 [launcher.py:282] [shutdown] API server: signalling HTTP server shutdown
+(APIServer pid=365) INFO 12-07 13:24:05 [launcher.py:304] [shutdown] API server: shutting down FastAPI HTTP server
+INFO:     Shutting down
+INFO:     Waiting for application shutdown.
+INFO:     Application shutdown complete.
+/usr/lib/python3.12/multiprocessing/resource_tracker.py:254: UserWarning: resource_tracker: There appear to be 1 leaked semaphore objects to clean up at shutdown
+  warnings.warn('resource_tracker: There appear to be %d '
