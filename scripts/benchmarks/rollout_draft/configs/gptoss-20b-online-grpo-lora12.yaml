@@ -1,0 +1,62 @@
+# opt-gpt-oss: online GRPO on gpt-oss-20b, LoRA, GSM8K, 2 GPUs (trainer on one H200, the vLLM server on the other).
+# The reference row's recipe (scripts/benchmarks/reference/configs/gpt-oss-20b-online-grpo-ep2.yaml) with the changes a
+# 2-GPU node needs: ep1 (one trainer rank), LoRA on the attention projections (a full-weight 20B step with AdamW does not
+# fit one H200 beside the KL-free loss), the harmony chat template pinned as the server renders it, flex_attention (the
+# Hopper kernel that carries the live sinks), 16 completions a step (4 prompts x 4) and max_steps 12 so the judges'
+# 2+2 rerun fits 30 minutes. The policy goes to the server as a merged full-weight push (use_peft true; the online trainer has no adapter sync, which refuses
+# speculative decoding anyway). Every arm runs this exact file.
+model_name_or_path: unsloth/gpt-oss-20b-BF16
+model_revision: cc89b3e7fd423253264883a80a4fa5abc619649f
+attn_implementation: flex_attention
+reset_sinks: false
+chat_template: jinja-templates/gpt-oss/gpt-oss-harmony.jinja
+force_chat_template: true
+expert_parallel_size: 1
+use_peft: true
+lora_r: 16
+lora_alpha: 32
+lora_target_modules:
+- q_proj
+- k_proj
+- v_proj
+- o_proj
+dataset: openai/gsm8k:main@train
+test_size: 0.01
+prompt_field: question
+system_prompt: "Solve the problem step by step and put your final numeric answer in \\boxed{}."
+rewards:
+  - source: accuracy
+beta: 0.0
+num_iterations: 1
+epsilon: 0.2
+scale_rewards: group
+num_generations: 4
+temperature: 1.0
+loss_type: grpo
+per_device_train_batch_size: 4
+per_device_eval_batch_size: 4
+gradient_accumulation_steps: 4
+gradient_checkpointing: true
+gradient_checkpointing_kwargs:
+  use_reentrant: true
+learning_rate: 1.0e-05
+max_prompt_length: 256
+max_completion_length: 1024
+use_vllm: true
+vllm_mode: server
+vllm_server_host: 127.0.0.1
+
+# --- RL protocol, as in the kit's rl configs ---
+max_steps: 12
+lr_scheduler_type: constant
+warmup_steps: 0
+seed: 42
+data_seed: 42
+eval_strategy: "no"
+eval_on_start: false
+save_strategy: "no"
+logging_steps: 1
+logging_first_step: true
+report_to: [tensorboard]
+log_phase_times: true
+vllm_importance_sampling_correction: true

@@ -1,0 +1,13 @@
+# opt-gpt-oss online draft (sync): the public EAGLE-3 head of gpt-oss-20b (G1: 1.129x frozen, acceptance 1.93), served 3
+# tokens deep, trained on the trainer's own rollouts off the step's critical path and pushed after every 2nd policy
+# push. Read through HALO_ROLLOUT_DRAFT. The server drafts with the same head:
+#   --speculative-config '{"method": "eagle3", "model": "zhuyksir/EAGLE3-gpt-oss-20b-bf16",
+#     "revision": "0f48def8c7b633b5459745c4b11581bcdd8a4b51", "num_speculative_tokens": 3}'
+rollout_draft_method: eagle3
+rollout_draft_model: zhuyksir/EAGLE3-gpt-oss-20b-bf16
+rollout_draft_revision: 0f48def8c7b633b5459745c4b11581bcdd8a4b51
+rollout_draft_tokens: 3
+rollout_draft_online: true
+rollout_draft_learning_rate: 1.0e-5
+rollout_draft_overlap: true
+rollout_draft_push_every: 2
