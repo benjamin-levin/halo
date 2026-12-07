@@ -42,14 +42,21 @@ loss tokens 0.108% are clipped by the PPO ratio on average. Details: `research/g
 ## How to reproduce
 
 ```bash
-HALO_ROLLOUT_DRAFT=scripts/benchmarks/rollout_draft/configs/qwen3-4b-online-draft.yaml torchrun --standalone \
+# the server and the trainer start together (different GPUs); the trainer waits for the server in its startup preflight
+CUDA_VISIBLE_DEVICES=0 vllm serve ... &        # the `vllm serve` line from `notes` of the manifest
+CUDA_VISIBLE_DEVICES=1 HALO_ROLLOUT_DRAFT=scripts/benchmarks/rollout_draft/configs/qwen3-4b-online-draft.yaml torchrun --standalone \
   --nproc_per_node=1 scripts/training/grpo/online.py \
-  scripts/benchmarks/rollout_draft/configs/qwen3-4b-online-grpo-long12.yaml --output_dir=/tmp/halo-opt-hf-run
+  scripts/benchmarks/rollout_draft/configs/qwen3-4b-online-grpo-long12.yaml --output_dir=/tmp/halo-opt-hf-run \
+  --vllm_server_timeout=900
 ```
 
-A fresh vLLM 0.32.0 server on GPU 0 per launch, the trainer on GPU 1. The two `vllm serve` lines (plain for the base
-commit, with `--speculative-config` for ours, pinned to the revision of `head-full1`) are in `notes` of the manifest.
-About 5 minutes per launch with the server start.
+A fresh vLLM 0.32.0 server on GPU 0 per launch, the trainer on GPU 1, both started at once: the trainer polls the server's
+liveness route up to `--vllm_server_timeout` (900 s here, 240 s by default) before its first request or NCCL group, so it
+may start first and the server's start (compile, CUDA graphs) overlaps the trainer's imports and model load. The two
+`vllm serve` lines (plain for the base commit, with `--speculative-config` for ours, pinned to the revision of `head-full1`)
+are in `notes` of the manifest; both carry `--max-num-seqs 32 --cudagraph-capture-sizes 1 2 4 8 16 24 32 40 48 56 64`
+(a launch holds 16 sequences, 64 tokens a step with 3 draft tokens), which only shortens the server's start.
+About 5 minutes per launch with the server start (see the manifest's `minutes`).
 
 ## What it builds on
 
