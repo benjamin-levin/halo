@@ -65,7 +65,7 @@ def stage() -> None:
 def compact(res: dict) -> dict:
     keep = ("arm", "trainer_rc", "wall_s", "server_ready_s", "trainer_s", "error", "series_error", "routes",
             "parity_probe_nats", "rl_metrics_rc", "steps_logged", "server_errors", "skipped", "samples_per_step",
-            "step_log_times")
+            "step_log_times", "startup", "trainer_started_s", "trainer_wall_s", "cache_dir")
     out = {k: res[k] for k in keep if k in res}
     if res.get("rl_metrics"):
         out["rl_metrics"] = res["rl_metrics"]

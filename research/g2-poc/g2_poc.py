@@ -241,7 +241,7 @@ def print_plan(setting: str, head: str, draft_lr: float) -> dict:
     for arm in plan["arms"]:
         sp = (plan.get("arm_specs") or {}).get(arm)
         srv_arm, srv_head = ("plain", head) if sp and not sp["server"] else (arm, sp["server"] if sp else head)
-        print(f"[{arm}] server:  {shlex.join(server_cmd(srv_arm, srv_head, CORE, plan.get('server_max_len', 2048)))}")
+        print(f"[{arm}] server:  {shlex.join(server_cmd(srv_arm, srv_head, CORE, plan.get('server_max_len', 2048), plan.get('server_graphs')))}")
         run_dir = f"/cache/g2_poc/<stamp>/{arm}/run"
         if plan.get("entry"):
             tree, env = entry_tree(arm, plan.get("entry_draft", ENTRY_DRAFT), plan.get("arm_specs"))
