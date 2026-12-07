@@ -110,14 +110,15 @@ _NCCL = {"NCCL_IB_DISABLE": "1", "NCCL_DEBUG": "INFO", "NCCL_DEBUG_SUBSYS": "INI
 
 
 def cache_dir(plan: dict, tag: str) -> str:
-    """The server's compile-cache root for one launch. Our own harness only (the judges' rerun is cold): without
-    plan["persist_cache"] a fresh local directory, as before; "shared": one directory on the hf-cache volume for every
-    launch, so a repeat launch skips torch.compile; "per_arm": one per arm, so an arm's first launch is cold."""
+    """The server's compile-cache root for one launch. Our own harness only (the judges' rerun is cold). G2_CACHE_ROOT
+    (a persistent mount of a job, e.g. an HF Jobs bucket) wins; else without plan["persist_cache"] a fresh local
+    directory, as before; "shared": one directory on the hf-cache volume for every launch, so a repeat launch skips
+    torch.compile; "per_arm": one per arm, so an arm's first launch is cold."""
     mode = plan.get("persist_cache")
-    if not mode:
+    root = os.environ.get("G2_CACHE_ROOT") or (f"/cache/vllm-cache/{plan.get('persist_cache_key', 'v1')}" if mode else "")
+    if not root:
         return "/tmp/vllm-cache"
-    root = f"/cache/vllm-cache/{plan.get('persist_cache_key', 'v1')}"
-    return root if mode == "shared" else f"{root}/{tag.rsplit('-r', 1)[0]}"
+    return f"{root}/{tag.rsplit('-r', 1)[0]}" if mode == "per_arm" else root
 
 
 def cache_env(root: str) -> dict:
