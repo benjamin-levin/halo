@@ -8,7 +8,7 @@
 - Reference row (optimization tracks): none for this setup. The official row gpt-oss-20b-online-grpo-ep2 (3 GPUs, EP2
   trainer) is the model for the recipe (GSM8K, 256-token prompts, 1024-token completions); this benchmark of our own runs
   on 2 GPUs with a LoRA trainer.
-- Best-use tracks: none
+- Best-use tracks: lovable (the writeup is hosted there)
 - Team lead: @benjamin-levin
 - Branch of the public fork that holds the final code: <!-- fill with the pushed branch name -->
 
@@ -68,7 +68,7 @@ of the head added nothing measurable in 12 steps.
 
 Hugging Face Jobs (h200x2, `public.ecr.aws/whitecircle/halo:hopper-1.3.0`): every GPU run of this track, about $24 in
 total, including a smoke, a headline run before a shared prefetch fix and the final headline and ablation. No partner
-platform is claimed.
+platform besides Lovable, which hosts the public writeup.
 
 ## Limits
 
