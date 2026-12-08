@@ -47,9 +47,9 @@ if TARGET == "gptoss":
 # memory-profiling pass, then the real one, ~21 s of the start). A launch holds 16 completions (4 prompts x 4), so a
 # plain decode step is <= 16 tokens and a drafting one (3 draft tokens: 4 per request) <= 64; the same list captures
 # the drafter's graphs. MRV2 rounds a size up to a multiple of the 4-token query for the uniform decode graphs.
-# --max-num-seqs 32 caps the batch at twice the launch's 16 sequences (a larger step runs eagerly, never wrongly).
-GRAPH_SIZES = (1, 2, 4, 8, 16, 24, 32, 40, 48, 56, 64)
-GRAPHS = {"max_num_seqs": 32, "sizes": GRAPH_SIZES}
+# vLLM's default --max-num-seqs; the list reaches 512 tokens so the opening prefill and mixed steps stay graphed too.
+GRAPH_SIZES = (1, 2, 4, 8, 16, 24, 32, 40, 48, 56, 64, 128, 256, 512)
+GRAPHS = {"max_num_seqs": None, "sizes": GRAPH_SIZES}
 # Arms: plain (no draft), frozen (the public head, never pushed), online (the head trained off the critical path,
 # rollout_draft_overlap, and pushed after each policy push), online_inline (trained inside the loss forward, as the
 # 2026-12-04 drift run did).
@@ -388,7 +388,8 @@ def decode_bench(root: str):
 def graph_args(graphs: dict | None) -> list[str]:
     if not graphs:
         return []
-    return ["--max-num-seqs", str(graphs["max_num_seqs"]), "--cudagraph-capture-sizes", *map(str, graphs["sizes"])]
+    seqs = [] if graphs.get("max_num_seqs") is None else ["--max-num-seqs", str(graphs["max_num_seqs"])]
+    return [*seqs, "--cudagraph-capture-sizes", *map(str, graphs["sizes"])]
 
 
 def server_cmd(arm: str, head: str, root: str = WORKSPACE, max_len: int = 2048, graphs: dict | None = None) -> list[str]:

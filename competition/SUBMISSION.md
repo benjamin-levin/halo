@@ -50,7 +50,7 @@ HALO_ROLLOUT_DRAFT=scripts/benchmarks/rollout_draft/configs/gptoss-20b-online-dr
 ```
 
 A fresh vLLM 0.32.0 server on GPU 0 per launch (flags in `notes` of the manifest; both sides carry
-`--max-num-seqs 32 --cudagraph-capture-sizes 1 2 4 8 16 24 32 40 48 56 64`, which only shortens its start), the trainer on
+`--cudagraph-capture-sizes 1 2 4 8 16 24 32 40 48 56 64 128 256 512`, which only shortens its start), the trainer on
 GPU 1, started at the same moment as the server: it polls the server's liveness route up to `--vllm_server_timeout` (900 s
 here, 240 s by default) before its first request or NCCL group, so the server's start overlaps the trainer's imports and
 model load. About 4 to 6 minutes per launch with the server start. The whole measurement runs as one HF Jobs h200x2 job:
