@@ -10,7 +10,7 @@ White Circle Halo Competition. Tracks: opt-hf (Qwen3-4B-Instruct-2507), opt-mist
 
 | Track | Model | GPU | Speedup (medians) | Drafter alone / strictly on-policy | Judges' rerun (min) |
 |---|---|---|--:|--:|--:|
-| opt-hf | Qwen3-4B-Instruct-2507 | 2x H100 (Modal) | 2.61x | 1.70x (our head, online, sync); frozen public head 1.51x | about 5 a launch |
+| opt-hf | Qwen3-4B-Instruct-2507 | 2x H100 (Modal) | 2.61x | 1.70x (our head, online, sync); frozen public head 1.51x | about 17 (measured startup check) |
 | opt-mistral | Ministral-3-8B | 2x H100 (Modal) | 2.39x | 1.41x (frozen head and online sync, same rate) | about 23 |
 | opt-gpt-oss | gpt-oss-20b | 2x H200 (HF Jobs) | 1.72x | 1.12x (online sync); frozen public head 1.13x | 19 to 22 |
 | opt-meta | Muse Glimmer 30B | 2x H200 (HF Jobs) | 1.97x | 1.39x (frozen DFlash drafter, sync) | about 26 |
