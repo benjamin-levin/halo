@@ -62,3 +62,18 @@ About $14.5 on `h200x2` at $10/h. The smoke showed the merged push of the LoRA p
 - `bash research/g2-poc/glimmer_hf.sh smoke|headline|ablation` stages the checkout and the base tree and submits one HF Jobs `h200x2` job (`research/g2-poc/hfjob_run.py` is the driver inside it; `DRY=1` stops after the CPU gates).
 - `python3 research/g2-poc/glimmer_collect.py <stage> <job id>` saves the log and the result; `python3 research/g2-poc/glimmer_report.py results/glimmer-headline results/glimmer-ablation` prints the tables.
 - The judges' command: `HALO_ROLLOUT_DRAFT=scripts/benchmarks/rollout_draft/configs/glimmer-30b-draft-async.yaml torchrun --standalone --nproc_per_node=1 scripts/training/grpo/online.py scripts/benchmarks/rollout_draft/configs/glimmer-30b-online-grpo-lora8.yaml --output_dir=<empty dir>` against a fresh vLLM server on GPU 0 (flags in `competition/submission.yaml` notes).
+
+## Rerun with twice the measured samples (2026-12-08): all four checks pass
+
+Config `glimmer-30b-online-grpo-lora10.yaml`: 24 completions a step (6 prompts x 4), 10 steps, measured 3 to 10 (192 samples). Otherwise the same as above. Startup changes on: server and trainer start together, the trimmed graph list (1, 2, 4, 8 and every multiple of 16 up to 512), default --max-num-seqs.
+
+| Pair (kit medians, 3 interleaved launches a side, one job each) | Base | Head | Speedup | Noise margin | Reward (head / floor) | Logprob gap (head / ceiling) | Length (head / floor) |
+|---|---|---|---|---|---|---|---|
+| DFlash drafter + async vs plain (HF job `6b17a01bee3e16bc21b57b9d`, 39 min) | 0.3729 | 0.7349 | **1.97x** | 0.040 | 0.755 / 0.677 pass | 0.01073 / 0.01212 pass | 506.5 / 467.1 pass |
+| DFlash drafter alone, sync (on-policy) vs plain (HF job `6b17a021d4e4160c76210791`, 42 min) | 0.3682 | 0.5110 | 1.39x | 0.040 | 0.771 / 0.677 pass | 0.01098 / 0.01181 pass | 505.1 / 454.8 pass |
+
+Means: plain 0.370 ± 0.005 / 0.371 ± 0.007, drafter + async 0.739 ± 0.008, drafter alone 0.513 ± 0.005 samples/s/GPU. Window reward means: plain 0.753, async 0.767; plain 0.759, sync 0.769.
+
+The speedup is lower than the first run's 2.51x because plain gains more from the bigger batch: its rollout batches better. The async overlap adds 1.44x on top of the drafter alone.
+
+Launch walls: plain 510 s cold, 417-420 s warm; drafting + async 353 s cold, 269-277 s warm. Base, base, head, head is about 26 minutes. Cost about $13.4 for the two jobs.
