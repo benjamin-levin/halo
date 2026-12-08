@@ -54,7 +54,7 @@ A fresh vLLM 0.32.0 server on GPU 0 per launch, the trainer on GPU 1, both start
 liveness route up to `--vllm_server_timeout` (900 s here, 240 s by default) before its first request or NCCL group, so it
 may start first and the server's start (compile, CUDA graphs) overlaps the trainer's imports and model load. The two
 `vllm serve` lines (plain for the base commit, with `--speculative-config` for ours, pinned to the revision of `head-full1`)
-are in `notes` of the manifest; both carry `--max-num-seqs 32 --cudagraph-capture-sizes 1 2 4 8 16 24 32 40 48 56 64`
+are in `notes` of the manifest; both carry `--cudagraph-capture-sizes 1 2 4 8 16 24 32 40 48 56 64 128 256 512`
 (a launch holds 16 sequences, 64 tokens a step with 3 draft tokens), which only shortens the server's start.
 About 5 minutes per launch with the server start (see the manifest's `minutes`).
 
