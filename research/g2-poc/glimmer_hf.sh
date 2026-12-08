@@ -12,9 +12,11 @@ case $STAGE_NAME in
   smoke) SETTING=glimmer_smoke; CAP=${CAP:-30} ;;
   headline) SETTING=glimmer_headline; CAP=${CAP:-55} ;;
   ablation) SETTING=glimmer_ablation; CAP=${CAP:-55} ;;
+  headline2) SETTING=glimmer_headline2; CAP=${CAP:-59} ;;
+  sync) SETTING=glimmer_sync; CAP=${CAP:-59} ;;
   *) echo "unknown stage"; exit 1 ;;
 esac
-[ "$CAP" -le 55 ] || { echo "cap over 55 min"; exit 1; }
+[ "$CAP" -le 59 ] || { echo "cap over 59 min (\$10 at h200x2)"; exit 1; }
 git -C "$ROOT" diff --quiet HEAD -- . || { echo "uncommitted changes: commit first"; exit 1; }
 git -C "$ROOT" merge-base --is-ancestor cc9490af HEAD || { echo "prefetch fix (cc9490af) not merged"; exit 1; }
 if [ "$STAGE_NAME" != smoke ]; then

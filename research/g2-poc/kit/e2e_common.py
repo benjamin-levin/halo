@@ -235,7 +235,7 @@ SETTINGS["ablation"] = {**_LONG12, "arms": ("frozen_public", "online_public", "o
                         "judge_pairs": (("frozen_public", "online_public"), ("online_public", "online_custom_sync"))}
 # opt-meta (HF Jobs h200x2: GPU 0 the vLLM server, GPU 1 the LoRA trainer; hfjob_run.py). One config for every arm.
 _GCFG = "scripts/benchmarks/rollout_draft/configs"
-GLIMMER_CONFIG = f"{_GCFG}/glimmer-30b-online-grpo-lora8.yaml"
+GLIMMER_CONFIG = f"{_GCFG}/glimmer-30b-online-grpo-lora10.yaml"  # was lora8 (16/step, 8 steps)
 GLIMMER_ARM_SPECS = {
     "plain": {"tree": "base", "draft": None, "server": None},
     "dflash_sync": {"tree": "base", "draft": None, "server": "assistant"},
@@ -255,6 +255,14 @@ SETTINGS["glimmer_headline"] = {**_GLM, "steps": 8, "rounds": 3, "arms": ("plain
 SETTINGS["glimmer_ablation"] = {**_GLM, "steps": 8, "rounds": 3, "arms": ("dflash_sync", "async_only", "dflash_async"),
                                 "sequence": tuple((a, r) for r in range(1, 4) for a in ("dflash_sync", "async_only", "dflash_async")),
                                 "cap_min": 55, "judge_pairs": (("dflash_sync", "dflash_async"),)}
+# Rerun (2026-12-08, Ben's "meta both"): 24 completions a step and 10 steps (192 measured samples, 2x the first headline's
+# 96) in the config's own max_steps; two self-contained judged pairs, 3 interleaved launches a side, cap 59 min ($9.83).
+SETTINGS["glimmer_headline2"] = {**_GLM, "steps": 10, "rounds": 3, "arms": ("plain", "dflash_async"), "step_s": 30.0,
+                                 "sequence": tuple((a, r) for r in range(1, 4) for a in ("plain", "dflash_async")),
+                                 "cap_min": 59, "judge_pairs": (("plain", "dflash_async"),)}
+SETTINGS["glimmer_sync"] = {**SETTINGS["glimmer_headline2"], "arms": ("plain", "dflash_sync"),
+                            "sequence": tuple((a, r) for r in range(1, 4) for a in ("plain", "dflash_sync")),
+                            "judge_pairs": (("plain", "dflash_sync"),)}
 COLD_MIN = 5  # container start, image from cache, model + head prefetch
 
 

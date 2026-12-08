@@ -1,0 +1,57 @@
+# opt-meta: online GRPO on Muse Glimmer 30B, LoRA, GSM8K, 2 GPUs (trainer on one H200, the vLLM server on the other).
+# Derived from examples/grpo/online/muse_glimmer/online-grpo-muse-glimmer-30b-gsm8k-smoke.yaml with what a 2-GPU node
+# and a 30-minute rerun need: LoRA on the language model's attention and MLP projections (the family's recipe pattern;
+# a full-weight 30B step with AdamW does not fit one H200), 24 completions a step (6 prompts x 4), up to 1024 tokens,
+# max_steps 10. The policy goes to the server as a merged full-weight push (use_peft true; the online trainer has no
+# adapter sync, which refuses speculative decoding anyway). Every arm runs this exact file; the server serves the same
+# chat template with --reasoning-parser muse_glimmer --tool-call-parser muse_glimmer.
+model_name_or_path: meta-models/Muse-Glimmer-30B
+model_revision: 1297fd7dfeac4598948a5d15886968435c81c2b7
+use_liger_kernel: false
+chat_template: jinja-templates/muse-glimmer/muse-glimmer-reasoning-effort.jinja
+force_chat_template: true
+use_peft: true
+lora_r: 16
+lora_alpha: 32
+lora_target_modules: '.*language_model\.layers\.\d+\.(self_attn\.(q_proj|k_proj|v_proj|o_proj)|mlp\.(gate_proj|up_proj|down_proj))'
+dataset: openai/gsm8k:main@train
+test_size: 0.01
+prompt_field: question
+system_prompt: "Solve the problem step by step and put your final numeric answer in \\boxed{}."
+rewards:
+  - source: accuracy
+beta: 0.0
+num_iterations: 1
+epsilon: 0.2
+scale_rewards: group
+num_generations: 4
+temperature: 1.0
+loss_type: grpo
+use_chunked_grpo_logprobs: true
+per_device_train_batch_size: 4
+per_device_eval_batch_size: 4
+gradient_accumulation_steps: 6
+gradient_checkpointing: true
+gradient_checkpointing_kwargs:
+  use_reentrant: false
+learning_rate: 1.0e-05
+max_prompt_length: 256
+max_completion_length: 1024
+use_vllm: true
+vllm_mode: server
+vllm_server_host: 127.0.0.1
+
+# --- RL protocol, as in the kit's rl configs ---
+max_steps: 10
+lr_scheduler_type: constant
+warmup_steps: 0
+seed: 42
+data_seed: 42
+eval_strategy: "no"
+eval_on_start: false
+save_strategy: "no"
+logging_steps: 1
+logging_first_step: true
+report_to: [tensorboard]
+log_phase_times: true
+vllm_importance_sampling_correction: true
