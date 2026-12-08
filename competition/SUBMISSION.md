@@ -2,68 +2,82 @@
 
 ## Track
 
-- Track: opt-hf
-- Model: Qwen/Qwen3-4B-Instruct-2507
+- Track: opt-gemma
+- Model: google/gemma-4-26B-A4B-it (rev 4d7ae4984b7db7de8f8457170b3f1a419ee76d52)
 - Category (optimization tracks): async-rl
-- Reference row (optimization tracks): none; no row covers async RL on the HuggingFace track's models, so a command of
-  our own
-- Best-use tracks: modal
+- Reference row (optimization tracks): none for this setup. It is a benchmark of our own: online GRPO with LoRA on GSM8K,
+  2 GPUs.
+- Best-use tracks: lovable (the writeup is hosted there)
 - Team lead: @benjamin-levin
 - Branch of the public fork that holds the final code: <!-- fill with the pushed branch name -->
 
 ## What changed and why
 
-GRPO's rollouts dominate its step. Speculative decoding with an EAGLE-3 head shortens them while sampling the target's
-distribution exactly, and a released head decays as the policy moves. Halo now takes the rollout draft as config
-(`rollout_draft_*`, checked against the server at startup) and trains an online EAGLE-3 head
-(`halo/models/draft/`, `halo/trainers/grpo/rollout/draft_sync.py`) on the hidden states its loss forward computes, while
-the servers generate, pushing it into vLLM's drafter every 4th policy push. With `rollout_draft_prefetch`
-(`halo/trainers/grpo/online.py`) the servers roll round t+1 with the weights of step t while the trainer trains on round t;
-each round is sampled whole by one policy version and scored under it, and the clipped PPO ratio corrects the one-step lag.
-The head, `head-full1`, is our own, trained on this task. `HALO_ROLLOUT_DRAFT` switches it all on from a YAML file, so the
-base commit runs the same launch line.
+Rollouts are a large part of each GRPO step. Halo now takes the rollout draft as config (`rollout_draft_*`, checked
+against the server at startup) and adds a one-step async overlap (`rollout_draft_prefetch`, in
+`halo/trainers/grpo/online.py`).
+
+How the overlap works:
+- The server generates step t+1's own prompt batch with the weights of step t, while the trainer trains step t.
+- Weights are pushed only at round boundaries.
+- Each round is scored under the weights that sampled it. So the logprob gap still measures trainer-vs-engine numerics,
+  and the clipped PPO ratio carries the one step of staleness.
+
+For Gemma 4 26B-A4B the draft is Google's released MTP drafter (`google/gemma-4-26B-A4B-it-assistant`), served frozen,
+3 tokens deep. The same shared core runs our opt-hf, opt-mistral, opt-gpt-oss and opt-meta entries.
 
 ## Result
 
-Trained samples/s per GPU, 2x H100 on Modal (1 trainer, 1 vLLM 0.32.0 server), Qwen3-4B-Instruct-2507 online GRPO on
-DAPO-Math-17k (en), 16 completions a step capped at 2048 tokens, lr 1e-6, 12 steps measured 3 to 12, seed 42, medians of 5
-interleaved launches a side: 0.5833 (base, plain server) to 1.5219 (this commit), speedup 2.609, noise margin 0.0136. The
-kit's four checks pass (workload, reward, logprob gap, generation length).
+| Pair (kit medians, steps 3 to 12, 3 interleaved launches a side) | Base | Head | Speedup | Four checks |
+|---|---|---|---|---|
+| MTP drafter + async vs plain (headline) | 0.6631 | 1.3417 | 2.02x (noise margin 0.104) | all pass |
+| MTP drafter alone, synchronous, on-policy vs plain | 0.6542 | 0.9212 | 1.41x (noise margin 0.031) | all pass |
 
-- async online head-full1 vs base, plain server: 0.5833 to 1.5219
-- strictly on-policy (no async) online head-full1 vs base, plain server: 0.5838 to 0.9935 (1.70x; ablation job, means)
-- base commit with the drafting server (frozen public head) vs base: 0.5838 to 0.8800 (means)
-- online public head vs frozen public head: 0.8800 to 0.9172 (means)
-- async online head-full1 vs frozen public head: 0.8800 to 1.5222 (means)
+Units are trained samples/s/GPU over trainer and server GPUs.
 
-Reward means 0.368 (plain) and 0.381 (head) differ by less than one standard error (about 0.017). Of the async steps'
-loss tokens 0.108% are clipped by the PPO ratio on average. Details: `research/g2-poc/RESULTS.md`.
+Headline checks:
+- reward 0.800 vs floor 0.755;
+- logprob gap 0.00776 vs ceiling 0.00856;
+- length 729 vs floor 684;
+- workload identical.
+
+The drafter alone is a server flag the base commit supports. The async overlap is our change, and it adds 1.46x on top.
 
 ## How to reproduce
 
 ```bash
-HALO_ROLLOUT_DRAFT=scripts/benchmarks/rollout_draft/configs/qwen3-4b-online-draft.yaml torchrun --standalone \
+HALO_ROLLOUT_DRAFT=scripts/benchmarks/rollout_draft/configs/gemma4-26b-a4b-online-draft-async.yaml torchrun --standalone \
   --nproc_per_node=1 scripts/training/grpo/online.py \
-  scripts/benchmarks/rollout_draft/configs/qwen3-4b-online-grpo-long12.yaml --output_dir=/tmp/halo-opt-hf-run
+  scripts/benchmarks/rollout_draft/configs/gemma4-26b-a4b-online-grpo-lora12.yaml --output_dir=/tmp/halo-opt-gemma-run --vllm_server_timeout=900
 ```
 
-A fresh vLLM 0.32.0 server on GPU 0 per launch, the trainer on GPU 1. The two `vllm serve` lines (plain for the base
-commit, with `--speculative-config` for ours, pinned to the revision of `head-full1`) are in `notes` of the manifest.
-About 5 minutes per launch with the server start.
+- **Server:** a fresh vLLM 0.32.0 server on GPU 0 per launch. Its flags are in `notes` of the manifest. Both sides carry
+  `--cudagraph-capture-sizes 1 2 4 8 16 24 32 40 48 56 64 128 256 512`, which only shortens its start.
+- **Trainer:** on GPU 1, started at the same moment as the server. It polls the server's health route for up to
+  `--vllm_server_timeout` (900 s).
+- **Per launch:** about 3 to 7 minutes, the first one including the download.
+- **The 2+2 rerun:** about 18 minutes.
+- **Our measurement:** `bash research/g2-poc/gemma_hf.sh headline` and `... sync`, each one HF Jobs h200x2 job.
 
 ## What it builds on
 
-EAGLE-3 (head architecture and training-time-test loss), the public head taobao-mnn/Qwen3-4B-Instruct-2507-Eagle3 (our
-head is fine-tuned from it), SpecForge (chain loss adapted), vLLM 0.32 speculative decoding and its drafter update route,
-TRL's GRPO trainer. Third-party data and models: Qwen3-4B-Instruct-2507, DAPO-Math-17k. Honest baseline: a frozen public
-head served by vLLM on the base commit already gives 1.51x over a plain server; our addition is the online tracking, our
-own head and the async overlap.
+- Google's released MTP drafter for Gemma 4 26B-A4B.
+- vLLM 0.32's `gemma4_mtp` speculative proposer.
+- TRL's GRPO trainer and its vLLM importance-sampling correction.
+- Halo's online GRPO trainer and weight sync.
+- Third-party data and models: Gemma 4 (Google), GSM8K.
+
+## Platforms used
+
+- **Hugging Face Jobs** (h200x2, `public.ecr.aws/whitecircle/halo:hopper-1.3.0`): every GPU run of this track, about
+  $11.5 in total (smoke, headline job, drafter-only job).
+- **Lovable:** hosts the public writeup.
 
 ## Limits
 
-The 2.61x includes one-step-stale rollouts, corrected by the clipped ratio; the strictly on-policy gain is 1.70x. One
-model, task and GPU type; vLLM only; one trainer process; the three middle rows come from a separate job.
+- One model, one task, one GPU type, 12 steps, 3 launches a side.
+- vLLM only. LoRA with a merged full-weight push.
+- The 2.02x includes one step of staleness, corrected by the clipped PPO ratio. The strictly on-policy drafter-only arm
+  also passes all four checks, at 1.41x.
 
-## Acknowledgment
-
-- Rules read and accepted by: @benjamin-levin, 2026-12-02
+Writeup: https://halo-grpo-field-notes.lovable.app/

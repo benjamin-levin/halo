@@ -23,18 +23,18 @@ schema: 1
 #   optimization    opt-<model>   make Halo train that model faster or with less memory
 #   post-training   ft-<model>    post-train that model with Halo so it gets better at something useful
 # The models: gpt-oss, gemma, mistral, inkling, nemotron, hf, meta.
-track: "opt-hf"
+track: "opt-gemma"
 
 # Best-use tracks this project also enters, one per partner platform you used:
 #   modal, baseten, nebius (Token Factory), openrouter, firecrawl, lovable, white-circle
 # They aren't separate projects. Each is judged on its own.
-partner_tracks: ["modal", "lovable"]
+partner_tracks: ["lovable"]
 
 # One line naming what you did, for example "Fused MoE router removes two host syncs per layer".
-title: "Online EAGLE-3 rollout draft for GRPO, trained off the critical path, with one-step async rollout overlap"
+title: "Speculative rollouts with one-step async overlap for Gemma 4 26B-A4B LoRA GRPO"
 
 # What you changed, where, and why it is better. Anyone can read it once you push this file to your public fork.
-description: "Halo GRPO gets a rollout draft as config (rollout_draft_*, checked against the server at startup) and an online EAGLE-3 head: the trainer trains it on the hidden states its loss forward already computes, while the servers generate, and pushes it into vLLM's drafter every 4th policy push over the same NCCL group, so the draft follows the policy. With rollout_draft_prefetch the servers roll round t+1 (weights of step t) while the trainer trains on round t: each round is sampled whole by one policy version, scored under that version, and the one-step staleness is corrected by the clipped PPO ratio. HALO_ROLLOUT_DRAFT switches it on from a YAML file, so the base commit runs the same launch line."
+description: "Halo GRPO gets a rollout draft as config (rollout_draft_*, checked against the server at startup) and a one-step async rollout overlap (rollout_draft_prefetch): the server generates step t+1's own batch with the weights of step t while the trainer trains step t, each round is scored under the weights that sampled it, and the clipped PPO ratio carries the one step of staleness. Here the draft is Google's released MTP drafter for Gemma 4 26B-A4B (google/gemma-4-26B-A4B-it-assistant), served frozen 3 tokens deep; the same shared core runs opt-hf, opt-mistral, opt-gpt-oss and opt-meta."
 
 # The commit of whitecircle/halo's competition branch that your work starts from: 40 lowercase hex
 # characters. It has to be a Halo commit, not one of your own. setup.sh fills it in. Everything between it
@@ -54,11 +54,11 @@ base_commit: "db5cca3f2f529557a50dc9c76d116469dfbbdb32"
 # With a reference row, this is its `compare.py measure` command at one point, or the trainer's launch line of
 # an rl or weight-sync row (README, "Measuring an optimization").
 run:
-  command: "HALO_ROLLOUT_DRAFT=scripts/benchmarks/rollout_draft/configs/qwen3-4b-online-draft.yaml torchrun --standalone --nproc_per_node=1 scripts/training/grpo/online.py scripts/benchmarks/rollout_draft/configs/qwen3-4b-online-grpo-long12.yaml --output_dir=/tmp/halo-opt-hf-run"       # ONE command that reproduces your result
-  config: "scripts/benchmarks/rollout_draft/configs/qwen3-4b-online-grpo-long12.yaml"        # path of the configuration it uses, if any
+  command: "HALO_ROLLOUT_DRAFT=scripts/benchmarks/rollout_draft/configs/gemma4-26b-a4b-online-draft-async.yaml torchrun --standalone --nproc_per_node=1 scripts/training/grpo/online.py scripts/benchmarks/rollout_draft/configs/gemma4-26b-a4b-online-grpo-lora12.yaml --output_dir=/tmp/halo-opt-gemma-run --vllm_server_timeout=900"
+  config: "scripts/benchmarks/rollout_draft/configs/gemma4-26b-a4b-online-grpo-lora12.yaml"
   gpus: 2           # GPUs it needs, 1 to 8, on one node
-  hardware: "H100"      # GPU type you measured on: H100 | H200 | B200 | B300 | RTX 6000 PRO. You are ranked per type.
-  minutes: 5     # how long the command takes on that hardware (server start plus 12 steps)
+  hardware: "H200"
+  minutes: 4     # server start plus 12 steps, per launch (3 to 7 minutes measured; first launch includes the download)
 
 # ------------------------------------------------------------------------------------------------------------
 # 3. What you measured                                                                          (every track)
@@ -68,23 +68,20 @@ run:
 # and the same data. With a reference row, python scripts/benchmarks/reference/compare.py run measures both,
 # and compare.py report prints the block for this section (README, "Measuring an optimization").
 result:
-  metric: "trained samples per second per GPU (rl_metrics.py, steps 3 to 12, trainer and server GPUs)"        # what you measured, for example "tokens per second per GPU" or "task success"
+  metric: "trained samples per second per GPU (rl_metrics.py, steps 3 to 12, trainer and server GPUs)"
   unit: "samples/s/GPU"
-  baseline: 0.5833    # headline number WITHOUT your change (base commit, or the base model)
-  value: 1.5219       # the same WITH it
-  repeats: 5     # how many times you measured each side. At least 3.
+  baseline: 0.6631
+  value: 1.3417
+  repeats: 3
   seed: 42
-  conditions: "Qwen/Qwen3-4B-Instruct-2507 online GRPO on open-r1/DAPO-Math-17k-Processed (en), 2x H100 on Modal (1 trainer + 1 vLLM 0.32.0 server), 16 completions a step (4 prompts x 4), max_completion_length 2048, temperature 1, lr 1e-6, 12 steps, measured steps 3 to 12; medians of 5 launches a side, interleaved, a fresh server per launch, one container, config qwen3-4b-online-grpo-long12.yaml unchanged on both sides. Baseline: base commit, server without a draft. Value: this commit with HALO_ROLLOUT_DRAFT (our EAGLE-3 head head-full1, online-trained, pushed every 4th step, one-step prefetch), server drafting 3 tokens with the same head. Prefix caching off on every server. Kit judge (judging.judge_rl_point): speedup 2.609, noise margin 0.0136; workload, reward (0.375 vs floor 0.219), logprob_gap (0.00811 vs ceiling 0.00939) and generation_length (1747 vs floor 1666) pass. Means: 0.5838 vs 1.5222."    # anything else that fixes the measurement: batch size, context length, sampling settings
+  conditions: "google/gemma-4-26B-A4B-it (rev 4d7ae498) online GRPO with LoRA (r 16) on openai/gsm8k, 2x H200 on HF Jobs (1 trainer + 1 vLLM 0.32.0 server), 16 completions a step (4 prompts x 4), max_prompt_length 256, max_completion_length 1024, lr 1e-5, 12 steps, measured on steps 3 to 12, 3 interleaved launches a side; base = the unchanged base commit with a plain server, head = this branch with the MTP drafter + rollout_draft_prefetch; same config file both sides; all four rl_metrics checks pass (reward 0.800 vs floor 0.755, logprob gap 0.00776 vs ceiling 0.00856, length 729 vs floor 684). Server start: trainer and server launched together."
   # Every point you measured, slowdowns included, and every point your category requires. A submission that
   # leaves one out isn't judged. For SFT step time the required points are sequence lengths 1k, 2k, 4k, 8k,
   # 16k and 32k, each at batch size 1 and at the largest batch that fits. Long-context work also needs 64k
   # and 128k.
   points:
-    - {label: "async online head (head-full1) vs base, plain server (headline, 5 launches a side)", baseline: 0.5833, value: 1.5219}
-    - {label: "strictly on-policy: online head-full1, no async (sync) vs base, plain server (ablation job, 4 launches; means)", baseline: 0.5838, value: 0.9935}
-    - {label: "base commit with the drafting server (frozen public head) vs base, plain server (means)", baseline: 0.5838, value: 0.8800}
-    - {label: "online public head vs frozen public head, both on the drafting server (ablation job, means)", baseline: 0.8800, value: 0.9172}
-    - {label: "async online head-full1 vs base commit with the drafting server (frozen public head; means)", baseline: 0.8800, value: 1.5222}
+    - {label: "MTP drafter + one-step async vs base, plain server (headline job, 3 launches a side, kit medians)", baseline: 0.6631, value: 1.3417}
+    - {label: "MTP drafter alone, synchronous (strictly on-policy) vs base, plain server (second job, 3 launches a side, kit medians; all four checks pass)", baseline: 0.6542, value: 0.9212}
 
 # ------------------------------------------------------------------------------------------------------------
 # 4. Optimization tracks                                                                         (opt-* only)
@@ -97,9 +94,9 @@ optimization:
   category: "async-rl"
   # We recommend FineWeb to test on. Name the dataset and subset you measured on, and if it is not FineWeb,
   # explain why in `dataset_reason`.
-  dataset: "open-r1/DAPO-Math-17k-Processed"
-  subset: "en"
-  dataset_reason: "Online GRPO needs prompts with a verifiable answer for its reward; FineWeb's raw text has none. DAPO-Math-17k has long, mostly unfinished chains of thought (96-98% clipped at 512 tokens), so rollout decode dominates the step, which is the part this entry speeds up. Halo's own Qwen3-4B online GRPO recipe is the same trainer on GSM8K."
+  dataset: "openai/gsm8k"
+  subset: "main"
+  dataset_reason: "Online GRPO needs prompts with a verifiable answer for its reward; FineWeb's raw text has none. GSM8K (main) is the dataset of Halo's own Gemma 4 GRPO recipes, so the workload stays close to the family's reference."
   post: ""          # Optional: address of your post on X (https://x.com/<you>/status/<number>) about your
                     # optimization, with a link to your writeup. Recommended for your final submission.
 
@@ -110,7 +107,7 @@ finetune:
   checkpoint: ""        # HuggingFace repo with your checkpoint or adapter. Private while you work;
                         # make it public for your final submission.
   recipe: ""            # path of the Halo config you trained with
-  command: "HALO_ROLLOUT_DRAFT=scripts/benchmarks/rollout_draft/configs/qwen3-4b-online-draft.yaml torchrun --standalone --nproc_per_node=1 scripts/training/grpo/online.py scripts/benchmarks/rollout_draft/configs/qwen3-4b-online-grpo-long12.yaml --output_dir=/tmp/halo-opt-hf-run"       # ONE command that reproduces your result
+  command: ""           # the training command you ran. Its seed goes in result.seed.
   dataset: ""           # where your FULL training dataset is, on HuggingFace
   dataset_code: ""      # path of the code that generated it
   generated_with: []    # models that generated the data, each as "<service>: <model>"
@@ -125,7 +122,7 @@ finetune:
 # Every platform you list must also be in the "Platforms used" section of your writeup: what ran where, how
 # much, and why. A platform you don't disclose there can't count toward its partner's track.
 partner:
-  used: "Modal: every GPU run (2x H100 containers): the PoC runs, the headline and ablation measurements, and the Qwen3-4B EAGLE-3 data generation and head training. Hugging Face Jobs (not a partner track): Bonsai draft-head training on H200; disclosed in the writeup."          # which partner platforms you used, and for what
+  used: "Hugging Face Jobs (not a partner track): every GPU run (h200x2: 1 trainer + 1 vLLM server per job), about $11.5 for this track (smoke $2.2, headline job 27 min $4.4, drafter-only job 29 min $4.9). Lovable hosts the writeup."
   url: ""           # where to look at what you built, for example a demo
   video: ""
 
@@ -154,17 +151,17 @@ final_review: false
 #      https://huggingface.co/ address here. An archive under 10 MB can be committed instead: list its path,
 #      for example trajectories.tar.gz.
 trajectories: []
-builds_on: ["EAGLE-3 (Li et al., 2025), head architecture and training-time-test loss", "taobao-mnn/Qwen3-4B-Instruct-2507-Eagle3, public head our head is fine-tuned from", "SpecForge, chain loss adapted", "vLLM 0.32 speculative decoding and drafter update route", "TRL GRPO trainer (clipped PPO ratio, vLLM importance-sampling correction)"]
+builds_on: ["google/gemma-4-26B-A4B-it-assistant, Google's released MTP drafter, served frozen", "vLLM 0.32 gemma4_mtp speculative proposer", "TRL GRPOTrainer and its vLLM importance-sampling correction", "Halo online GRPO trainer and weight sync"]
 writeup: "https://halo-grpo-field-notes.lovable.app/"         # address of your writeup on your HuggingFace Space or on Lovable, open to anyone
                     # without signing in. Required with final_review: true. Keep it online until results
                     # are out. Cover: what you did and why, method, results, how to
                     # reproduce, third-party materials, your team lead (Team lead: @your-github-handle), and
                     # a "Platforms used" section.
-artifacts: ["research/g2-poc/results/headline-v2/", "research/g2-poc/results/ablation/", "research/g2-poc/results/async-smoke/", "research/g2-poc/RESULTS.md"]       # paths with logs, traces or profiles
+artifacts: ["research/g2-poc/results/gemma-smoke/", "research/g2-poc/results/gemma-headline/", "research/g2-poc/results/gemma-sync/", "research/g2-poc/RESULTS-gemma.md"]
 agents: [{name: "Claude Code", model: "claude-opus-5-5"}, {name: "Claude Code (subagents)", model: "claude-sonnet-5-5"}, {name: "Antigravity (reasoning partner)", model: "Gemini 4 Neon"}]
-notes: "Servers (a fresh one per launch, on GPU 0 beside the trainer on GPU 1; the harness ran them inside the vLLM 0.32.0 environment of Halo's server image with NCCL_IB_DISABLE=1). Base (plain) server: vllm serve Qwen/Qwen3-4B-Instruct-2507 --port 8000 --dtype auto --weight-transfer-config '{\"backend\": \"nccl\"}' --moe-backend triton --return-tokens-as-token-ids --logprobs-mode processed_logprobs --no-enable-prefix-caching --gpu-memory-utilization 0.85 --max-model-len 4096 --revision cdbee75f17c01a7cc42f958dc650907174af0554. Head server: the same line plus --speculative-config '{\"method\": \"eagle3\", \"model\": \"<HF_USER>/<HEAD_REPO>\", \"revision\": \"<HEAD_REVISION_40_HEX>\", \"num_speculative_tokens\": 3}'; head-full1 is our own EAGLE-3 head, published on the Hub before the cutoff, and until then the repo id and revision in the draft config and here are placeholders. The trainer is run.command, with CUDA_VISIBLE_DEVICES=1 for the trainer and 0 for the server when both share one node. The base checkout runs the same config file, copied in unchanged (every key exists at base_commit), and ignores HALO_ROLLOUT_DRAFT. Score each launch with the base checkout's rl_metrics.py grpo-online --gpus 2; the config logs to a local TensorBoard event file in the output dir, which rl_metrics.py reads, and uploads nothing. Start a fresh server per launch. No reference row covers async RL on the HuggingFace track's models, so this is a benchmark of our own (README, Measuring an optimization). Headline and ablation come from research/g2-poc/g2_poc.py (settings headline and ablation); the ablation is a second job, so its rows are not interleaved with the headline arms. Strictly on-policy (sync) online head-full1 is 1.70x over plain; the 2.61x adds the one-step async overlap."
-limitations: "The 2.61x includes one-step-stale rollouts: each round is sampled by the previous step's policy and scored under it, and the clipped PPO ratio corrects the lag (clip fraction 0.108% of tokens at lr 1e-6, 50 steps; one-step drift 0.0081 nats per token); at a much higher learning rate the lag would matter more. The strictly on-policy gain is 1.70x. Reward means differ by +0.014 (0.368 plain, 0.381 head), within noise (standard error about 0.017 over 5 launches); the kit check passes. The middle ablation rows come from a separate job. One model, one task, one GPU type, 12 steps; vLLM only (online.py and the draft push); one trainer process (no TP/CP/PP); head-full1 is a task-trained head that must be public at the cutoff."
+notes: "No reference row covers online GRPO with speculation on Gemma 4 26B-A4B (the opt-gemma rows are other workloads), so this is a benchmark of our own. Start the server and the trainer together, each on its own GPU (server on GPU 0, trainer on GPU 1 with CUDA_VISIBLE_DEVICES=1): the trainer waits for the server's health route for up to --vllm_server_timeout (900 s), so a slow cold server is safe. Base (plain) server: vllm serve google/gemma-4-26B-A4B-it --port 8000 --dtype auto --weight-transfer-config '{\"backend\": \"nccl\"}' --moe-backend triton --return-tokens-as-token-ids --logprobs-mode processed_logprobs --no-enable-prefix-caching --gpu-memory-utilization 0.85 --chat-template jinja-templates/gemma4/gemma4-reasoning-effort.jinja --max-model-len 2048 --cudagraph-capture-sizes 1 2 4 8 16 24 32 40 48 56 64 128 256 512 --revision 4d7ae4984b7db7de8f8457170b3f1a419ee76d52. Head server: vllm serve google/gemma-4-26B-A4B-it --port 8000 --dtype auto --weight-transfer-config '{\"backend\": \"nccl\"}' --moe-backend triton --return-tokens-as-token-ids --logprobs-mode processed_logprobs --no-enable-prefix-caching --gpu-memory-utilization 0.85 --chat-template jinja-templates/gemma4/gemma4-reasoning-effort.jinja --max-model-len 2048 --cudagraph-capture-sizes 1 2 4 8 16 24 32 40 48 56 64 128 256 512 --revision 4d7ae4984b7db7de8f8457170b3f1a419ee76d52 --speculative-config '{\"method\": \"mtp\", \"model\": \"google/gemma-4-26B-A4B-it-assistant\", \"num_speculative_tokens\": 3, \"revision\": \"6e5aaaf4c42b98394530b8fda2e95cadd65c151c\"}'. The --cudagraph-capture-sizes flag only shortens the server's start and is the same on both sides. Start a fresh server per launch. The base checkout runs the same config file, copied in unchanged (every key exists at base_commit), and ignores HALO_ROLLOUT_DRAFT. Score each launch with the base checkout's rl_metrics.py grpo-online --gpus 2 (local TensorBoard events, nothing uploaded). Measured per launch: plain 400 s cold, 258-268 s warm; head 242 s cold, 182-188 s warm, so the 2+2 rerun is about 18 minutes."
+limitations: "The drafter is Google's released MTP head, served frozen (Halo trains only EAGLE-3 heads online), so the speculation itself is a server flag the base commit supports; our part is the async overlap and the config-checked draft wiring: drafter alone 1.41x, drafter + async 2.02x over plain. The 2.02x includes one step of staleness, corrected by the clipped PPO ratio (each round is scored under the weights that sampled it); the strictly on-policy drafter-only arm also passes all four checks. One model, one task, 12 steps, 3 launches a side, one GPU type; vLLM only; LoRA with a merged full-weight push."
 # Name the exact model you worked on as `model` under `extra`, by its Hub ID: submissions are compared on the same
 # model and GPU type. If you measured with a reference row, also name it as `reference_row`.
 # Every value under `extra` is a quoted string.
-extra: {model: "Qwen/Qwen3-4B-Instruct-2507", draft_head: "<HF_USER>/<HEAD_REPO>"}
+extra: {model: "google/gemma-4-26B-A4B-it", draft_head: "google/gemma-4-26B-A4B-it-assistant"}
