@@ -13,12 +13,13 @@ ROOT = str(pathlib.Path(__file__).resolve().parents[3])
 def test_graph_flags_are_on_both_sides_and_only_there():
     plain = ec.server_cmd("plain", "taobao", ROOT, 4096, graphs=ec.GRAPHS)
     head = ec.server_cmd("online", "taobao", ROOT, 4096, graphs=ec.GRAPHS)
-    flags = ["--max-num-seqs", "32", "--cudagraph-capture-sizes", *map(str, ec.GRAPH_SIZES)]
+    flags = ["--cudagraph-capture-sizes", *map(str, ec.GRAPH_SIZES)]
     for cmd in (plain, head):
-        i = cmd.index("--max-num-seqs")
+        i = cmd.index("--cudagraph-capture-sizes")
+        assert "--max-num-seqs" not in cmd
         assert cmd[i:i + len(flags)] == flags
     assert "--speculative-config" not in plain and "--speculative-config" in head
-    assert "--max-num-seqs" not in ec.server_cmd("plain", "taobao", ROOT, 4096)
+    assert "--cudagraph-capture-sizes" not in ec.server_cmd("plain", "taobao", ROOT, 4096)
 
 
 def test_every_launch_batch_has_a_graph():

@@ -63,7 +63,7 @@ HALO_ROLLOUT_DRAFT=scripts/benchmarks/rollout_draft/configs/ministral3-8b-draft-
 The run needs 2 H100s:
 
 - A fresh vLLM 0.32.0 server on one GPU per launch. Its flags are in `notes` of the manifest (both sides carry
-  `--max-num-seqs 32 --cudagraph-capture-sizes 1 2 4 8 16 24 32 40 48 56 64`, which only shortens its start), and the head
+  `--cudagraph-capture-sizes 1 2 4 8 16 24 32 40 48 56 64 128 256 512`, which only shortens its start), and the head
   side adds the `--speculative-config` named there.
 - The trainer on the other GPU, started at the same moment as the server: it polls the server's liveness route up to
   `--vllm_server_timeout` (900 s here, 240 s by default) before its first request or NCCL group, so the server's start overlaps
