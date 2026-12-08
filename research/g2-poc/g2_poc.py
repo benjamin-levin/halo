@@ -46,7 +46,7 @@ for _kit in (str(LOCAL_KIT), "/opt/online_e2e"):
         sys.path.insert(0, _kit)
 from e2e_common import (  # noqa: E402
     BASE, ENTRY_CONFIG, ENTRY_DRAFT, HALO_IMAGE, HEADS, KIT, MODEL, MODEL_REV, NCCL_COMPAT_STEP, PATCHES, SETTINGS, VENV_STEPS, VLLM_ENV, WORKSPACE,
-    draft_spec, entry_cmd, entry_tree, est_minutes, probe_report, server_cmd, timeout_s, trainer_cmd,
+    draft_spec, entry_cmd, entry_tree, est_minutes, plan_server, probe_report, server_cmd, timeout_s, trainer_cmd,
 )
 from e2e_common import setting_sequence  # noqa: E402
 import container  # noqa: E402  (the in-container side: kit/container.py, /opt/online_e2e/container.py in Modal)
@@ -196,6 +196,21 @@ def e2e_startup_check(plan: dict) -> dict:
     return container.run_setting(plan, _T["startup_check"] - 150, hf_cache.commit)
 
 
+@h100x2_function(app, timeout=_T["ministral_smoke"], **_SPEC)
+def e2e_ministral_smoke(plan: dict) -> dict:
+    return container.run_setting(plan, _T["ministral_smoke"] - 150, hf_cache.commit)
+
+
+@h100x2_function(app, timeout=_T["ministral_headline"], **_SPEC)
+def e2e_ministral_headline(plan: dict) -> dict:
+    return container.run_setting(plan, _T["ministral_headline"] - 150, hf_cache.commit)
+
+
+@h100x2_function(app, timeout=_T["ministral_ablation"], **_SPEC)
+def e2e_ministral_ablation(plan: dict) -> dict:
+    return container.run_setting(plan, _T["ministral_ablation"] - 150, hf_cache.commit)
+
+
 @h100x2_function(app, timeout=_T["entry_long_smoke"], **_SPEC)
 def e2e_entry_long_smoke(plan: dict) -> dict:
     return container.run_setting(plan, _T["entry_long_smoke"] - 150, hf_cache.commit)
@@ -225,9 +240,10 @@ def _plan(setting: str, head: str, draft_lr: float) -> dict:
     st = SETTINGS[setting]
     if st.get("replay_only"):
         return {"setting": setting, **st}
+    head = st.get("head", head)
     return {"setting": setting, **st, "sequence": setting_sequence(st), "head": head,
             "draft_lr": draft_lr,
-            "model": MODEL, "model_rev": MODEL_REV, "draft": draft_spec(head)}
+            "model": st.get("model", MODEL), "model_rev": st.get("model_rev", MODEL_REV), "draft": draft_spec(head)}
 
 
 def print_plan(setting: str, head: str, draft_lr: float) -> dict:
@@ -246,7 +262,7 @@ def print_plan(setting: str, head: str, draft_lr: float) -> dict:
     for arm in plan["arms"]:
         sp = (plan.get("arm_specs") or {}).get(arm)
         srv_arm, srv_head = ("plain", head) if sp and not sp["server"] else (arm, sp["server"] if sp else head)
-        print(f"[{arm}] server:  {shlex.join(server_cmd(srv_arm, srv_head, CORE, plan.get('server_max_len', 2048), plan.get('server_graphs')))}")
+        print(f"[{arm}] server:  {shlex.join(server_cmd(srv_arm, srv_head, CORE, plan.get('server_max_len', 2048), **plan_server(plan)))}")
         run_dir = f"/cache/g2_poc/<stamp>/{arm}/run"
         if plan.get("entry"):
             tree, env = entry_tree(arm, plan.get("entry_draft", ENTRY_DRAFT), plan.get("arm_specs"))
@@ -277,7 +293,9 @@ def main(go: bool = False, setting: str = "ref", head: str = "taobao", draft_lr:
           "replay": e2e_replay, "drift_proof": e2e_drift_proof, "drift_clean": e2e_drift_clean, "longdoc": e2e_longdoc, "entry": e2e_entry, "entry_fix": e2e_entry_fix, "entry_full": e2e_entry_full,
           "entry_long": e2e_entry_long, "entry_long_plain": e2e_entry_long_plain,
           "entry_long_smoke": e2e_entry_long_smoke, "entry_long_async": e2e_entry_long_async,
-          "headline": e2e_headline, "ablation": e2e_ablation, "startup_check": e2e_startup_check}[setting]
+          "headline": e2e_headline, "ablation": e2e_ablation, "startup_check": e2e_startup_check,
+          "ministral_smoke": e2e_ministral_smoke, "ministral_headline": e2e_ministral_headline,
+          "ministral_ablation": e2e_ministral_ablation}[setting]
     if (setting.startswith("entry") or plan.get("entry")) and not BASE_TREE:
         raise SystemExit("the entry setting runs the base tree too: set G2_BASE_TREE to `git archive <base_commit>`")
     with cost_meter_gpus(f"g2-poc {setting} head={head} lr={draft_lr:g}", gpus=2, cpu=CPU, mem_gib=MEM_GIB):
