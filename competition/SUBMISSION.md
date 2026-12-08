@@ -7,9 +7,9 @@
 - Category (optimization tracks): async-rl
 - Reference row (optimization tracks): none; no row covers async RL on the HuggingFace track's models, so a command of
   our own
-- Best-use tracks: modal
+- Best-use tracks: modal; lovable (Lovable hosts the writeup)
 - Team lead: @benjamin-levin
-- Branch of the public fork that holds the final code: <!-- fill with the pushed branch name -->
+- Branch of the public fork that holds the final code: entry-async
 
 ## What changed and why
 
