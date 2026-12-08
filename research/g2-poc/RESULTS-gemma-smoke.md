@@ -48,4 +48,4 @@ Per launch at 12 steps: plain about 190 + 109 + 8 x 12.5 = 400 s, head about 260
 
 ## Reproduce
 
-`bash research/g2-poc/gemma_hf.sh smoke` (`DRY=1` stops after the CPU gates); `python3 research/g2-poc/gemma_collect.py smoke <job id>`. CPU checks: `results/gemma-smoke/cpu_checks.log`. Raw data: `results/gemma-smoke/{result.json,job.log}`.
+`bash research/g2-poc/gemma_hf.sh smoke` (`DRY=1` stops after the CPU gates); `python3 research/g2-poc/hfjob_collect.py gemma smoke <job id>`. CPU checks: `results/gemma-smoke/cpu_checks.log`. Raw data: `results/gemma-smoke/{result.json,job.log}`.

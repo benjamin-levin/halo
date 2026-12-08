@@ -15,7 +15,7 @@ import torch.nn.functional as F
 
 from halo.kernels.logprobs import LABEL_IGNORE_INDEX
 from halo.models.draft.eagle3_head import Eagle3DraftHead
-from halo.models.introspection.module_tree import backbone_with_layers, decoder_layers
+from halo.models.introspection.module_tree import backbone_with_layers, decoder_layers, input_embedding_backbone
 
 # EAGLE-3's weight on chain step j, 0.8^j, as its training recipe sets it.
 CHAIN_STEP_DECAY = 0.8
@@ -130,6 +130,11 @@ class DraftForwardTerm:
         # Deferred captures: (ids, valid, embeddings, taps, target logits over the draft vocabulary or None).
         self._queue: list[tuple[torch.Tensor | None, ...]] = []
         self._disarm()
+        # A multimodal composite (Mistral3, Gemma 4) embeds the ids itself and calls the text tower with inputs_embeds
+        # alone: arm on the composite, which sees the ids, before the embedding runs.
+        composite = input_embedding_backbone(model)
+        if composite is not None and composite is not backbone:
+            composite.register_forward_pre_hook(self._arm, with_kwargs=True)
         backbone.register_forward_pre_hook(self._arm, with_kwargs=True)
         model.get_input_embeddings().register_forward_hook(self._capture_embeddings)
         for slot, index in enumerate(tap_layers):
@@ -143,6 +148,8 @@ class DraftForwardTerm:
         self._taps: list[torch.Tensor | None] = [None] * len(self._tap_layers)
 
     def _arm(self, module: nn.Module, args, kwargs) -> None:
+        if self._armed and kwargs.get("input_ids", args[0] if args else None) is None:
+            return  # the composite armed this forward with its ids and has embedded them
         self._flush(None)
         self._disarm()
         if not (module.training and torch.is_grad_enabled()):

@@ -159,7 +159,7 @@ still pass. Hard cap 9 minutes: worst case $1.50 at $10/h on h200x2 (the 2026-12
 min of setup and 5 min per arm).
 
 ```
-CAP=9 bash research/g2-poc/gemma_hf.sh delta        # DRY=1 runs the CPU gates without submitting
+CAP=9 bash research/g2-poc/hf_jobs.sh gemma delta        # DRY=1 runs the CPU gates without submitting
 ```
 
 (setting `gemma_delta`, arm `async_delta_audit` in `research/g2-poc/kit/e2e_common.py`; the ROW line carries
