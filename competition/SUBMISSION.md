@@ -8,7 +8,7 @@
 - Reference row (optimization tracks): none for this setup. The weight-sync row muse-glimmer-30b-weight-sync-fsdp2 (3 B300s, no draft) and Halo's examples/grpo/online/muse_glimmer recipe are the model for it; this benchmark of our own runs on 2 GPUs with a LoRA trainer.
 - Best-use tracks: lovable (the writeup is hosted there)
 - Team lead: @benjamin-levin
-- Branch of the public fork that holds the final code: <!-- fill with the pushed branch name -->
+- Branch of the public fork that holds the final code: opt-meta
 
 ## What changed and why
 
@@ -22,10 +22,10 @@ The drafter alone, synchronous and strictly on-policy (second job, same config):
 
 An earlier run at 16 completions a step and 8 steps gave 2.51x but failed the reward check by 0.011 (head median 0.708 against a floor of 0.719). With launches sharing a seed, the reward band is narrower than sampling noise at 96 measured samples. We doubled the measured samples to 192 and reran; both runs are in the artifacts.
 
-- async frozen DFlash vs base, plain server: 0.3075 to 0.7710 (medians; means 0.306 to 0.766)
-- drafting server only (no async) vs plain: 0.306 to 0.493 (1.61x, means)
-- async only on a plain server vs plain: 0.306 to 0.484 (1.58x)
-- async + drafter vs drafter alone: 0.493 to 0.749 (1.52x; 2 launches)
+- superseded earlier run, async frozen DFlash vs base, plain server: 0.3075 to 0.7710 (medians)
+- superseded earlier ablation job (means): drafting server only (no async) vs plain: 0.306 to 0.493 (1.61x)
+- superseded earlier ablation job (means): async only on a plain server vs plain: 0.306 to 0.484 (1.58x)
+- superseded earlier ablation job (means; 2 launches): async + drafter vs drafter alone: 0.493 to 0.749 (1.52x)
 
 Details and raw data: `research/g2-poc/RESULTS-glimmer.md`, `research/g2-poc/results/glimmer-*/`.
 
@@ -37,7 +37,7 @@ HALO_ROLLOUT_DRAFT=scripts/benchmarks/rollout_draft/configs/glimmer-30b-draft-as
   scripts/benchmarks/rollout_draft/configs/glimmer-30b-online-grpo-lora10.yaml --output_dir=/tmp/halo-opt-meta-run --vllm_server_timeout=900
 ```
 
-A fresh vLLM 0.32.0 server on GPU 0 per launch (flags in `notes` of the manifest; both sides carry a short `--cudagraph-capture-sizes` list, which only shortens its start), the trainer on GPU 1, started at the same moment as the server: it polls the server's liveness route up to `--vllm_server_timeout` (900 s here, 240 s by default) before its first request or NCCL group, so the server's start overlaps the trainer's imports and model load. About 4 minutes per drafting launch and 6 per plain launch. The whole measurement runs as one HF Jobs h200x2 job: `bash research/g2-poc/glimmer_hf.sh headline`.
+A fresh vLLM 0.32.0 server on GPU 0 per launch (flags in `notes` of the manifest; both sides carry `--cudagraph-capture-sizes 1 2 4 8 16 32 48 64 80 96 112 128 144 160 176 192 208 224 240 256 272 288 304 320 336 352 368 384 400 416 432 448 464 480 496 512`, which only shortens its start), the trainer on GPU 1, started at the same moment as the server: it polls the server's liveness route up to `--vllm_server_timeout` (900 s here, 240 s by default) before its first request or NCCL group, so the server's start overlaps the trainer's imports and model load. About 4.5 to 6 minutes per drafting + async launch and 7 to 8.5 per plain launch. Our measurement runs as two HF Jobs h200x2 jobs: `bash research/g2-poc/glimmer_hf.sh headline2` and `bash research/g2-poc/glimmer_hf.sh sync`.
 
 ## What it builds on
 
@@ -49,7 +49,7 @@ Hugging Face Jobs (h200x2, `public.ecr.aws/whitecircle/halo:hopper-1.3.0`): ever
 
 ## Limits
 
-The first run's reward check failed narrowly at 96 measured samples; the rerun at 192 passes every check. Nothing trains the drafter. Rounds are one policy step stale (clipped PPO ratio). LoRA only; merged full-weight push each step; 10 steps; one model, task and GPU type; vLLM only; one trainer process. The judges' 2+2 rerun is about 26 minutes.
+The first run's reward check failed narrowly at 96 measured samples; the rerun at 192 passes every check. Nothing trains the drafter. Rounds are one policy step stale (clipped PPO ratio; one-step drift 0.0074 nats per token, at most 0.0081 in a step; the trainer never waits for the prefetched round, so the async arm is trainer-bound; the PPO clip fraction was not logged in these HF Jobs results). LoRA only; merged full-weight push each step; 10 steps; one model, task and GPU type; vLLM only; one trainer process. The judges' 2+2 rerun is about 26 minutes.
 
 ## Acknowledgment
 
