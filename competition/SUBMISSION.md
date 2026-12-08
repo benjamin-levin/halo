@@ -10,7 +10,7 @@
   on 2 GPUs with a LoRA trainer.
 - Best-use tracks: lovable (the writeup is hosted there)
 - Team lead: @benjamin-levin
-- Branch of the public fork that holds the final code: <!-- fill with the pushed branch name -->
+- Branch of the public fork that holds the final code: opt-gpt-oss
 
 ## What changed and why
 
@@ -74,7 +74,7 @@ platform besides Lovable, which hosts the public writeup.
 
 The speedup is almost all the async overlap, and its rounds are one policy step stale (corrected by the clipped ratio).
 LoRA on the attention projections only; a merged full-weight push each step. One model, task and GPU type; vLLM only; one
-trainer process. The headline and the ablation are separate jobs, and the async arm ran 1.52 in one and 1.66 in the other.
+trainer process. The headline and the ablation are separate jobs, and the async arm ran 1.52 in one and 1.66 in the other. One-step drift is 0.0155 nats per token (at most 0.0217 in a step); the trainer waits 0.29 s a step for the prefetched round, so the async arm is trainer-bound; the PPO clip fraction was not logged in these HF Jobs results.
 
 ## Acknowledgment
 
