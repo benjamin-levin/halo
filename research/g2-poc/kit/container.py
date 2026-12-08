@@ -226,6 +226,7 @@ def run_arm(arm: str, tag: str, plan: dict, out: pathlib.Path, deadline: float, 
     res["trainer_tail"] = tlog[-3000:]
     m = rl_metrics.PARITY_LINE.search(tlog)
     res["parity_probe_nats"] = float(m.group(1)) if m else None
+    res["delta_audit"] = re.findall(r"Delta weight-push audit: .*", tlog)[-8:]
     # The kit's own reading of the run (needs all max_steps logged); then the draft keys it does not read.
     scored = _sh([sys.executable, scorer, "grpo-online", str(run_dir),
                   "--config", score_config, "--gpus", "2", "--log", str(trainer_log), "--out",

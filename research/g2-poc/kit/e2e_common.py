@@ -239,6 +239,10 @@ GEMMA_ARM_SPECS = {
     "async_only": {"tree": "head", "draft": f"{_GCFG}/gemma4-26b-a4b-online-async-only.yaml", "server": None},
     "mtp_async": {"tree": "head", "draft": f"{_GCFG}/gemma4-26b-a4b-online-draft-async.yaml", "server": "assistant"},
     "mtp_sync": {"tree": "head", "draft": f"{_GCFG}/gemma4-26b-a4b-online-draft-sync.yaml", "server": "assistant"},
+    # Delta push under audit: each push after the first goes out as a delta, then in full, and the engine must score
+    # one row identically after both; the trainer logs both push times (research/push-delta/DESIGN.md).
+    "async_delta_audit": {"tree": "head", "draft": f"{_GCFG}/gemma4-26b-a4b-online-async-only.yaml", "server": None,
+                          "env": {"HALO_WEIGHT_SYNC_DELTA_PUSH": "audit", "HALO_WEIGHT_SYNC_PARITY_PROBE": "raise"}},
 }
 # step_s / overhead_s are placeholders until the smoke measures them.
 _GEM = {**SETTINGS["entry_long"], "entry_config": GEMMA_CONFIG, "arm_specs": GEMMA_ARM_SPECS, "head": "assistant",
@@ -255,6 +259,10 @@ SETTINGS["gemma_headline"] = {**_GEM, "steps": 12, "rounds": 3, "arms": ("plain"
 SETTINGS["gemma_sync"] = {**SETTINGS["gemma_headline"], "arms": ("plain", "mtp_sync"),
                           "sequence": tuple((a, r) for r in range(1, 4) for a in ("plain", "mtp_sync")),
                           "judge_pairs": (("plain", "mtp_sync"),)}
+# The delta-push smoke: one head arm on a plain server, 4 steps, hard 9-minute cap ($1.50 at h200x2).
+SETTINGS["gemma_delta"] = {**_GEM, "steps": 4, "rounds": 1, "arms": ("async_delta_audit",),
+                           "sequence": (("async_delta_audit", 1),), "max_steps_override": True, "cap_min": 9,
+                           "judge_pairs": ()}
 COLD_MIN = 5  # container start, image from cache, model + head prefetch
 
 
@@ -378,7 +386,8 @@ def entry_tree(arm: str, draft: str = ENTRY_DRAFT, specs: dict | None = None) ->
     """The tree an entry arm runs and its extra environment."""
     if specs:
         sp = specs[arm]
-        return (BASE if sp["tree"] == "base" else WORKSPACE), ({"HALO_ROLLOUT_DRAFT": sp["draft"]} if sp["draft"] else {})
+        env = {"HALO_ROLLOUT_DRAFT": sp["draft"]} if sp["draft"] else {}
+        return (BASE if sp["tree"] == "base" else WORKSPACE), {**env, **sp.get("env", {})}
     if arm == "async":
         return WORKSPACE, {"HALO_ROLLOUT_DRAFT": LONG_DRAFT_ASYNC}
     return (WORKSPACE, {"HALO_ROLLOUT_DRAFT": draft}) if arm == "online" else (BASE, {})

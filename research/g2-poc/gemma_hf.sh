@@ -12,7 +12,8 @@ case $STAGE_NAME in
   smoke) SETTING=gemma_smoke; CAP=${CAP:-30} ;;
   headline) SETTING=gemma_headline; CAP=${CAP:-55} ;;
   sync) SETTING=gemma_sync; CAP=${CAP:-55} ;;
-  *) echo "unknown stage (smoke, headline, sync)"; exit 1 ;;
+  delta) SETTING=gemma_delta; CAP=${CAP:-9} ;;
+  *) echo "unknown stage (smoke, headline, sync, delta)"; exit 1 ;;
 esac
 [ "$CAP" -le 55 ] || { echo "cap over 55 min (\$10 at h200x2)"; exit 1; }
 git -C "$ROOT" diff --quiet HEAD -- . || { echo "uncommitted changes: commit first"; exit 1; }
