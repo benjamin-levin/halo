@@ -1,6 +1,7 @@
-"""HF Jobs driver of the G2 PoC kit for opt-gpt-oss: the container-side half of what g2_poc.py does on Modal, for one
-h200x2 job (GPU 0 the vLLM server, GPU 1 the LoRA trainer). The launcher (gptoss_hf.sh) stages this checkout at
-/repo/head and the base commit's tree at /repo/base (read-only), then runs
+"""HF Jobs driver of the G2 PoC kit for the HF Jobs targets (gptoss, glimmer, gemma; the target is the setting's prefix):
+the container-side half of what g2_poc.py does on Modal, for one h200x2 job (GPU 0 the vLLM server, GPU 1 the LoRA
+trainer). The launcher (hf_jobs.sh) stages this checkout at /repo/head and the base commit's tree at /repo/base
+(read-only), then runs
 
     python3 /repo/head/research/g2-poc/hfjob_run.py <setting> [budget_min]
 
@@ -17,13 +18,20 @@ import gzip
 import json
 import os
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
 import time
 
 T0 = time.monotonic()
-os.environ.update({"G2_TARGET": "gptoss", "G2_WORKSPACE": "/work/head", "G2_BASE": "/work/base",
+TARGET = sys.argv[1].split("_")[0]  # gptoss_*, glimmer_* or gemma_* settings
+# Per target: the prefix of its config files (the base tree gets them copied in). A verbose target (gemma, as its runs
+# did) puts every logged series in a ROW and greps each arm's logs into the job log; the others keep the
+# phase/prefetch/draft/sampling/completion/reward series only.
+CONFIG_PREFIX = {"gptoss": "gptoss-", "glimmer": "glimmer-", "gemma": "gemma4-"}
+VERBOSE = {"gemma"}
+os.environ.update({"G2_TARGET": TARGET, "G2_WORKSPACE": "/work/head", "G2_BASE": "/work/base",
                    "G2_KIT": "/work/head/research/g2-poc/kit", "HF_HOME": "/tmp/hf", "HF_HUB_ENABLE_HF_TRANSFER": "0",
                    "TOKENIZERS_PARALLELISM": "false", "PYTHONUNBUFFERED": "1", "PYTHONDONTWRITEBYTECODE": "1"})
 OUT_ROOT = "/tmp/g2out"
@@ -44,7 +52,7 @@ def stage() -> None:
     sh("tar -xzf /repo/base.tgz -C /work/base")  # the head tree was extracted by the job command
     h = "/work/head"
     os.makedirs("/work/base/scripts/benchmarks/rollout_draft/configs", exist_ok=True)
-    for cfg in glob.glob(f"{h}/scripts/benchmarks/rollout_draft/configs/gptoss-*.yaml"):  # the base tree runs the same file
+    for cfg in glob.glob(f"{h}/scripts/benchmarks/rollout_draft/configs/{CONFIG_PREFIX[TARGET]}*.yaml"):  # the base tree runs the same file
         shutil.copy(cfg, f"/work/base/scripts/benchmarks/rollout_draft/configs/")
     os.makedirs("/opt/halo", exist_ok=True)
     os.makedirs("/opt/vllm_patches", exist_ok=True)
@@ -64,7 +72,7 @@ def stage() -> None:
 def compact(res: dict) -> dict:
     keep = ("arm", "trainer_rc", "wall_s", "server_ready_s", "trainer_s", "error", "series_error", "routes",
             "parity_probe_nats", "rl_metrics_rc", "steps_logged", "server_errors", "skipped", "samples_per_step",
-            "step_log_times", "startup", "trainer_started_s", "trainer_wall_s", "cache_dir")
+            "step_log_times", "startup", "trainer_started_s", "trainer_wall_s", "cache_dir", "delta_audit")
     out = {k: res[k] for k in keep if k in res}
     if res.get("rl_metrics"):
         out["rl_metrics"] = res["rl_metrics"]
@@ -72,7 +80,8 @@ def compact(res: dict) -> dict:
     acc = res.get("acceptance") or []
     out["acceptance"] = acc
     ser = res.get("series") or {}
-    out["series"] = {k: v for k, v in ser.items() if k.startswith(("phase_time/", "prefetch/", "draft/", "sampling/", "completions/", "reward"))}
+    out["series"] = ser if TARGET in VERBOSE else {
+        k: v for k, v in ser.items() if k.startswith(("phase_time/", "prefetch/", "draft/", "sampling/", "completions/", "reward"))}
     if res.get("trainer_rc") != 0:
         out["trainer_tail"] = (res.get("trainer_tail") or "")[-2500:]
     return out
@@ -112,6 +121,13 @@ def main() -> int:
     def wrapped(*a, **k):
         r = orig(*a, **k)
         print("ROW", json.dumps(compact(r), default=str), flush=True)
+        d = pathlib.Path(a[3]) / a[1]  # the arm's directory: its trainer and server logs, filtered
+        for name, pat in () if TARGET not in VERBOSE else (("trainer", r"mem|peak|reserved|OOM|Traceback|Error|accept|gap|logprob"),
+                          ("server", r"Traceback|ERROR|accept|Avg generation|spec|OOM|Error")):
+            f = d / f"{name}.log"
+            if f.exists():
+                hits = [l[:400] for l in f.read_text(errors="replace").splitlines() if re.search(pat, l, re.I)]
+                print(f"LOGGREP {a[1]} {name} {len(hits)} hits (last 60)\n" + "\n".join(hits[-60:]), flush=True)
         return r
 
     container.run_arm = wrapped

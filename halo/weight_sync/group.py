@@ -95,6 +95,10 @@ class WeightSyncGroup(UpdateStream):
         """The client that owns the transport."""
         return self._members[0]
 
+    def delta_push_token(self) -> int | None:
+        """The leader's transport, which every re-formation replaces (:meth:`WeightSyncClientBase.delta_push_token`)."""
+        return None if self.is_unusable else self.leader.delta_push_token()
+
     def init_communicator(self, device: torch.device | str | int = 0) -> None:
         """Form one group over every server, the trainer's half on ``device``; any failure leaves nothing held."""
         sync_device = resolve_sync_device(device)

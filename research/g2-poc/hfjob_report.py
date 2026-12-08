@@ -1,5 +1,7 @@
-"""Markdown tables for RESULTS-gptoss.md from results/gptoss-*/result.json.
-Usage: python3 gptoss_report.py <headline dir> [<ablation dir>]"""
+"""Markdown tables for a track's RESULTS file from results/<target>-*/result.json (hfjob_collect.py).
+Usage: python3 hfjob_report.py <headline dir> [<ablation dir>]
+Each table lists the job's arms in its setting's order, as a speedup over the first (the setting's base arm); ORDER
+pins the order the track's RESULTS tables were printed in."""
 import json, statistics as st, sys
 
 def load(d):
@@ -37,8 +39,19 @@ def checks(r):
             out.append(f"- {c}: {'PASS' if x['pass'] else 'FAIL'} {nums}")
     return "\n".join(out)
 
+# setting -> (arm order, base arm), where it differs from the setting's own arms.
+ORDER = {"glimmer_ablation": (["plain", "dflash_sync", "async_only", "dflash_async"], "dflash_sync")}
+
+def order(r):
+    setting = r["plan"].get("setting")
+    if setting in ORDER:
+        return ORDER[setting]
+    arms = list(r["plan"].get("arms") or r["summary"]["arms"])
+    return arms, arms[0]
+
 if __name__ == "__main__":
-    h = load(sys.argv[1])
-    print(table(h, ["plain", "online_public_async"], "plain")); print(); print(checks(h))
-    if len(sys.argv) > 2:
-        a = load(sys.argv[2]); print(); print(table(a, ["frozen_public", "online_public_sync", "online_public_async"], "frozen_public")); print(); print(checks(a))
+    for i, d in enumerate(sys.argv[1:]):
+        r = load(d)
+        if i:
+            print()
+        print(table(r, *order(r))); print(); print(checks(r))

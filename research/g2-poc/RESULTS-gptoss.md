@@ -63,5 +63,5 @@ About $23.7 on `h200x2` at $10/h. The smoke showed the draft push route working 
 ## Reproduce
 
 - `bash research/g2-poc/gptoss_hf.sh smoke|headline|ablation` stages the checkout and the base tree and submits one HF Jobs `h200x2` job (`research/g2-poc/hfjob_run.py` is the driver inside it; `DRY=1` stops after the CPU gates).
-- `python3 research/g2-poc/gptoss_collect.py <stage> <job id>` saves the log and the result; `python3 research/g2-poc/gptoss_report.py results/gptoss-headline results/gptoss-ablation` prints the tables.
+- `python3 research/g2-poc/hfjob_collect.py gptoss <stage> <job id>` saves the log and the result; `python3 research/g2-poc/hfjob_report.py results/gptoss-headline results/gptoss-ablation` prints the tables.
 - The judges' command: `HALO_ROLLOUT_DRAFT=scripts/benchmarks/rollout_draft/configs/gptoss-20b-online-draft-async.yaml torchrun --standalone --nproc_per_node=1 scripts/training/grpo/online.py scripts/benchmarks/rollout_draft/configs/gptoss-20b-online-grpo-lora12.yaml --output_dir=<empty dir>` against a fresh vLLM server on GPU 0 (flags in `competition/submission.yaml` notes).
