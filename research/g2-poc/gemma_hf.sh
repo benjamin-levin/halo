@@ -10,9 +10,11 @@ BASE_COMMIT=db5cca3f2f529557a50dc9c76d116469dfbbdb32
 IMG=public.ecr.aws/whitecircle/halo:hopper-1.3.0
 case $STAGE_NAME in
   smoke) SETTING=gemma_smoke; CAP=${CAP:-30} ;;
-  *) echo "unknown stage (smoke only)"; exit 1 ;;
+  headline) SETTING=gemma_headline; CAP=${CAP:-55} ;;
+  sync) SETTING=gemma_sync; CAP=${CAP:-55} ;;
+  *) echo "unknown stage (smoke, headline, sync)"; exit 1 ;;
 esac
-[ "$CAP" -le 30 ] || { echo "cap over 30 min"; exit 1; }
+[ "$CAP" -le 55 ] || { echo "cap over 55 min (\$10 at h200x2)"; exit 1; }
 git -C "$ROOT" diff --quiet HEAD -- . || { echo "uncommitted changes: commit first"; exit 1; }
 git -C "$ROOT" merge-base --is-ancestor cc9490af HEAD || { echo "prefetch fix (cc9490af) not merged"; exit 1; }
 ST=$(mktemp -d /var/tmp/powerhouse/tree-data/gemma-stage-XXXXXX)

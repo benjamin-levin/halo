@@ -238,6 +238,7 @@ GEMMA_ARM_SPECS = {
     "plain": {"tree": "base", "draft": None, "server": None},
     "async_only": {"tree": "head", "draft": f"{_GCFG}/gemma4-26b-a4b-online-async-only.yaml", "server": None},
     "mtp_async": {"tree": "head", "draft": f"{_GCFG}/gemma4-26b-a4b-online-draft-async.yaml", "server": "assistant"},
+    "mtp_sync": {"tree": "head", "draft": f"{_GCFG}/gemma4-26b-a4b-online-draft-sync.yaml", "server": "assistant"},
 }
 # step_s / overhead_s are placeholders until the smoke measures them.
 _GEM = {**SETTINGS["entry_long"], "entry_config": GEMMA_CONFIG, "arm_specs": GEMMA_ARM_SPECS, "head": "assistant",
@@ -246,6 +247,14 @@ _GEM = {**SETTINGS["entry_long"], "entry_config": GEMMA_CONFIG, "arm_specs": GEM
 SETTINGS["gemma_smoke"] = {**_GEM, "steps": 4, "rounds": 1, "arms": ("mtp_async", "plain"),
                            "sequence": (("mtp_async", 1), ("plain", 1)), "max_steps_override": True,
                            "cap_min": 30, "judge_pairs": ()}
+# Headline pairs (2026-12-08, Ben's "gemma 12"): the config's own max_steps 12, 3 interleaved launches a side, one job per
+# pair so each is a self-contained judged pair: plain vs the drafter + async, and plain vs the drafter alone (on-policy).
+SETTINGS["gemma_headline"] = {**_GEM, "steps": 12, "rounds": 3, "arms": ("plain", "mtp_async"), "step_s": 12.5,
+                              "sequence": tuple((a, r) for r in range(1, 4) for a in ("plain", "mtp_async")),
+                              "cap_min": 55, "judge_pairs": (("plain", "mtp_async"),)}
+SETTINGS["gemma_sync"] = {**SETTINGS["gemma_headline"], "arms": ("plain", "mtp_sync"),
+                          "sequence": tuple((a, r) for r in range(1, 4) for a in ("plain", "mtp_sync")),
+                          "judge_pairs": (("plain", "mtp_sync"),)}
 COLD_MIN = 5  # container start, image from cache, model + head prefetch
 
 
