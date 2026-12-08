@@ -70,6 +70,10 @@ class UpdateStream(ABC):
         """False once a chunk is on the wire: the trainer keeps no copy, so a replay would send only the tail."""
         return self._chunks_sent == 0
 
+    def delta_push_token(self) -> int | None:
+        """The transport the last push landed over, for a delta push to build on; ``None``: always push in full."""
+        return None
+
     def scope_co_load_groups(self, module_names: Iterable[str]) -> None:
         """Narrow the co-load groups to the members the pushed model's modules declare."""
         self._co_load_groups = declared_co_load_groups(self.CO_LOADED_PARAM_GROUPS, module_names)

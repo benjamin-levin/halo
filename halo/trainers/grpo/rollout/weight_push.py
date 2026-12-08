@@ -4,10 +4,13 @@ and the dense shards, and the forwarding rank streams them under hub names, PEFT
 from __future__ import annotations
 
 import logging
+import time
 from collections import deque
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
+from dataclasses import dataclass
 from functools import partial
 from typing import Protocol
+from weakref import WeakKeyDictionary
 
 import torch
 from accelerate.utils import is_peft_model
@@ -40,10 +43,11 @@ from halo.models.moe.config_fields import has_routed_experts
 from halo.models.moe.family_specs import find_moe_family_spec, moe_family_spellings
 from halo.models.peft_adapters import LoraFolds, adapted_tied_embeddings, lora_fold_targets
 from halo.runtime.collectives import collective_side_stream
-from halo.runtime.consensus import DeferredRankFailure, barrier_on_exit
+from halo.runtime.consensus import DeferredRankFailure, barrier_on_exit, rank_consensus
 from halo.runtime.dtensor import materialize_dtensor
 from halo.runtime.ranks import is_global_main_process
 from halo.weight_sync.chunking import WEIGHT_SYNC_CHUNK_BYTES
+from halo.weight_sync.delta_push import DeltaPlan, fingerprint, plan_delta, resolve_delta_push_mode
 from halo.weight_sync.registry import resolve_weight_sync_client
 
 logger = logging.getLogger(__name__)
@@ -549,12 +553,15 @@ def _send_dense_weights(
     ep_layers: dict[str, EPMoELayerBase],
     forwarder: _HubForwarder | None,
     folds: LoraFolds,
+    only: frozenset[str] | None = None,
 ) -> None:
     """COLLECTIVE. One ``full_tensor()`` over FSDP2 DP and TP, the hand-sliced TP shards through their own drain;
-    refuses a PEFT fold target the push did not send."""
+    refuses a PEFT fold target the push did not send. ``only`` (a delta push) sends those dense names alone."""
     folded: set[int] = set()
     # Stream gather→send→drop (a dict = full dense copy/rank: OOM at 70B+); param order keeps collectives in step.
     for name, param in _dense_params(model, ep_layers):
+        if only is not None and name not in only:
+            continue
         if id(param) in folds:
             folded.add(id(param))
         data = materialize_dtensor(lora_folded_data(param, folds))
@@ -565,7 +572,7 @@ def _send_dense_weights(
         del data
     _reject_unpushed_folds(model, folds, folded)
 
-    for name, full_tensor in iter_hand_sliced_full(model):
+    for name, full_tensor in iter_hand_sliced_full(model) if only is None else ():
         if forwarder is not None:
             forwarder.send(name, full_tensor)
     if forwarder is not None:
@@ -578,11 +585,14 @@ def gather_and_send_weights(
     *,
     fold_adapters: bool = True,
     precision: RolloutWeightPrecision = "bf16",
+    only: frozenset[str] | None = None,
 ) -> None:
     """COLLECTIVE. A send can fail on the forwarding rank alone, so each runs under a deferred failure: a rank raising
     mid-loop would leave every peer blocked in the next gather until the watchdog fires. The caller closes the
     update. ``fold_adapters=False`` sends the frozen base alone, for an engine that serves the adapters apart.
-    ``precision="fp8_block"`` quantizes the selected weights after the adapters are folded."""
+    ``precision="fp8_block"`` quantizes the selected weights after the adapters are folded. ``only`` is a delta push's
+    dense names (:func:`_delta_plan`): no experts, buffers or hand-sliced shards, which it leaves as the engine holds
+    them."""
     # Read the shards the optimizer steps, not the unsharded copies a forward can leave registered.
     reshard_fsdp2_modules(model)
     guard = DeferredRankFailure("weight-sync push to the rollout engine")
@@ -597,9 +607,10 @@ def gather_and_send_weights(
     )
     # Out of place, not PEFT's merge/unmerge, whose bf16 unmerge misses the frozen base by a rounding step.
     folds = lora_fold_targets(model) if fold_adapters else {}
-    _send_ep_expert_weights(ep_layers, forwarder, guard)
-    _send_engine_loaded_buffers(ep_layers, forwarder, getattr(base_transformers_model(model), "config", None))
-    _send_dense_weights(model, ep_layers, forwarder, folds)
+    if only is None:
+        _send_ep_expert_weights(ep_layers, forwarder, guard)
+        _send_engine_loaded_buffers(ep_layers, forwarder, getattr(base_transformers_model(model), "config", None))
+    _send_dense_weights(model, ep_layers, forwarder, folds, only)
     guard.reject()
 
 
@@ -620,6 +631,140 @@ def _reject_missing_client() -> None:
     )
 
 
+def _push_once(
+    model: torch.nn.Module,
+    client: WeightSyncSender | None,
+    forwarding: bool,
+    *,
+    fold_adapters: bool,
+    precision: RolloutWeightPrecision,
+    only: frozenset[str] | None = None,
+) -> None:
+    """COLLECTIVE. One push, opened and closed: in full, or ``only`` the dense names of a delta."""
+    sender = client if forwarding else None
+    flush = DeferredRankFailure("weight-sync flush to the rollout engine")
+    if forwarding and client is None:
+        flush.run(_reject_missing_client)
+    if sender is not None:
+        sender.scope_co_load_groups(name for name, _ in model.named_modules())
+    try:
+        gather_and_send_weights(model, sender, fold_adapters=fold_adapters, precision=precision, only=only)
+    except BaseException:
+        # The push opened an update mid-gather, which only the forwarding rank can close.
+        if sender is not None:
+            sender.abort_weight_update()
+        raise
+    # After every gather, so no peer waits in a collective, but a peer must not roll out against a paused engine.
+    if sender is not None:
+        flush.run(partial(_finish_and_close, sender))
+    flush.reject()
+
+
+@dataclass(frozen=True)
+class _PushBaseline:
+    """What the engine holds after a push: the plan's frozen tensors as fingerprinted, over the transport named."""
+
+    plan: DeltaPlan
+    fingerprints: dict[str, tuple]
+    token: object
+
+
+# Per pushed model, set once a push lands and dropped while one is in flight, so a failed push forces a full one.
+_BASELINES: WeakKeyDictionary[torch.nn.Module, _PushBaseline] = WeakKeyDictionary()
+# The probe row a delta audit scores twice; any ids every served vocabulary holds.
+_AUDIT_ROW = list(range(1000, 1064))
+
+
+def _push_token(sender: WeightSyncSender | None) -> object:
+    token = getattr(sender, "delta_push_token", None)
+    return token() if callable(token) else None
+
+
+def _delta_plan(model: torch.nn.Module, *, fold_adapters: bool, precision: RolloutWeightPrecision) -> DeltaPlan | None:
+    """Structural, so alike on every rank: the blocks a merged-LoRA push must re-send, ``None`` for a full push. Only a
+    bf16 fold with frozen experts and hand-sliced shards, whose sent names no reverse converter claims."""
+    if resolve_delta_push_mode() == "off" or not fold_adapters or precision != "bf16":
+        return None
+    ep_layers = dict(named_ep_layers(model))
+    if any(param.requires_grad for layer in ep_layers.values() for param in layer.parameters()):
+        return None
+    hand_sliced = hand_sliced_suffixes(model)
+    if hand_sliced and any(p.requires_grad for n, p in model.named_parameters() if n.endswith(hand_sliced)):
+        return None
+    folds = lora_fold_targets(model)
+    peft_prefix = model.prefix if is_peft_model(model) else None
+    plain: Callable[[str], str | None] = (
+        (lambda name: name) if peft_prefix is None else partial(plain_peft_param_name, peft_prefix=peft_prefix)
+    )
+    plan = plan_delta(
+        _dense_params(model, ep_layers), plain, lambda param: param.requires_grad or id(param) in folds, ep_layers
+    )
+    conversions = export_conversions(base_transformers_model(model))
+    if plan is not None and conversions:
+        renamings, converters = reversed_export_transforms(conversions)
+        for name in plan.sent:
+            if rename_source_key(plain(name), renamings, converters, reverse=True)[1] is not None:
+                return None
+    return plan
+
+
+def _frozen_elsewhere(model: torch.nn.Module, plan: DeltaPlan) -> Iterator[tuple[str, torch.Tensor]]:
+    """Every tensor a delta push leaves as the engine holds it: frozen parameters outside the plan and the buffers a
+    family pushes."""
+    for name, param in model.named_parameters():
+        if name not in plan.sent and not param.requires_grad:
+            yield name, param
+    config = getattr(base_transformers_model(model), "config", None)
+    for root, layer in named_ep_layers(model):
+        for attr in _engine_loaded_buffer_attrs(layer, config):
+            yield f"{root}.{attr}", _engine_loaded_buffer(layer, attr)
+
+
+def _delta_holds(
+    model: torch.nn.Module, plan: DeltaPlan, sender: WeightSyncSender | None
+) -> tuple[bool, dict[str, tuple] | None]:
+    """COLLECTIVE. Whether every rank still holds the last push's frozen tensors and the forwarding rank's engine took
+    that push over the transport it holds now, with the fingerprints read."""
+    baseline = _BASELINES.get(model)
+    prints = None
+    local_ok = baseline is not None and baseline.plan == plan
+    if local_ok:
+        prints = fingerprint(_frozen_elsewhere(model, plan))
+        local_ok = prints == baseline.fingerprints
+        if not local_ok:
+            logger.warning(
+                "Delta weight push: a tensor the last push sent and the plan holds frozen moved, so this push is full."
+            )
+    if local_ok and sender is not None:
+        local_ok = baseline.token is not None and _push_token(sender) == baseline.token
+    return rank_consensus(local_ok).all_ok, prints
+
+
+def _audit_delta(push_full: Callable[[], None], sender: WeightSyncSender | None, delta_s: float, sent: int) -> None:
+    """COLLECTIVE. The engine scores one row after the delta push and again after a full push of the same weights;
+    under ``HALO_WEIGHT_SYNC_DELTA_PUSH=audit`` any difference raises on every rank. Logs both push times."""
+    audit = DeferredRankFailure("delta weight-push audit")
+
+    def score() -> list[float]:
+        scorer = getattr(sender, "scoring_client", sender)
+        return scorer.score_completion_logprobs(_AUDIT_ROW[:1], _AUDIT_ROW[1:])
+
+    delta = audit.run(score) if sender is not None else None
+    started = time.perf_counter()
+    push_full()
+    full_s = time.perf_counter() - started
+    full = audit.run(score) if sender is not None else None
+    if delta is not None and full is not None:
+        gap = max(abs(a - b) for a, b in zip(delta, full, strict=True))
+        logger.info(
+            f"Delta weight-push audit: delta push {delta_s:.3f} s ({sent} dense tensors), full push {full_s:.3f} s; "
+            f"the engine's log-probs after the delta push sit {gap!r} from the full push's"
+        )
+        if delta != full:
+            audit.reason = f"the delta push served log-probs up to {gap!r} nats from a full push of the same weights"
+    audit.reject()
+
+
 def sync_weights_to_client(
     model: torch.nn.Module,
     client: WeightSyncSender | None,
@@ -630,25 +775,38 @@ def sync_weights_to_client(
     precision: RolloutWeightPrecision = "bf16",
 ) -> None:
     """COLLECTIVE. Only the forwarding rank (global main, TP rank 0) sends; its missing ``client`` is refused on every
-    rank at the close's verdict."""
+    rank at the close's verdict. Under ``HALO_WEIGHT_SYNC_DELTA_PUSH`` a push after a full one sends only the blocks
+    its LoRA folds can move (:mod:`~halo.weight_sync.delta_push`)."""
     forwarding = is_main and is_tp_main
+    push = partial(_push_once, model, client, forwarding, fold_adapters=fold_adapters, precision=precision)
+    plan = _delta_plan(model, fold_adapters=fold_adapters, precision=precision)
+    if plan is None:
+        _BASELINES.pop(model, None)
+        push()
+        return
     sender = client if forwarding else None
-    flush = DeferredRankFailure("weight-sync flush to the rollout engine")
-    if forwarding and client is None:
-        flush.run(_reject_missing_client)
-    if sender is not None:
-        sender.scope_co_load_groups(name for name, _ in model.named_modules())
-    try:
-        gather_and_send_weights(model, sender, fold_adapters=fold_adapters, precision=precision)
-    except BaseException:
-        # The push opened an update mid-gather, which only the forwarding rank can close.
-        if sender is not None:
-            sender.abort_weight_update()
-        raise
-    # After every gather, so no peer waits in a collective, but a peer must not roll out against a paused engine.
-    if sender is not None:
-        flush.run(partial(_finish_and_close, sender))
-    flush.reject()
+    started = time.perf_counter()
+    reshard_fsdp2_modules(model)
+    delta, prints = _delta_holds(model, plan, sender)
+    token = _push_token(sender)
+    _BASELINES.pop(model, None)
+    push(only=plan.sent if delta else None)
+    delta_s = time.perf_counter() - started
+    # A pool that reconnected a server mid-push re-flushed this delta into an engine holding other weights.
+    if delta and not rank_consensus(_push_token(sender) == token).all_ok:
+        logger.warning("Delta weight push: the transport was re-formed during the push, so it is repeated in full.")
+        push()
+        delta = False
+    elif delta and resolve_delta_push_mode() == "audit":
+        _audit_delta(push, sender, delta_s, len(plan.sent))
+    if not delta or prints is None:
+        prints = fingerprint(_frozen_elsewhere(model, plan))
+        if is_global_main_process():
+            logger.info(
+                f"Delta weight push armed: the next pushes send {len(plan.sent)} dense tensors in "
+                f"{len(plan.blocks)} blocks while the trainer's other tensors stay as this full push sent them."
+            )
+    _BASELINES[model] = _PushBaseline(plan, prints, _push_token(sender))
 
 
 def sync_trainer_weights(

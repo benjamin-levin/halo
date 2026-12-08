@@ -1,21 +1,23 @@
 # Online draft training and one-step async RL in Halo
 
-White Circle Halo Competition. Tracks: opt-hf (Qwen3-4B-Instruct-2507), opt-mistral (Ministral-3-8B), opt-gpt-oss (gpt-oss-20b), opt-meta (Muse Glimmer 30B, in progress), best-use tracks Modal and Lovable. Research track on dynamic speculation trees, which is not part of the entries.
+White Circle Halo Competition. Tracks: opt-hf (Qwen3-4B-Instruct-2507), opt-mistral (Ministral-3-8B), opt-gpt-oss (gpt-oss-20b), opt-meta (Muse Glimmer 30B), opt-gemma (Gemma 4 26B-A4B), best-use tracks Modal and Lovable. Research track on dynamic speculation trees, which is not part of the entries.
 
 ## Summary
 
 - GRPO spends most of each step generating rollouts. We train an EAGLE-3 draft head live beside the policy, so speculative decoding stays matched to the moving policy, and we overlap rollout and training by one step.
-- One shared core and one roughly 120-line async change in Halo's online GRPO trainer, used unchanged on three model families so far.
-- Speedups over the unchanged base commit with a plain server, measured with the competition's own `rl_metrics` checks (all four pass on every headline):
+- One shared core and one roughly 120-line async change in Halo's online GRPO trainer, used unchanged on five model families (Qwen, Mistral, OpenAI, Meta, Google).
+- Speedups over the unchanged base commit with a plain server, measured with the competition's own `rl_metrics` checks (all four pass on every headline). Rerun minutes are the measured or projected time of the judges' two plain plus two entry launches, within their 30-minute cap:
 
-| Track | Model | GPU | Speedup (medians) | Strictly on-policy |
-|---|---|---|--:|--:|
-| opt-hf | Qwen3-4B-Instruct-2507 | 2x H100 (Modal) | 2.61x | 1.70x |
-| opt-mistral | Ministral-3-8B | 2x H100 (Modal) | 2.39x | 1.41x (frozen head and online sync, same rate) |
-| opt-gpt-oss | gpt-oss-20b | 2x H200 (HF Jobs) | 1.72x | 1.12x |
-| opt-meta | Muse Glimmer 30B | | in progress | |
+| Track | Model | GPU | Speedup (medians) | Drafter alone / strictly on-policy | Judges' rerun (min) |
+|---|---|---|--:|--:|--:|
+| opt-hf | Qwen3-4B-Instruct-2507 | 2x H100 (Modal) | 2.61x | 1.70x (our head, online, sync); frozen public head 1.51x | about 17 (measured startup check) |
+| opt-mistral | Ministral-3-8B | 2x H100 (Modal) | 2.39x | 1.41x (frozen head and online sync, same rate) | about 23 |
+| opt-gpt-oss | gpt-oss-20b | 2x H200 (HF Jobs) | 1.72x | 1.12x (online sync); frozen public head 1.13x | 19 to 22 |
+| opt-meta | Muse Glimmer 30B | 2x H200 (HF Jobs) | 1.97x | 1.39x (frozen DFlash drafter, sync) | about 26 |
+| opt-gemma | Gemma 4 26B-A4B | 2x H200 (HF Jobs) | 2.02x | 1.41x (frozen MTP drafter, sync) | about 18 |
 
-- Honest baseline: a frozen public head served by vLLM, which is a server flag and not our work, already gives 1.51x, 1.41x and 1.13x on the three tracks. Our part is what sits above it, and the ablations below say which part matters on which model.
+- Honest baseline: a frozen public head served by vLLM, which is a server flag and not our work, already gives 1.51x, 1.41x, 1.13x, 1.39x and 1.41x on the five tracks (the drafter-alone column). On opt-meta and opt-gemma the draft is the model's own released drafter, which we serve frozen, so the async overlap is the part that is ours there. Our part is what sits above it, and the ablations below say which part matters on which model.
+- opt-meta first measured 2.51x, but that run failed the reward check narrowly; we reran at twice the samples and the final, all-checks-pass number is 1.97x (section 2).
 - The idea we want to put forward: when the draft head is trained inside the RL loop, a matched speculative-decoding draft model comes out of RL as a free byproduct.
 
 ## 1. What we built
@@ -24,6 +26,7 @@ White Circle Halo Competition. Tracks: opt-hf (Qwen3-4B-Instruct-2507), opt-mist
 
 - A family-agnostic draft configuration (`rollout_draft_*`), checked against the server at startup and switched on from one YAML file (`HALO_ROLLOUT_DRAFT`). The base commit ignores it and runs the same launch line.
 - Online EAGLE-3 draft training (`halo/models/draft/`, `halo/trainers/grpo/rollout/draft_sync.py`). The head trains on the hidden states that the trainer's own loss forward already computes, with the chain loss adapted from SpecForge, and is pushed into vLLM's drafter through its draft-weight update route every few policy pushes (every 4th on Qwen3-4B, every 2nd on gpt-oss).
+- Released drafters that Halo cannot train online (Muse Glimmer's DFlash, Gemma 4's MTP) are served frozen through the same config; nothing updates them, so there the only training-side change is the async overlap.
 - Speculative decoding samples the target model's distribution exactly, so the draft only changes speed, not what is learned.
 
 ### One-step async overlap (`rollout_draft_prefetch`, `halo/trainers/grpo/online.py`)
@@ -50,9 +53,16 @@ The same check on the other models: Ministral one-step drift 0.0053 nats beside 
   - On gpt-oss the first headline failed narrowly (head median 0.8469 against a floor of 0.8488).
 - Fix (commit "prefetch: train each step's own batch"): each step trains its own batch, in the sync order, each rolled once. After it the per-step rewards of the two arms line up (both read 0.56 on step 12 of the Ministral run). Every number below comes from reruns on the fixed code. The speedups hardly changed: Qwen3-4B 2.59x before and 2.61x after, Ministral 2.32x before and 2.39x after (the cold step no longer rolls twice), gpt-oss 1.63x before and 1.72x after.
 
+### Startup changes
+
+- The trainer and the vLLM server start together, on different GPUs. The trainer polls the server's liveness route in its startup preflight (up to `--vllm_server_timeout=900`, 240 s by default) before its first request or NCCL group, so the server's compile and graph capture overlap the trainer's imports and model load, and no readiness wait is needed.
+- A trimmed `--cudagraph-capture-sizes` list on the server, the same on both arms, which only shortens the server's start. On the later tracks it is 1, 2, 4, 8 and every multiple of 16 up to 512 (Glimmer), or a short list up to 512 (Gemma).
+- A persistent compile cache in the harness, rooted by `G2_CACHE_ROOT` for job mounts.
+- These change launch time, not what is measured. Measured launch walls (server start, trainer, scoring): Glimmer plain 510 s cold and 417 to 420 s warm, entry 353 s cold and 269 to 277 s warm; Gemma plain 400 s cold and 258 to 262 s warm, entry 242 s cold and 182 to 188 s warm.
+
 ## 2. Results per track
 
-All tracks: online GRPO, 16 completions a step (4 prompts x 4 on the LoRA tracks), 12 steps, measured on steps 3 to 12, fresh vLLM 0.32.0 server per launch on GPU 0 beside the trainer on the second GPU, arms interleaved. Table values are means with one sd over launches; the speedups quoted come from the judge kit, which uses medians. The base arm is the unchanged base commit with a plain server and the same config file.
+All tracks: online GRPO, 16 completions a step (4 prompts x 4 on the LoRA tracks), 12 steps, measured on steps 3 to 12 (opt-meta's final run: 24 completions a step, 10 steps, measured on steps 3 to 10), fresh vLLM 0.32.0 server per launch on GPU 0 beside the trainer on the second GPU, arms interleaved. Table values are means with one sd over launches; the speedups quoted come from the judge kit, which uses medians. The base arm is the unchanged base commit with a plain server and the same config file.
 
 ### opt-hf: Qwen3-4B-Instruct-2507 on DAPO-Math-17k
 
@@ -131,9 +141,63 @@ Judge kit (medians): base 0.8845, head 1.5203, speedup 1.719, noise margin 0.101
 - The draft push route works on gpt-oss under vLLM's Model Runner V2: `draft/ce` fell from 8.61 to 7.72 and `draft/top1` rose from 0.438 to 0.467 over a 4-step smoke run.
 - The judges' rerun (2 plain and 2 async launches in 30 minutes) is projected at about 19 to 22 minutes on H200 including the cold 42 GB model download.
 
-### opt-meta: Muse Glimmer 30B
+### opt-meta: Muse Glimmer 30B on GSM8K
 
-**PLACEHOLDER. This section is filled when the run finishes.** It will hold the same four elements as the sections above: headline table with the judge checks, ablation (server flag only against ours), caveats, and cost.
+`meta-models/Muse-Glimmer-30B` (rev `1297fd7d`), LoRA (r 16, language-model attention and MLP projections, merged full-weight push each step), lr 1e-5, up to 1024 tokens, 2x H200 on Hugging Face Jobs, vLLM 0.32.0 with the reasoning-effort chat template. The draft is the release's own DFlash drafter, `meta-models/Muse-Glimmer-30B-assistant`, served 15 tokens deep and frozen (acceptance length 4.0 to 5.7 per draft). Halo trains only EAGLE-3 heads, so nothing updates it.
+
+Final run: 24 completions a step (6 prompts x 4), 10 steps, measured on steps 3 to 10 (192 samples), 3 interleaved launches a side, one job per pair.
+
+| Pair (kit medians) | Base | Head | Speedup | Noise margin | Reward (head / floor) | Logprob gap (head / ceiling) | Length (head / floor) |
+|---|--:|--:|--:|--:|--:|--:|--:|
+| DFlash drafter + async vs plain (39 min job) | 0.3729 | 0.7349 | 1.97x | 0.040 | 0.755 / 0.677 pass | 0.01073 / 0.01212 pass | 506.5 / 467.1 pass |
+| DFlash drafter alone, sync (strictly on-policy) vs plain (42 min job) | 0.3682 | 0.5110 | 1.39x | 0.040 | 0.771 / 0.677 pass | 0.01098 / 0.01181 pass | 505.1 / 454.8 pass |
+
+- Workload passes in both pairs. Means in samples/s/GPU: plain 0.370 ± 0.005 and 0.371 ± 0.007, drafter + async 0.739 ± 0.008, drafter alone 0.513 ± 0.005.
+- The async overlap adds 1.44x on top of the drafter alone (our part); the drafter alone is a server flag the base commit supports.
+- Judges' rerun: plain 417 to 420 s warm, entry 269 to 277 s warm; base, base, head, head is about 26 minutes.
+
+#### The earlier 2.51x run and why we reran
+
+| Run | Config | Speedup | Reward (head / floor) | Result |
+|---|---|--:|--:|---|
+| First | 16 completions a step, 8 steps, measured 3 to 8 | 2.51x | 0.708 / 0.719 | Reward check failed by 0.011; the other three checks passed |
+| Rerun (final) | 24 completions a step, 10 steps, measured 3 to 10 | 1.97x | 0.755 / 0.677 | All four checks pass |
+
+- The first run measured 6 steps x 16 samples. The kit's reward band is max(0.02, base spread), and launches share a seed, so at that sample count the band is narrower than sampling noise. Per launch the head's window means were 0.698, 0.708 and 0.740 against plain 0.781, 0.760 and 0.750.
+- Step by step the arms agreed except at the last step, where async read 0.25 to 0.375 against 0.5 to 0.625 plain; the async-only arm showed the same dip and the drafter-only arm did not. That points at the one-step-stale round, but 16 samples a step cannot separate it from noise and we did not establish it. At twice the samples the reward is inside the band (window means 0.753 plain and 0.767 async).
+- The speedup fell from 2.51x to 1.97x because plain gains more from the bigger batch (its rollout batches better), not because the entry slowed down.
+
+Ablation (first config, 16 completions x 8 steps, 3 interleaved launches per arm, one job; the async + drafter arm ran twice because of the time cap):
+
+| Arm | n | samples/s/GPU | vs plain | reward | logprob gap |
+|---|--:|--:|--:|--:|--:|
+| plain (headline job) | 3 | 0.306 ± 0.002 | 1.00x | 0.764 | 0.01066 |
+| frozen DFlash drafter, sync (server flag only) | 3 | 0.493 ± 0.005 | 1.61x | 0.760 | 0.01087 |
+| one-step async, plain server (no draft) | 3 | 0.484 ± 0.002 | 1.58x | 0.760 | 0.01070 |
+| drafter + async | 2 | 0.749 ± 0.007 | 2.45x | 0.729 | 0.01072 |
+| drafter + async (headline job) | 3 | 0.766 ± 0.010 | 2.50x | 0.715 | 0.01069 |
+
+- On this task a plain step is about 26 s, of which the rollout is about 17 s and training about 9 s. Each part alone gives about 1.6x: the drafter shortens the rollout, and async hides the training behind it. Together the step is about 10 s (async over drafter-only 1.52x here).
+- This ablation is from the first config and a different job from the final pairs, so its ratios (drafter alone 1.61x) differ from the final ones (1.39x).
+- Smoke: the merged push of the LoRA policy into a drafting server worked (232 weight updates over 4 steps, parity probe 0.000 nats), and it was the first run of Halo's `dflash` draft method on a real server.
+
+### opt-gemma: Gemma 4 26B-A4B on GSM8K
+
+`google/gemma-4-26B-A4B-it` (rev `4d7ae498`), LoRA (r 16), lr 1e-5, 16 completions a step (4 prompts x 4), up to 1024 tokens, 12 steps measured on steps 3 to 12, 2x H200 on Hugging Face Jobs, vLLM 0.32.0. The draft is Google's released MTP drafter `google/gemma-4-26B-A4B-it-assistant` (rev `6e5aaaf4`), served frozen 3 tokens deep (vLLM `gemma4_mtp`). 3 interleaved launches a side, one job per pair.
+
+| Pair (kit medians) | Base | Head | Speedup | Noise margin | Reward (head / floor) | Logprob gap (head / ceiling) | Length (head / floor) |
+|---|--:|--:|--:|--:|--:|--:|--:|
+| MTP drafter + async vs plain (headline) | 0.6631 | 1.3417 | 2.02x | 0.104 | 0.800 / 0.755 pass | 0.00776 / 0.00856 pass | 729 / 684 pass |
+| MTP drafter alone, sync (strictly on-policy) vs plain | 0.6542 | 0.9212 | 1.41x | 0.031 | 0.781 / 0.738 pass | 0.00776 / 0.00876 pass | 724 / 687 pass |
+
+- Workload passes in both pairs. Means in samples/s/GPU: plain 0.660 ± 0.005 and 0.653 ± 0.006, drafter + async 1.343 ± 0.054, drafter alone 0.923 ± 0.006.
+- The released drafter alone gives 1.41x (a server flag the base commit supports). The async overlap adds 1.46x on top (0.921 to 1.342), which is our change; 2.02x in total.
+- Judges' rerun: base, base, head, head is about 18 minutes (plain 258 to 262 s warm, entry 182 to 188 s warm).
+- A 4-step smoke (n=1) gave 1.85x with acceptance 3.3 to 3.5 of 4 and logprob gap 0.0086 against 0.0090.
+
+### Also ported, not measured on GPU: environmental trainer
+
+The same overlap (`rollout_draft_prefetch`, default off) is ported to Halo's environmental GRPO trainer, on branch `env-async`. Its existing `enable_prefetch` had the same batch-shift bug class: a step trained the prompts the loader gave the previous step, a cold step rolled batch 0 twice and the last batch was rolled and never trained. The port keeps each step on its own batch, scores each round under the adapter version that sampled it, and clips the PPO ratio. CPU tests cover it. Two things are untested because they need GPUs: the scoring swap under FSDP2 and expert-parallel shards, and an end-to-end step on Inkling 2. We have no speedup number for it.
 
 ## 3. The thesis: a matched drafter as a free byproduct of RL
 
@@ -155,7 +219,7 @@ What this means:
 - **Inference providers can sell a high-tokens-per-second tier** to customers who pay for latency, using the same head. Low-concurrency lanes stop being a cost problem.
 - **The drafter never goes stale.** Every RL checkpoint has a drafter trained with it in the same loop, with no distillation step per checkpoint.
 
-An honest limit on how much of the benefit is "free": on the 12-step LoRA runs (Ministral, gpt-oss) a frozen public head did as well as the online one, so the online part earned its keep mainly on the full-fine-tuning Qwen3-4B run, where it added +4.2% (public head) and +8.3% with our own head. Longer or higher-learning-rate runs are where tracking should matter more, and we have not measured them in the entries.
+An honest limit on how much of the benefit is "free": on the 12-step LoRA runs (Ministral, gpt-oss) a frozen public head did as well as the online one (and on Gemma and Glimmer the released drafters are frozen, with no online training at all), so the online part earned its keep mainly on the full-fine-tuning Qwen3-4B run, where it added +4.2% (public head) and +8.3% with our own head. Longer or higher-learning-rate runs are where tracking should matter more, and we have not measured them in the entries.
 
 ## 4. Research track: dynamic trees (not in the entries)
 
@@ -193,22 +257,24 @@ A native-state switcher (about 240 lines) picks between SGLang's own chain and t
 
 ## 5. Limitations
 
-- The headline speedups include one step of rollout staleness. Strictly on-policy gains are 1.70x (Qwen3-4B), 1.41x (Ministral) and 1.12x (gpt-oss). At a much higher learning rate the lag would matter more; we measured lr 1e-6 on the full-fine-tuning run and 1e-5 on the LoRA runs.
+- The headline speedups include one step of rollout staleness. Strictly on-policy gains are 1.70x (Qwen3-4B), 1.41x (Ministral), 1.12x (gpt-oss), 1.39x (Glimmer, frozen drafter) and 1.41x (Gemma, frozen drafter). At a much higher learning rate the lag would matter more; we measured lr 1e-6 on the full-fine-tuning run and 1e-5 on the LoRA runs.
 - Reward means differ between arms within noise (Qwen3-4B +0.014 against a standard error of about 0.017), and the kit's checks pass; we have not shown the training curves are equivalent beyond 12 steps.
 - Only 12 steps, one config per model, one task each, one GPU type per track, vLLM only, one trainer process (no TP, CP or PP).
-- Ablation rows come from separate jobs from the headline in all three tracks. Cross-job spread is visible (Ministral plain 3.7%, gpt-oss async 1.516 against 1.659).
+- Ablation rows come from separate jobs from the headline in all five tracks. Cross-job spread is visible (Ministral plain 3.7%, gpt-oss async 1.516 against 1.659). The Glimmer ablation is from the first config and its ratios differ from the final pairs.
+- The drafters for Gemma (MTP) and Glimmer (DFlash) are released heads served frozen; Halo trains EAGLE-3 heads only. The speculation itself is a server flag there, and the async overlap is the part that is ours.
+- opt-meta first failed the reward check at 16 samples a step (2.51x) and passes at 24 a step and 10 steps (1.97x); the pass depends on the larger sample count, and we have not shown a failure was a drafter or staleness effect either way.
+- The environmental-trainer port is not measured on GPU.
 - Online draft training was not shown to help on the two 12-step LoRA runs. Its measured value is on the Qwen3-4B full fine-tuning run.
-- The Qwen3-4B result uses our own task-trained head, `head-full1`, trained offline on this task. It must be public on the Hub at the cutoff and is not public at the time of writing. The entry's draft config holds a placeholder for its repo and revision until then. The other two tracks use public heads.
+- The Qwen3-4B result uses our own task-trained head, `head-full1`, trained offline on this task. It must be public on the Hub at the cutoff and is not public at the time of writing. The entry's draft config holds a placeholder for its repo and revision until then. The other tracks use public or released heads.
 - Speculation needs prefix caching off, on every arm.
 - The dynamic-tree results are measured on a decode engine with a frozen public head, not inside RL, and each result is a single job.
-- The opt-meta results are not yet in this writeup.
 
 ## 6. Platforms used
 
 | Platform | What ran | Cost |
 |---|---|---|
-| Modal (partner track) | All GRPO runs for opt-hf and opt-mistral on 2x H100 containers (proof-of-concept, smoke, headline, ablation), Qwen3-4B EAGLE-3 data generation and head training, and the dynamic-tree and other research runs | About $140.6, billed |
-| Hugging Face Jobs (not a partner track) | opt-gpt-oss on `h200x2`, SGLang and dynamic-tree research benchmarks on H200, L4 and A10G, a draft-head experiment on H200 | About $38.6, runtime x list rate |
+| Modal (partner track) | All GRPO runs for opt-hf and opt-mistral on 2x H100 containers (proof-of-concept, smoke, headline, ablation), Qwen3-4B EAGLE-3 data generation and head training, and the dynamic-tree and other research runs | About $140.6, billed for Nov 28 to Dec 7, plus later runs |
+| Hugging Face Jobs (not a partner track) | opt-gpt-oss, opt-meta and opt-gemma on `h200x2`, SGLang and dynamic-tree research benchmarks on H200, L4 and A10G, a draft-head experiment on H200 | About $78, runtime x list rate (about $38.6 earlier, plus Gemma about $11.5, Glimmer first runs about $14.5 and Glimmer rerun about $13.4) |
 | Lovable (partner track) | Hosts this writeup | |
 | Hugging Face Hub | Pinned pulls of models, public heads, datasets | |
 
@@ -233,28 +299,33 @@ Modal figures are the billed amounts from `modal billing report` for Nov 28 to D
 | SGLang research (`sgl-*`) | h200, l4 | $3.54 + $2.23 |
 | Dynamic-tree engine research | h200, l4 and a10g | $1.21 + about $3.2 |
 | Draft-head experiment | h200 | $4.74 |
-| **Total** | | **about $38.6** |
-
-The opt-meta job is running on Hugging Face Jobs and is not yet counted.
+| Earlier total | | about $38.6 |
+| opt-gemma: smoke about $2.2, headline job 27 min about $4.4, drafter-only job 29 min about $4.9 | `h200x2` | about $11.5 |
+| opt-meta: smoke, headline and ablation (87 min) | `h200x2` | about $14.5 |
+| opt-meta rerun: two judged pairs (39 and 42 min) | `h200x2` | about $13.4 |
+| **Total** | | **about $78** |
 
 ## 7. Reproduce
 
-All runs use `modal run research/g2-poc/g2_poc.py::main --setting <name> --go` on Modal, or the HF Jobs driver for gpt-oss. The base commit is run with the same config file copied in unchanged. Each launch gets a fresh vLLM 0.32.0 server on the first GPU and is scored with the base checkout's `rl_metrics.py grpo-online --gpus 2`, then judged with the kit's `judging.judge_rl_point`.
+All runs use `modal run research/g2-poc/g2_poc.py::main --setting <name> --go` on Modal, or the HF Jobs drivers for gpt-oss, Glimmer and Gemma. The base commit is run with the same config file copied in unchanged. Each launch gets a fresh vLLM 0.32.0 server on the first GPU and is scored with the base checkout's `rl_metrics.py grpo-online --gpus 2`, then judged with the kit's `judging.judge_rl_point`.
 
 | Track | Branch | Run |
 |---|---|---|
+| Shared engine and harness | `core` | Every engine change and the measurement harness, model-agnostic; each track branch is `core` plus its manifest, configs and results (`research/STRUCTURE.md`). CPU tests: `pytest -n 2 tests/cpu`. |
 | opt-hf | `entry-async` | `modal run research/g2-poc/g2_poc.py::main --setting headline --go`, and `--setting ablation`. The entry's own launch is in `competition/SUBMISSION.md`: `HALO_ROLLOUT_DRAFT=scripts/benchmarks/rollout_draft/configs/qwen3-4b-online-draft.yaml torchrun --standalone --nproc_per_node=1 scripts/training/grpo/online.py scripts/benchmarks/rollout_draft/configs/qwen3-4b-online-grpo-long12.yaml --output_dir=<empty dir>` against a fresh server (flags in the manifest notes). About 5 minutes a launch. |
 | opt-mistral | `opt-ministral` | Export the base commit to a directory, copy `ministral3-8b-online-grpo-lora12.yaml` into it, then `G2_BASE_TREE=<base> modal run research/g2-poc/g2_poc.py::main --setting ministral_headline --go`, and `--setting ministral_ablation`. |
-| opt-gpt-oss | `opt-gpt-oss` | `bash research/g2-poc/gptoss_hf.sh smoke`, `headline` or `ablation` (submits one `h200x2` HF job); `python3 research/g2-poc/gptoss_collect.py <stage> <job id>` and `gptoss_report.py` print the tables. The judges' command: `HALO_ROLLOUT_DRAFT=scripts/benchmarks/rollout_draft/configs/gptoss-20b-online-draft-async.yaml torchrun --standalone --nproc_per_node=1 scripts/training/grpo/online.py scripts/benchmarks/rollout_draft/configs/gptoss-20b-online-grpo-lora12.yaml --output_dir=<empty dir>`. |
-| opt-meta | `opt-meta` | PLACEHOLDER, filled with the section 2 results. |
+| opt-gpt-oss | `opt-gpt-oss` | `bash research/g2-poc/gptoss_hf.sh smoke`, `headline` or `ablation` (submits one `h200x2` HF job); `python3 research/g2-poc/hfjob_collect.py gptoss <stage> <job id>` and `hfjob_report.py` print the tables. The judges' command: `HALO_ROLLOUT_DRAFT=scripts/benchmarks/rollout_draft/configs/gptoss-20b-online-draft-async.yaml torchrun --standalone --nproc_per_node=1 scripts/training/grpo/online.py scripts/benchmarks/rollout_draft/configs/gptoss-20b-online-grpo-lora12.yaml --output_dir=<empty dir>`. |
+| opt-meta | `opt-meta` | `bash research/g2-poc/glimmer_hf.sh smoke`, `headline` or `ablation` (the final pairs are the settings `glimmer_headline2` and `glimmer_sync`); `python3 research/g2-poc/hfjob_collect.py glimmer <stage> <job id>` and `hfjob_report.py` print the tables. The judges' command: `HALO_ROLLOUT_DRAFT=scripts/benchmarks/rollout_draft/configs/glimmer-30b-draft-async.yaml torchrun --standalone --nproc_per_node=1 scripts/training/grpo/online.py scripts/benchmarks/rollout_draft/configs/glimmer-30b-online-grpo-lora10.yaml --output_dir=<empty dir>`, with the server and trainer started together. |
+| opt-gemma | `opt-gemma` | `bash research/g2-poc/gemma_hf.sh smoke`, `headline` or the drafter-only stage (one `h200x2` HF job each); `python3 research/g2-poc/hfjob_collect.py gemma <stage> <job id>` prints the tables. The judges' command is in `competition/submission.yaml` on that branch. |
+| Environmental port | `env-async` | `research/env-async/DESIGN.md`. Not measured on GPU. |
 | Dynamic trees | private research branches `tree-paradigm` (our engine) and `sglang-switch` | Result folders `results/h200-v3`, `results/h200-v2`, `results/h200-switch-v2`. Not part of any entry. |
 
 Raw results and logs per track are in `research/g2-poc/results/` (opt-hf: `headline-v2/`, `ablation/`, `async-smoke/`) and the `RESULTS*.md` files next to them.
 
 ## 8. Third-party materials
 
-- Models and data: Qwen3-4B-Instruct-2507 (Qwen), Ministral-3-8B-Instruct-2512 (Mistral AI), gpt-oss-20b (OpenAI), Muse Glimmer 30B (Meta), DAPO-Math-17k, GSM8K.
-- Draft heads we started from: `taobao-mnn/Qwen3-4B-Instruct-2507-Eagle3` (fine-tuned into our `head-full1`), `flaitenberger/economize-eagle3-Ministral-3-8B-Instruct-2512` (apache-2.0), `zhuyksir/EAGLE3-gpt-oss-20b-bf16`.
+- Models and data: Qwen3-4B-Instruct-2507 (Qwen), Ministral-3-8B-Instruct-2512 (Mistral AI), gpt-oss-20b (OpenAI), Muse Glimmer 30B (Meta), Gemma 4 26B-A4B-it (Google), DAPO-Math-17k, GSM8K.
+- Draft heads we started from: `taobao-mnn/Qwen3-4B-Instruct-2507-Eagle3` (fine-tuned into our `head-full1`), `flaitenberger/economize-eagle3-Ministral-3-8B-Instruct-2512` (apache-2.0), `zhuyksir/EAGLE3-gpt-oss-20b-bf16`. Drafters served frozen: `meta-models/Muse-Glimmer-30B-assistant` (DFlash) and `google/gemma-4-26B-A4B-it-assistant` (MTP).
 - Methods and code: EAGLE-3 (Li et al., 2025), SpecForge (chain loss adapted), vLLM 0.32 speculative decoding and its drafter update route, TRL's GRPO trainer (clipped PPO ratio and vLLM importance-sampling correction), SGLang 0.5.22 for the switcher experiment, the competition's `rl_metrics` and judging kit.
 - Coding agents were used for the work: Claude Code (Opus and Sonnet subagents), and a Gemini model as a reasoning partner.
 

@@ -191,6 +191,11 @@ def e2e_ablation(plan: dict) -> dict:
     return container.run_setting(plan, _T["ablation"] - 150, hf_cache.commit)
 
 
+@h100x2_function(app, timeout=_T["startup_check"], **_SPEC)
+def e2e_startup_check(plan: dict) -> dict:
+    return container.run_setting(plan, _T["startup_check"] - 150, hf_cache.commit)
+
+
 @h100x2_function(app, timeout=_T["ministral_smoke"], **_SPEC)
 def e2e_ministral_smoke(plan: dict) -> dict:
     return container.run_setting(plan, _T["ministral_smoke"] - 150, hf_cache.commit)
@@ -288,8 +293,9 @@ def main(go: bool = False, setting: str = "ref", head: str = "taobao", draft_lr:
           "replay": e2e_replay, "drift_proof": e2e_drift_proof, "drift_clean": e2e_drift_clean, "longdoc": e2e_longdoc, "entry": e2e_entry, "entry_fix": e2e_entry_fix, "entry_full": e2e_entry_full,
           "entry_long": e2e_entry_long, "entry_long_plain": e2e_entry_long_plain,
           "entry_long_smoke": e2e_entry_long_smoke, "entry_long_async": e2e_entry_long_async,
-          "headline": e2e_headline, "ablation": e2e_ablation, "ministral_smoke": e2e_ministral_smoke,
-          "ministral_headline": e2e_ministral_headline, "ministral_ablation": e2e_ministral_ablation}[setting]
+          "headline": e2e_headline, "ablation": e2e_ablation, "startup_check": e2e_startup_check,
+          "ministral_smoke": e2e_ministral_smoke, "ministral_headline": e2e_ministral_headline,
+          "ministral_ablation": e2e_ministral_ablation}[setting]
     if (setting.startswith("entry") or plan.get("entry")) and not BASE_TREE:
         raise SystemExit("the entry setting runs the base tree too: set G2_BASE_TREE to `git archive <base_commit>`")
     with cost_meter_gpus(f"g2-poc {setting} head={head} lr={draft_lr:g}", gpus=2, cpu=CPU, mem_gib=MEM_GIB):
