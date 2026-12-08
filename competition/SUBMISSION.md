@@ -10,7 +10,7 @@ update this file in the same commit as the manifest, and state no number here th
 - Category (optimization tracks): async-rl
 - Reference row (optimization tracks): none. The opt-mistral rows cover Mistral Small 4 only, so this is a command of
   our own
-- Best-use tracks: modal
+- Best-use tracks: modal; lovable (Lovable hosts the writeup)
 - Team lead: @benjamin-levin
 - Branch of the public fork that holds the final code: opt-ministral
 
@@ -57,7 +57,7 @@ test ! -f scripts/benchmarks/rollout_draft/convert_economize_eagle3.py || test -
   || python scripts/benchmarks/rollout_draft/convert_economize_eagle3.py /tmp/halo-heads/econ-ministral8b; \
 HALO_ROLLOUT_DRAFT=scripts/benchmarks/rollout_draft/configs/ministral3-8b-draft-econ-online-async.yaml torchrun \
   --standalone --nproc_per_node=1 scripts/training/grpo/online.py \
-  scripts/benchmarks/rollout_draft/configs/ministral3-8b-online-grpo-lora12.yaml --output_dir=<empty dir> --vllm_server_timeout=900
+  scripts/benchmarks/rollout_draft/configs/ministral3-8b-online-grpo-lora12.yaml --output_dir=/tmp/halo-opt-mistral-run --vllm_server_timeout=900
 ```
 
 The run needs 2 H100s:
@@ -93,6 +93,7 @@ Our async overlap adds 1.69x on top of it.
 ## Limits
 
 - Online draft training adds no measurable speed in 12 LoRA steps: acceptance goes from 2.40 to 2.43.
+- Async trains on rounds one policy version stale (drift 0.0053 nats per token, at most 0.0077 in a step), corrected by the clipped PPO ratio, which clips 0.01% of loss tokens on average (at most 0.07% in a step).
 - vLLM only. One model, task and GPU type.
 
 ## Acknowledgment
