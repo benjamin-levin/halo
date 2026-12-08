@@ -1,9 +1,0 @@
-# Ablation arm online_custom_sync: our task-trained EAGLE-3 head, trained online, no prefetch (synchronous rollout). Read
-# through HALO_ROLLOUT_DRAFT. The head sits on the private Modal volume and is not published.
-rollout_draft_method: eagle3
-rollout_draft_model: /cache/heads/head-full1
-rollout_draft_tokens: 3
-rollout_draft_online: true
-rollout_draft_learning_rate: 1.0e-5
-rollout_draft_overlap: true
-rollout_draft_push_every: 4
