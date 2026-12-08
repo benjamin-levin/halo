@@ -118,6 +118,11 @@ class WeightSyncPool:
         group = self.group
         return self._clients[0] if group is None else group.leader
 
+    def delta_push_token(self) -> tuple[int, ...] | None:
+        """Every client's transport token; a reconnected client's replacement changes it."""
+        tokens = [client.delta_push_token() for client in self._clients]
+        return None if not tokens or None in tokens else tuple(token for token in tokens if token is not None)
+
     def scope_co_load_groups(self, module_names: Iterable[str]) -> None:
         """Narrow every client's co-load groups to the pushed model, rebuilt clients included."""
         self._co_load_module_names = tuple(module_names)

@@ -544,6 +544,21 @@ error, so there the bit-identical rows, the CPU test and `--reach` hold the sync
 in turn and requires the served log-probs to move, since an engine that drops a name still answers `200`, and only a
 change that fails to reach the model shows it.
 
+### Delta pushes
+
+`HALO_WEIGHT_SYNC_DELTA_PUSH=on` (off by default) makes a merged-LoRA push after a full one send only the blocks its
+folds can move: every tensor under a decoder layer's `self_attn` or `mlp` that holds a LoRA target, which includes the
+fused projections the engine packs with it (q/k/v into `qkv_proj`, gate/up into `gate_up_proj`) and their biases. A
+module that receives nothing keeps its tensors through vLLM's layerwise reload (above), so the engine then holds what a
+full push would leave. Frozen experts are neither gathered nor sent. On the shipped LoRA recipes that is 4.3% of Gemma
+4 26B-A4B's push (2.2 of 51.6 GB, attention only), 3.0% of gpt-oss-20b's (1.3 of 41.8 GB) and 84.5% of Muse Glimmer
+30B's (attention and MLP). The push is full again after any push that failed, a new or re-formed transport (a
+reconnect, a restarted server, a re-formed group) and a frozen tensor whose fingerprint moved. Only bf16 pushes of
+folded adapters with frozen experts and hand-sliced shards take it; experts trained with native expert LoRA, FP8
+rollouts, an adapter sync and a family whose sent names a reverse converter claims push in full.
+`HALO_WEIGHT_SYNC_DELTA_PUSH=audit` adds a full push after each delta and raises unless the engine scores one row
+identically after both ([research/push-delta/DESIGN.md](../../research/push-delta/DESIGN.md)).
+
 ### First-push parity probe
 
 The probe detects a scrambled or mis-shaped load. It does not check that the engine consumed every pushed name: an

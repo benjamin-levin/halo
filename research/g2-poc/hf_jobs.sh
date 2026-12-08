@@ -1,0 +1,73 @@
+#!/bin/bash
+# The HF Jobs targets (opt-gpt-oss, opt-meta, opt-gemma) on h200x2 ($10/h): stage this checkout (head) + the base
+# commit's tree, CPU gates in local Docker, submit one job with a hard timeout. Worst case = timeout x $10/h.
+#   bash research/g2-poc/hf_jobs.sh <target> <stage>      DRY=1 stops before submitting
+#   gptoss:  smoke | headline | ablation
+#   glimmer: smoke | headline | ablation | headline2 | sync
+#   gemma:   smoke | headline | sync | delta
+# The setting is <target>_<stage> in kit/e2e_common.py; the track's config files must be in this checkout.
+set -u
+TARGET=${1:?gptoss|glimmer|gemma}
+STAGE_NAME=${2:?stage}
+ROOT=$(cd "$(dirname "$0")/../.." && pwd)
+HF=/var/tmp/powerhouse/magi-venv/bin/hf
+BASE_COMMIT=db5cca3f2f529557a50dc9c76d116469dfbbdb32
+IMG=public.ecr.aws/whitecircle/halo:hopper-1.3.0
+SETTING=${TARGET}_${STAGE_NAME}
+MAXCAP=55
+AUDIT=1  # gptoss and glimmer: a paid headline/ablation waits for the audit marker, as before
+case $TARGET/$STAGE_NAME in
+  gptoss/smoke) DEF=25 ;;
+  gptoss/headline|gptoss/ablation) DEF=55 ;;
+  glimmer/smoke) DEF=30 ;;
+  glimmer/headline|glimmer/ablation) DEF=55 ;;
+  glimmer/headline2|glimmer/sync) DEF=59; MAXCAP=59 ;;
+  gemma/smoke) DEF=30; AUDIT=0 ;;
+  gemma/headline|gemma/sync) DEF=55; AUDIT=0 ;;
+  gemma/delta) DEF=9; AUDIT=0 ;;
+  *) echo "unknown target/stage: $TARGET/$STAGE_NAME"; exit 1 ;;
+esac
+[ "$TARGET" = glimmer ] && MAXCAP=59
+CAP=${CAP:-$DEF}
+[ "$CAP" -le "$MAXCAP" ] || { echo "cap over $MAXCAP min (\$10 at h200x2)"; exit 1; }
+git -C "$ROOT" diff --quiet HEAD -- . || { echo "uncommitted changes: commit first"; exit 1; }
+git -C "$ROOT" merge-base --is-ancestor cc9490af HEAD || { echo "prefetch fix (cc9490af) not merged"; exit 1; }
+if [ "$AUDIT" = 1 ] && [ "$STAGE_NAME" != smoke ]; then
+  [ -f /var/tmp/powerhouse/tree-data/AUDIT_BROKEN ] && { echo "AUDIT_BROKEN: not launching"; exit 1; }
+  [ -f /var/tmp/powerhouse/tree-data/AUDIT_OK ] || { echo "no AUDIT_OK yet: not launching a paid headline/ablation"; exit 1; }
+fi
+ST=$(mktemp -d /var/tmp/powerhouse/tree-data/$TARGET-stage-XXXXXX)
+mkdir -p "$ST/tree/head" "$ST/tree/base" "$ST/up"
+(cd "$ROOT" && git ls-files -z | grep -zv '^research/g2-poc/results/' | tar --null --no-recursion -T - -cf - | tar -x -C "$ST/tree/head") || { echo "stage failed"; exit 1; }
+git -C "$ROOT" archive $BASE_COMMIT | tar -x -C "$ST/tree/base" || { echo "base stage failed"; exit 1; }
+# /repo in the job is a bucket mount: one tarball per tree
+tar -czf "$ST/up/head.tgz" -C "$ST/tree/head" . && tar -czf "$ST/up/base.tgz" -C "$ST/tree/base" . || { echo "tar failed"; exit 1; }
+echo "staged $(git -C "$ROOT" rev-parse --short HEAD) (head) and ${BASE_COMMIT:0:8} (base) at $ST: $(du -sh "$ST/up" | cut -f1) uploaded"
+# gate: the harness plan and every arm's server command, in the image on CPU
+G=$(mktemp)
+timeout 900 docker run --rm --memory 8g --cpus 4 -v "$ST/tree/head:/tree:ro" -e G2_TARGET=$TARGET -e G2_WORKSPACE=/tree \
+  -e G2_KIT=/tree/research/g2-poc/kit -e PYTHONDONTWRITEBYTECODE=1 -e CUDA_VISIBLE_DEVICES= -w /tree $IMG \
+  python3 -c "
+import os, sys; sys.path.insert(0, '/tree/research/g2-poc/kit'); import e2e_common as ec, ast
+ast.parse(open('/tree/research/g2-poc/hfjob_run.py').read())
+st = ec.SETTINGS['$SETTING']
+assert os.path.exists('/tree/' + st['entry_config']), st['entry_config']
+for a, sp in st['arm_specs'].items():
+    ec.server_cmd('plain' if not sp['server'] else a, sp['server'] or st['head'])
+    assert not sp['draft'] or os.path.exists('/tree/' + sp['draft']), sp['draft']
+print('GATE_OK', ec.setting_sequence(st), ec.timeout_s(st) // 60)
+" </dev/null 2>&1 | tail -3 | tee "$G"
+grep -q GATE_OK "$G" || { echo "gate FAILED: not submitting"; exit 1; }
+echo "PLAN: $SETTING on h200x2, image $IMG, hard timeout ${CAP}m -> worst case \$$(( CAP * 10 / 60 )).$(( (CAP * 10 % 60) * 10 / 60 ))"
+[ "${DRY:-0}" = 1 ] && { echo "DRY=1: gates passed, not submitted"; exit 0; }
+# Our own runs only: G2_CACHE_BUCKET=<user>/<bucket> mounts a read-write HF bucket as the vLLM/Triton compile cache, so a
+# repeat job skips torch.compile (the judges' rerun is cold). Unset: a cold cache in /tmp, as before.
+CACHE_ARGS=()
+[ -n "${G2_CACHE_BUCKET:-}" ] && CACHE_ARGS=(-v "hf://buckets/$G2_CACHE_BUCKET:/pcache" -e G2_CACHE_ROOT=/pcache/vllm-cache)
+out=$($HF jobs run --detach --flavor h200x2 --timeout ${CAP}m --name $TARGET-$STAGE_NAME -v "$ST/up:/repo:ro" "${CACHE_ARGS[@]}" $IMG \
+  bash -c "mkdir -p /work/head && tar -xzf /repo/head.tgz -C /work/head && python3 -u /work/head/research/g2-poc/hfjob_run.py $SETTING $CAP" 2>&1 | grep -viE 'token|secret' | tail -5)
+id=$(echo "$out" | grep -oE '[0-9a-f]{24}' | head -1)
+[ -n "$id" ] || { echo "submit failed: $out"; exit 1; }
+mkdir -p "$ROOT/research/g2-poc/results/$TARGET-$STAGE_NAME"
+echo "$id" > "$ROOT/research/g2-poc/results/$TARGET-$STAGE_NAME/jobid"
+echo "submitted: $id"

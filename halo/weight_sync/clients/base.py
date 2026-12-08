@@ -2,6 +2,7 @@
 The trainer joins as rank 0 and streams the gathered parameters in byte-bounded chunks while the engine is quiesced."""
 
 import atexit
+import itertools
 import logging
 import socket
 import time
@@ -33,6 +34,9 @@ POST_TIMEOUT_S = 60
 HTTP_PROBE_TIMEOUT_S = 10
 # A merely busy scheduler still answers a 1-token probe in time; a wedged one is reported, not waited out.
 GENERATION_PROBE_TIMEOUT_S = 60.0
+# Numbers every formed transport process-wide, so a re-formed group never reads as the one a delta push built on.
+_formations = itertools.count(1)
+
 # One group's formation: the engine's join and the trainer's rendezvous. Read once at import, like the chunk deadline.
 GROUP_FORMATION_TIMEOUT_S = env_positive_float("HALO_WEIGHT_SYNC_FORMATION_TIMEOUT_SECONDS", 120.0)
 # The trainer is rank 0.
@@ -286,6 +290,7 @@ class WeightSyncClientBase(UpdateStream, ABC):
         # The next sessions load into the speculative draft model, not the policy.
         self._session_targets_draft = False
         self._transport: Any = None
+        self._formation = 0
         # The launch this client's group formed with, ``None`` when unread.
         self._group_instance: str | None = None
         # Set by a group that releases the engine's half of its group itself, beside the trainer's.
@@ -653,6 +658,12 @@ class WeightSyncClientBase(UpdateStream, ABC):
     def adopt_transport(self, formed: AsyncCall) -> None:
         """Take the transport a finished local formation built."""
         self._transport = formed.result
+        self._formation = next(_formations)
+
+    def delta_push_token(self) -> int | None:
+        """Names the transport the engine took its last push over; ``None`` where none is usable. A delta push builds
+        only on the push before it over the same transport, so a reconnect or restart forces a full push."""
+        return self._formation if self._transport is not None and self._unusable_reason is None else None
 
     def discard_transport(self, formed: AsyncCall | None) -> None:
         """Release what a failed formation left, ``formed`` being its local half if it started. A transport already
