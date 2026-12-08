@@ -269,6 +269,7 @@ def test_the_online_weight_push_runs_outside_the_round_being_binned_and_restores
     trainer = types.SimpleNamespace(
         _bins_round_scoring=True,
         _rollout_weight_precision="bf16",
+        _online_draft=None,
         first_push_verified=True,
         _phase_timers=PhaseTimers(enabled=False),
         accelerator=types.SimpleNamespace(is_main_process=True),
