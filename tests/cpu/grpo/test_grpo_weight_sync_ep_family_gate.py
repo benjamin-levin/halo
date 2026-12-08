@@ -201,7 +201,7 @@ def test_the_script_asks_servers_for_a_push_format_only_where_a_base_is_pushed(m
     )
     environment = SimpleNamespace(carry_reasoning=False, get_tools_schema=list, TOOLS_ARRIVE_ON_RESET=False)
 
-    assert environmental_script.server_requirements(async_config, environment, model).pushes_base is pushed
+    assert environmental_script.server_requirements(async_config, environment, model, None).pushes_base is pushed
 
 
 if __name__ == "__main__":
