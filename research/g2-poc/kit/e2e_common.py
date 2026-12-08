@@ -20,7 +20,13 @@ VENV = "/opt/vllm-venv"
 VLLM_ENV = "/opt/halo/vllm_env.sh"
 KIT = os.environ.get("G2_KIT", "/opt/online_e2e")
 WORKSPACE = os.environ.get("G2_WORKSPACE", "/workspace")
-TARGET = os.environ.get("G2_TARGET", "qwen")  # "glimmer": the opt-meta track (HF Jobs, hfjob_run.py)
+# The model the kit's module-level MODEL / HEADS / server flags describe. qwen: Qwen3-4B (opt-hf, Modal, the default).
+# ministral: opt-mistral (Modal); its settings carry their own model, so it changes no module default. gptoss, glimmer,
+# gemma: opt-gpt-oss, opt-meta, opt-gemma (HF Jobs, ../hfjob_run.py, which sets it from the setting's prefix).
+TARGETS = ("qwen", "ministral", "gptoss", "glimmer", "gemma")
+TARGET = os.environ.get("G2_TARGET", "qwen")
+if TARGET not in TARGETS:
+    raise ValueError(f"G2_TARGET={TARGET!r} is not one of {TARGETS}")
 CONFIG = f"{KIT}/qwen3-4b-online-grpo-1gpu.yaml"
 
 MODEL = "Qwen/Qwen3-4B-Instruct-2507"
@@ -32,12 +38,22 @@ HEADS = {
     "angelslim": ("AngelSlim/Qwen3-4B_eagle3", "fd331e59626c8e95c392381a16ee59d518727fbb"),
     # Our task-trained head (not public): a directory on the private Modal volume (no revision). Never published.
     "full1": ("/cache/heads/head-full1", None),
+    # opt-mistral: the public economize EAGLE-3 head of Ministral-3-8B-Instruct-2512, renamed to vLLM's layout on the
+    # container's /tmp by scripts/benchmarks/rollout_draft/convert_economize_eagle3.py (pinned revision; values unchanged), so no writable /cache is assumed.
+    "econ": ("/tmp/halo-heads/econ-ministral8b", None),
 }
 DRAFT_TOKENS = 3
 DRAFT_METHOD = "eagle3"
 PORT = 8000
 SERVER_ARGS = ["--gpu-memory-utilization", "0.85", "--max-model-len", "2048"]
-if TARGET == "glimmer":
+if TARGET == "gptoss":
+    # opt-gpt-oss: gpt-oss-20b (BF16 mirror) + the public EAGLE-3 head G1 measured (1.129x, acceptance 1.93). The task
+    # keeps the reference row's prompt (256) + completion (1024) budget, so the server holds 1280 plus margin.
+    MODEL = "unsloth/gpt-oss-20b-BF16"
+    MODEL_REV = "cc89b3e7fd423253264883a80a4fa5abc619649f"
+    HEADS = {"zhuyksir": ("zhuyksir/EAGLE3-gpt-oss-20b-bf16", "0f48def8c7b633b5459745c4b11581bcdd8a4b51")}
+    SERVER_ARGS = ["--gpu-memory-utilization", "0.85", "--max-model-len", "2048"]
+elif TARGET == "glimmer":
     # opt-meta: Muse Glimmer 30B + the release's own DFlash drafter (a block drafter, one chain of at most 15 tokens;
     # vLLM 0.32.0 maps MuseGlimmerAssistantModel to dflash natively). The server serves the recipe's chat template and
     # parsers (agent-docs/models/muse-glimmer.md, Rollout engines); --max-model-len stays last (server_cmd rewrites it).
@@ -49,6 +65,17 @@ if TARGET == "glimmer":
     SERVER_ARGS = ["--gpu-memory-utilization", "0.85", "--enable-auto-tool-choice", "--tool-call-parser", "muse_glimmer",
                    "--reasoning-parser", "muse_glimmer", "--chat-template",
                    f"{WORKSPACE}/jinja-templates/muse-glimmer/muse-glimmer-reasoning-effort.jinja",
+                   "--max-model-len", "2048"]
+elif TARGET == "gemma":
+    # opt-gemma: Gemma 4 26B-A4B-it and Google's released MTP drafter for it (vLLM 0.32.0's gemma4_mtp proposer). The
+    # task keeps the gpt-oss track's prompt (256) + completion (1024) budget. The trainer renders the prompts with the
+    # pinned effort template, so the server carries the same file (the engine probe compares what each renders).
+    MODEL = "google/gemma-4-26B-A4B-it"
+    MODEL_REV = "4d7ae4984b7db7de8f8457170b3f1a419ee76d52"
+    HEADS = {"assistant": ("google/gemma-4-26B-A4B-it-assistant", "6e5aaaf4c42b98394530b8fda2e95cadd65c151c")}
+    DRAFT_METHOD = "mtp"
+    SERVER_ARGS = ["--gpu-memory-utilization", "0.85",
+                   "--chat-template", f"{WORKSPACE}/jinja-templates/gemma4/gemma4-reasoning-effort.jinja",
                    "--max-model-len", "2048"]
 # CUDA-graph capture sizes of the headline servers (vLLM 0.32.0 captures 51 sizes up to 512 tokens by default, twice: a
 # memory-profiling pass, then the real one, ~21 s of the start). A launch holds 16 completions (4 prompts x 4), so a
@@ -233,14 +260,70 @@ SETTINGS["headline"] = {**_LONG12, "arms": ("plain", "online_custom_async"), "ro
 SETTINGS["ablation"] = {**_LONG12, "arms": ("frozen_public", "online_public", "online_custom_sync"), "rounds": 4,
                         "step_s": 9.5,
                         "judge_pairs": (("frozen_public", "online_public"), ("online_public", "online_custom_sync"))}
+# Startup check (2026-12-07, Ben's OK): the headline's plain and head launches with the concurrent trainer start and the
+# short CUDA-graph list, each cold (its own cache dir on the volume), then plain again on plain's cache (warm). Worst case
+# under $4 at the hard timeout.
+SETTINGS["startup_check"] = {**_LONG12, "arms": ("plain", "online_custom_async"), "rounds": 1, "step_s": 10.2,
+                             "sequence": (("plain", 1), ("online_custom_async", 1), ("plain", 2)),
+                             "persist_cache": "per_arm", "persist_cache_key": "startup-check-1207", "cap_min": 24,
+                             "judge_pairs": (("plain", "online_custom_async"),)}
+# opt-mistral (2026-12-07): the same headline/ablation design on Ministral-3-8B-Instruct-2512, LoRA, one config file for
+# every arm. The server takes the release's HF files (config.json route, the trainer's tokenizer and template); the
+# llama-4 query scale starts at 16,384 positions, past the 4,096 window. The public head is converted on the volume
+# before the first arm.
+MINISTRAL = "mistralai/Ministral-3-8B-Instruct-2512-BF16"
+MINISTRAL_REV = "fb3313d27dd71163eb24636a1845883489b542f2"
+MINISTRAL_SERVER = ("--config-format", "hf", "--load-format", "hf", "--tokenizer-mode", "hf")
+MINISTRAL_CONFIG = f"{_CFGS}/ministral3-8b-online-grpo-lora12.yaml"
+CONVERT_HEADS = {"econ": "scripts/benchmarks/rollout_draft/convert_economize_eagle3.py"}
+MINISTRAL_SPECS = {
+    "plain": {"tree": "base", "draft": None, "server": None},
+    "frozen_econ": {"tree": "base", "draft": None, "server": "econ"},
+    "online_sync": {"tree": "head", "draft": f"{_CFGS}/ministral3-8b-draft-econ-online-sync.yaml", "server": "econ"},
+    "online_async": {"tree": "head", "draft": f"{_CFGS}/ministral3-8b-draft-econ-online-async.yaml", "server": "econ"},
+}
+_MINISTRAL = {**_LONG12, "entry_config": MINISTRAL_CONFIG, "arm_specs": MINISTRAL_SPECS, "head": "econ",
+              "model": MINISTRAL, "model_rev": MINISTRAL_REV, "server_extra": MINISTRAL_SERVER,
+              "convert_heads": ("econ",), "overhead_s": 220, "step_s": 16.0}
+SETTINGS["ministral_smoke"] = {**_MINISTRAL, "steps": 4, "max_steps_override": True, "rounds": 1,
+                               "arms": ("online_async", "plain"), "sequence": (("online_async", 1), ("plain", 1)),
+                               "cap_min": 25}
+SETTINGS["ministral_headline"] = {
+    **_MINISTRAL, "arms": ("plain", "online_async"), "rounds": 3,
+    "sequence": tuple((a, r) for r in range(1, 4) for a in ("plain", "online_async")),
+    "judge_pairs": (("plain", "online_async"),), "cap_min": 54}
+SETTINGS["ministral_ablation"] = {
+    **_MINISTRAL, "arms": ("frozen_econ", "online_sync"), "rounds": 3,
+    "sequence": tuple((a, r) for r in range(1, 4) for a in ("frozen_econ", "online_sync")),
+    "judge_pairs": (("frozen_econ", "online_sync"),)}
+# opt-gpt-oss (HF Jobs h200x2: GPU 0 the vLLM server, GPU 1 the LoRA trainer; hfjob_run.py). One config for every arm.
+GPTOSS_CONFIG = f"{_CFGS}/gptoss-20b-online-grpo-lora12.yaml"
+GPTOSS_ARM_SPECS = {
+    "plain": {"tree": "base", "draft": None, "server": None},
+    "frozen_public": {"tree": "base", "draft": None, "server": "zhuyksir"},
+    "online_public_sync": {"tree": "head", "draft": f"{_CFGS}/gptoss-20b-online-draft-sync.yaml", "server": "zhuyksir"},
+    "online_public_async": {"tree": "head", "draft": f"{_CFGS}/gptoss-20b-online-draft-async.yaml", "server": "zhuyksir"},
+}
+# step_s / overhead_s are placeholders until the smoke measures them (arm_minutes gates which arms still fit).
+_GPT = {**SETTINGS["entry_long"], "entry_config": GPTOSS_CONFIG, "arm_specs": GPTOSS_ARM_SPECS, "head": "zhuyksir",
+        "policy_lr": 1e-5, "server_max_len": 2048, "overhead_s": 270, "step_s": 8.0, "push_every": 2,
+        "server_graphs": GRAPHS}  # smoke 2026-12-07: server ready 120-170 s, a warm step 6.5 s (async) / 9.5 s (plain)
+SETTINGS["gptoss_smoke"] = {**_GPT, "steps": 4, "rounds": 1, "arms": ("online_public_async", "plain"),
+                            "sequence": (("online_public_async", 1), ("plain", 1)), "max_steps_override": True,
+                            "cap_min": 25, "judge_pairs": ()}
+SETTINGS["gptoss_headline"] = {**_GPT, "steps": 12, "rounds": 4, "arms": ("plain", "online_public_async"),
+                               "sequence": tuple((a, r) for r in range(1, 5) for a in ("plain", "online_public_async")),
+                               "cap_min": 55, "judge_pairs": (("plain", "online_public_async"),)}
+SETTINGS["gptoss_ablation"] = {**_GPT, "steps": 12, "rounds": 3, "arms": ("frozen_public", "online_public_sync", "online_public_async"),
+                               "sequence": tuple((a, r) for r in range(1, 4) for a in ("frozen_public", "online_public_sync", "online_public_async")),
+                               "cap_min": 55, "judge_pairs": (("frozen_public", "online_public_sync"), ("online_public_sync", "online_public_async"))}
 # opt-meta (HF Jobs h200x2: GPU 0 the vLLM server, GPU 1 the LoRA trainer; hfjob_run.py). One config for every arm.
-_GCFG = "scripts/benchmarks/rollout_draft/configs"
-GLIMMER_CONFIG = f"{_GCFG}/glimmer-30b-online-grpo-lora10.yaml"  # was lora8 (16/step, 8 steps)
+GLIMMER_CONFIG = f"{_CFGS}/glimmer-30b-online-grpo-lora10.yaml"  # was lora8 (16/step, 8 steps)
 GLIMMER_ARM_SPECS = {
     "plain": {"tree": "base", "draft": None, "server": None},
     "dflash_sync": {"tree": "base", "draft": None, "server": "assistant"},
-    "dflash_async": {"tree": "head", "draft": f"{_GCFG}/glimmer-30b-draft-async.yaml", "server": "assistant"},
-    "async_only": {"tree": "head", "draft": f"{_GCFG}/glimmer-30b-async-only.yaml", "server": None},
+    "dflash_async": {"tree": "head", "draft": f"{_CFGS}/glimmer-30b-draft-async.yaml", "server": "assistant"},
+    "async_only": {"tree": "head", "draft": f"{_CFGS}/glimmer-30b-async-only.yaml", "server": None},
 }
 # step_s / overhead_s are placeholders until the smoke measures them.
 _GLM = {**SETTINGS["entry_long"], "entry_config": GLIMMER_CONFIG, "arm_specs": GLIMMER_ARM_SPECS, "head": "assistant",
@@ -263,6 +346,37 @@ SETTINGS["glimmer_headline2"] = {**_GLM, "steps": 10, "rounds": 3, "arms": ("pla
 SETTINGS["glimmer_sync"] = {**SETTINGS["glimmer_headline2"], "arms": ("plain", "dflash_sync"),
                             "sequence": tuple((a, r) for r in range(1, 4) for a in ("plain", "dflash_sync")),
                             "judge_pairs": (("plain", "dflash_sync"),)}
+# opt-gemma (HF Jobs h200x2: GPU 0 the vLLM server, GPU 1 the LoRA trainer; hfjob_run.py). One config for every arm.
+GEMMA_CONFIG = f"{_CFGS}/gemma4-26b-a4b-online-grpo-lora12.yaml"
+GEMMA_ARM_SPECS = {
+    "plain": {"tree": "base", "draft": None, "server": None},
+    "async_only": {"tree": "head", "draft": f"{_CFGS}/gemma4-26b-a4b-online-async-only.yaml", "server": None},
+    "mtp_async": {"tree": "head", "draft": f"{_CFGS}/gemma4-26b-a4b-online-draft-async.yaml", "server": "assistant"},
+    "mtp_sync": {"tree": "head", "draft": f"{_CFGS}/gemma4-26b-a4b-online-draft-sync.yaml", "server": "assistant"},
+    # Delta push under audit: each push after the first goes out as a delta, then in full, and the engine must score
+    # one row identically after both; the trainer logs both push times (research/push-delta/DESIGN.md).
+    "async_delta_audit": {"tree": "head", "draft": f"{_CFGS}/gemma4-26b-a4b-online-async-only.yaml", "server": None,
+                          "env": {"HALO_WEIGHT_SYNC_DELTA_PUSH": "audit", "HALO_WEIGHT_SYNC_PARITY_PROBE": "raise"}},
+}
+# step_s / overhead_s are placeholders until the smoke measures them.
+_GEM = {**SETTINGS["entry_long"], "entry_config": GEMMA_CONFIG, "arm_specs": GEMMA_ARM_SPECS, "head": "assistant",
+        "policy_lr": 1e-5, "server_max_len": 2048, "overhead_s": 330, "step_s": 20.0, "push_every": 1,
+        "server_graphs": GRAPHS}
+SETTINGS["gemma_smoke"] = {**_GEM, "steps": 4, "rounds": 1, "arms": ("mtp_async", "plain"),
+                           "sequence": (("mtp_async", 1), ("plain", 1)), "max_steps_override": True,
+                           "cap_min": 30, "judge_pairs": ()}
+# Headline pairs (2026-12-08, Ben's "gemma 12"): the config's own max_steps 12, 3 interleaved launches a side, one job per
+# pair so each is a self-contained judged pair: plain vs the drafter + async, and plain vs the drafter alone (on-policy).
+SETTINGS["gemma_headline"] = {**_GEM, "steps": 12, "rounds": 3, "arms": ("plain", "mtp_async"), "step_s": 12.5,
+                              "sequence": tuple((a, r) for r in range(1, 4) for a in ("plain", "mtp_async")),
+                              "cap_min": 55, "judge_pairs": (("plain", "mtp_async"),)}
+SETTINGS["gemma_sync"] = {**SETTINGS["gemma_headline"], "arms": ("plain", "mtp_sync"),
+                          "sequence": tuple((a, r) for r in range(1, 4) for a in ("plain", "mtp_sync")),
+                          "judge_pairs": (("plain", "mtp_sync"),)}
+# The delta-push smoke: one head arm on a plain server, 4 steps, hard 9-minute cap ($1.50 at h200x2).
+SETTINGS["gemma_delta"] = {**_GEM, "steps": 4, "rounds": 1, "arms": ("async_delta_audit",),
+                           "sequence": (("async_delta_audit", 1),), "max_steps_override": True, "cap_min": 9,
+                           "judge_pairs": ()}
 COLD_MIN = 5  # container start, image from cache, model + head prefetch
 
 
@@ -365,7 +479,7 @@ def arm_overrides(arm: str, head: str, draft_lr: float) -> list[str]:
     if arm == "plain":
         return []
     model, rev = HEADS[head]
-    keys = ["--rollout_draft_method=eagle3", f"--rollout_draft_model={model}", f"--rollout_draft_revision={rev}",
+    keys = [f"--rollout_draft_method={DRAFT_METHOD}", f"--rollout_draft_model={model}", f"--rollout_draft_revision={rev}",
             f"--rollout_draft_tokens={DRAFT_TOKENS}"]
     if arm in ("online", "online_inline"):
         keys += ["--rollout_draft_online=true", f"--rollout_draft_learning_rate={draft_lr:g}"]
@@ -386,7 +500,8 @@ def entry_tree(arm: str, draft: str = ENTRY_DRAFT, specs: dict | None = None) ->
     """The tree an entry arm runs and its extra environment."""
     if specs:
         sp = specs[arm]
-        return (BASE if sp["tree"] == "base" else WORKSPACE), ({"HALO_ROLLOUT_DRAFT": sp["draft"]} if sp["draft"] else {})
+        env = {"HALO_ROLLOUT_DRAFT": sp["draft"]} if sp["draft"] else {}
+        return (BASE if sp["tree"] == "base" else WORKSPACE), {**env, **sp.get("env", {})}
     if arm == "async":
         return WORKSPACE, {"HALO_ROLLOUT_DRAFT": LONG_DRAFT_ASYNC}
     return (WORKSPACE, {"HALO_ROLLOUT_DRAFT": draft}) if arm == "online" else (BASE, {})
@@ -409,11 +524,18 @@ def graph_args(graphs: dict | None) -> list[str]:
     return [*seqs, "--cudagraph-capture-sizes", *map(str, graphs["sizes"])]
 
 
-def server_cmd(arm: str, head: str, root: str = WORKSPACE, max_len: int = 2048, graphs: dict | None = None) -> list[str]:
+def server_cmd(arm: str, head: str, root: str = WORKSPACE, max_len: int = 2048, model: str = MODEL,
+               model_rev: str = MODEL_REV, extra: tuple[str, ...] = (), graphs: dict | None = None) -> list[str]:
     db = decode_bench(root)
-    args = SERVER_ARGS[:-1] + [str(max_len)] + graph_args(graphs)  # --max-model-len is SERVER_ARGS' last value
-    cfg = {"port": PORT, "server_args": args, "revision": MODEL_REV}
-    return [VLLM_ENV, "vllm", "serve", MODEL, *db._process_args(cfg, None if arm == "plain" else draft_spec(head))]
+    args = SERVER_ARGS[:-1] + [str(max_len), *extra, *graph_args(graphs)]  # --max-model-len is SERVER_ARGS' last value
+    cfg = {"port": PORT, "server_args": args, "revision": model_rev}
+    return [VLLM_ENV, "vllm", "serve", model, *db._process_args(cfg, None if arm == "plain" else draft_spec(head))]
+
+
+def plan_server(plan: dict) -> dict:
+    """server_cmd's model keywords for a plan (the setting's model, else the target's MODEL)."""
+    return {"model": plan.get("model", MODEL), "model_rev": plan.get("model_rev", MODEL_REV),
+            "extra": tuple(plan.get("server_extra", ())), "graphs": plan.get("server_graphs")}
 
 
 def trainer_cmd(arm: str, head: str, draft_lr: float, run_dir: str, config: str = CONFIG) -> list[str]:

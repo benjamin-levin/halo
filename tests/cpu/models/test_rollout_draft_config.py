@@ -2,7 +2,6 @@
 """The rollout draft a GRPO run names: the config refuses a draft it cannot describe, each engine gets the launch
 arguments that serve it, and a family that cannot run it is refused."""
 
-from pathlib import Path
 from types import SimpleNamespace
 from typing import get_args
 
@@ -135,9 +134,18 @@ def test_a_family_that_cannot_run_the_draft_is_refused():
         reject_unservable_draft(DraftRequest("ngram"), hybrid)
 
 
-ENTRY_DRAFT = str(
-    Path(__file__).resolve().parents[3] / "scripts/benchmarks/rollout_draft/configs/qwen3-4b-online-draft.yaml"
+# A track's draft file as HALO_ROLLOUT_DRAFT reads it: an online EAGLE-3 head trained off the critical path.
+ENTRY_DRAFT_TEXT = (
+    "rollout_draft_method: eagle3\nrollout_draft_model: org/head\nrollout_draft_revision: " + "0" * 40 + "\n"
+    "rollout_draft_tokens: 3\nrollout_draft_online: true\nrollout_draft_learning_rate: 1.0e-5\n"
+    "rollout_draft_overlap: true\nrollout_draft_push_every: 4\nrollout_draft_prefetch: true\n"
 )
+
+
+def _entry_draft(tmp_path) -> str:
+    path = tmp_path / "entry-draft.yaml"
+    path.write_text(ENTRY_DRAFT_TEXT)
+    return str(path)
 
 
 def _parse_with_env_draft(monkeypatch, tmp_path, config: str, draft: str | None, *dataclass_types):
@@ -153,7 +161,7 @@ def _parse_with_env_draft(monkeypatch, tmp_path, config: str, draft: str | None,
 
 
 def test_the_env_draft_switches_the_entry_draft_on_and_unset_leaves_none(monkeypatch, tmp_path):
-    parsed = _parse_with_env_draft(monkeypatch, tmp_path, "{}\n", ENTRY_DRAFT)
+    parsed = _parse_with_env_draft(monkeypatch, tmp_path, "{}\n", _entry_draft(tmp_path))
     assert parsed.rollout_draft_method == "eagle3" and parsed.rollout_draft_online and parsed.rollout_draft_overlap
     assert _parse_with_env_draft(monkeypatch, tmp_path, "{}\n", None).rollout_draft_method is None
 
@@ -174,7 +182,7 @@ def test_the_env_draft_takes_only_draft_keys_the_config_leaves_unset(monkeypatch
 
 def test_the_env_draft_is_refused_where_no_draft_is_served(monkeypatch, tmp_path):
     with pytest.raises(ValueError, match="serves none"):
-        _parse_with_env_draft(monkeypatch, tmp_path, "{}\n", ENTRY_DRAFT, ModelArguments)
+        _parse_with_env_draft(monkeypatch, tmp_path, "{}\n", _entry_draft(tmp_path), ModelArguments)
 
 
 if __name__ == "__main__":

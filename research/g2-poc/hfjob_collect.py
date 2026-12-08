@@ -1,9 +1,9 @@
-"""Fetch an HF Jobs log of the opt-meta driver and save it: results/glimmer-<stage>/{job.log,result.json}.
-Usage: python3 glimmer_collect.py <stage> <job id>   (the hf CLI prints the log; the BLOB is the compact result)"""
+"""Fetch an HF Jobs log of the hfjob_run.py driver and save it: results/<target>-<stage>/{job.log,result.json}.
+Usage: python3 hfjob_collect.py <target> <stage> <job id>   (the hf CLI prints the log; the BLOB is the compact result)"""
 import base64, gzip, json, pathlib, re, subprocess, sys
 
-stage, job = sys.argv[1], sys.argv[2]
-out = pathlib.Path(__file__).resolve().parent / "results" / f"glimmer-{stage}"
+target, stage, job = sys.argv[1], sys.argv[2], sys.argv[3]
+out = pathlib.Path(__file__).resolve().parent / "results" / f"{target}-{stage}"
 out.mkdir(parents=True, exist_ok=True)
 log = subprocess.run(["/var/tmp/powerhouse/magi-venv/bin/hf", "jobs", "logs", job], capture_output=True, text=True, timeout=300).stdout
 log = "\n".join(l for l in log.splitlines() if not re.search(r"token|secret", l, re.I))
