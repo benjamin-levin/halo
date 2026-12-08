@@ -9,7 +9,7 @@
   2 GPUs.
 - Best-use tracks: lovable (the writeup is hosted there)
 - Team lead: @benjamin-levin
-- Branch of the public fork that holds the final code: <!-- fill with the pushed branch name -->
+- Branch of the public fork that holds the final code: opt-gemma
 
 ## What changed and why
 
@@ -76,8 +76,13 @@ HALO_ROLLOUT_DRAFT=scripts/benchmarks/rollout_draft/configs/gemma4-26b-a4b-onlin
 ## Limits
 
 - One model, one task, one GPU type, 12 steps, 3 launches a side.
+- One-step drift is 0.0053 nats per token (at most 0.0078 in a step); the trainer waits 2.3 s a step for the prefetched round, so the async arm is rollout-bound; the PPO clip fraction was not logged in these HF Jobs results.
 - vLLM only. LoRA with a merged full-weight push.
 - The 2.02x includes one step of staleness, corrected by the clipped PPO ratio. The strictly on-policy drafter-only arm
   also passes all four checks, at 1.41x.
 
 Writeup: https://halo-grpo-field-notes.lovable.app/
+
+## Acknowledgment
+
+- Rules read and accepted by: @benjamin-levin, 2026-12-02
