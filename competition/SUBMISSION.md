@@ -18,7 +18,10 @@ GRPO's rollouts are a large part of its step. Speculative decoding shortens them
 
 Trained samples/s per GPU, 2x H200 on Hugging Face Jobs (1 trainer, 1 vLLM 0.32.0 server), Muse Glimmer 30B LoRA online GRPO on GSM8K, 24 completions a step (6 prompts x 4) capped at 1024 tokens, lr 1e-5, 10 steps measured 3 to 10, seed 42, medians of 3 interleaved launches a side: 0.3729 (base, plain server) to 0.7349 (this commit), speedup 1.971, noise margin 0.040. All four kit checks pass: workload, reward (0.755 against a floor of 0.677), logprob gap (0.01073 against a ceiling of 0.01212), generation length (506.5 against a floor of 467.1).
 
-The drafter alone, synchronous and strictly on-policy (second job, same config): 0.3682 to 0.5110, 1.39x, all four checks pass. So the async overlap adds 1.44x on top of the drafter.
+
+Only the headline pair is in `result.points` of the manifest (judges take the geometric mean over listed points). Ablations, superseded runs and failed runs are disclosed here and in `notes`, not listed there:
+
+The drafter alone, synchronous and strictly on-policy (second job, same config): 0.3682 to 0.5110, 1.39x, all four checks pass. So the async overlap adds 1.44x on top of the drafter. This is an ablation and is not in `result.points`.
 
 An earlier run at 16 completions a step and 8 steps gave 2.51x but failed the reward check by 0.011 (head median 0.708 against a floor of 0.719). With launches sharing a seed, the reward band is narrower than sampling noise at 96 measured samples. We doubled the measured samples to 192 and reran; both runs are in the artifacts.
 
@@ -28,6 +31,8 @@ An earlier run at 16 completions a step and 8 steps gave 2.51x but failed the re
 - superseded earlier ablation job (means; 2 launches): async + drafter vs drafter alone: 0.493 to 0.749 (1.52x)
 
 Details and raw data: `research/g2-poc/RESULTS-glimmer.md`, `research/g2-poc/results/glimmer-*/`.
+
+**Amdahl p.** online GRPO generation (rollout) and training both happen inside every measured step, and rl_metrics.py measures steps 3..10 with server launch time excluded, so the measured step-rate speedup s applies to the whole training run: p is about 1 and the e2e gain 1/(1-p+p/s) is about s. This is our own measurement and reasoning; the organizers' per-model p is not published.
 
 ## How to reproduce
 
