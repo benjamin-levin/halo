@@ -255,6 +255,9 @@ ARM_SPECS = {
                                "server": "full1",
                                "spec_extra": {"num_speculative_tokens": 5, "enable_adaptive_verification": True},
                                "server_env": {"VLLM_ADAPTIVE_VERIFICATION_PROFILE_CONTEXT_LEN": "2048"}},
+    # Fixed k=4 on the online_custom_async arm (adaptive k_max=5 lost 6.5%: acceptance falls to 0.35 at position 4).
+    "online_custom_async_k4": {"tree": "head", "draft": f"{_CFGS}/qwen3-4b-online-draft-long12-custom-async-k4.yaml",
+                               "server": "full1", "spec_extra": {"num_speculative_tokens": 4}},
 }
 _LONG12 = {**SETTINGS["entry_long"], "steps": 12, "entry_config": LONG12_CONFIG, "arm_specs": ARM_SPECS,
            "overhead_s": 125, "cap_min": 55, "head": "taobao"}
@@ -271,6 +274,11 @@ SETTINGS["ablation"] = {**_LONG12, "arms": ("frozen_public", "online_public", "o
 SETTINGS["adaptive"] = {**_LONG12, "arms": ("online_custom_async", "online_custom_adaptive"), "rounds": 3, "step_s": 10.2,
                         "sequence": tuple((a, r) for r in range(1, 4) for a in ("online_custom_async", "online_custom_adaptive")),
                         "cap_min": 40, "judge_pairs": (("online_custom_async", "online_custom_adaptive"),)}
+# Fixed k=4 vs the shipped k=3 (2026-12-09, Ben's "go"): both our online head with the async prefetch, 3 interleaved
+# launches a side, judged with k=3 as base. Kept only if faster with all four checks passing.
+SETTINGS["k4"] = {**_LONG12, "arms": ("online_custom_async", "online_custom_async_k4"), "rounds": 3, "step_s": 10.2,
+                  "sequence": tuple((a, r) for r in range(1, 4) for a in ("online_custom_async", "online_custom_async_k4")),
+                  "cap_min": 40, "judge_pairs": (("online_custom_async", "online_custom_async_k4"),)}
 # Startup check (2026-12-07, Ben's OK): the headline's plain and head launches with the concurrent trainer start and the
 # short CUDA-graph list, each cold (its own cache dir on the volume), then plain again on plain's cache (warm). Worst case
 # under $4 at the hard timeout.
