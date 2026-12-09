@@ -80,6 +80,7 @@ class ServedDraft(NamedTuple):
     num_tokens: int | None = None
     model: str | None = None
     topk: int | None = None
+    adaptive: bool = False
 
 
 class ServerFlags(NamedTuple):

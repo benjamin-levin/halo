@@ -642,6 +642,11 @@ class AsyncRolloutConfig(
                 "server turns off (a draft can poison an align-mode prefix). Use routing_replay: recompute, or drop "
                 "the draft."
             )
+        if self.rollout_draft_adaptive and self.rollout_backend == SGLANG_BACKEND:
+            raise ValueError(
+                "rollout_draft_adaptive is vLLM's adaptive verification, and SGLang has none. Serve on vLLM, or set "
+                "rollout_draft_adaptive: false."
+            )
         if self.rollout_draft_online and self.rollout_backend == SGLANG_BACKEND:
             raise ValueError(
                 "rollout_draft_online pushes the head into vLLM's draft model, and SGLang takes no draft update. "
