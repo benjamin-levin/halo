@@ -46,9 +46,15 @@ logprob gap (0.00551 against a ceiling of 0.00632) and generation length (1986 a
 Each async step trains its own batch. The unswapped one-step drift is 0.0053 nats, beside the 0.0055-nat engine gap.
 
 - Online draft + async vs base, plain server (headline, medians): 0.3575 to 0.8534.
-- Ablation, base commit with the drafting server (frozen public head) vs base, plain server (means): 0.3576 to 0.5036.
+
+Only the headline pair is in `result.points` of the manifest (judges take the geometric mean over listed points). Ablations, superseded runs and failed runs are disclosed here and in `notes`, not listed there:
+
+- Ablation, base commit with the drafting server (frozen public head) vs base, plain server (means): 0.3576 to 0.5036 (1.41x).
 - Ablation, online draft sync vs frozen head (means; kit speedup 1.000, all checks pass): 0.5036 to 0.5060.
-- Ablation, online draft + async vs online draft sync (means): 0.5060 to 0.8567.
+- Ablation, online draft + async vs online draft sync (means): 0.5060 to 0.8567 (1.69x).
+- Superseded first headline, before the batch-shift fix (`research/g2-poc/results/ministral-headline/`, medians): 0.3438 to 0.7961 (2.316x); its reward check failed (head 0.119 against a floor of 0.125).
+
+**Amdahl p.** online GRPO generation (rollout) and training both happen inside every measured step, and rl_metrics.py measures steps 3..12 with server launch time excluded, so the measured step-rate speedup s applies to the whole training run: p is about 1 and the e2e gain 1/(1-p+p/s) is about s. This is our own measurement and reasoning; the organizers' per-model p is not published.
 
 ## How to reproduce
 
