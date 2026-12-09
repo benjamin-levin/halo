@@ -430,6 +430,7 @@ class RolloutDraftArguments(ValidatedConfig):
         "rollout_draft_ttt_steps",
         "rollout_draft_overlap",
         "rollout_draft_push_every",
+        "rollout_draft_adaptive",
     )
 
     rollout_draft_method: DraftMethod | None = field(
@@ -462,6 +463,14 @@ class RolloutDraftArguments(ValidatedConfig):
         metadata={
             "help": "Branches per draft step (SGLang --speculative-eagle-topk); above 1 drafts a tree, which vLLM "
             "0.32.0 does not."
+        },
+    )
+    rollout_draft_adaptive: bool = field(
+        default=False,
+        metadata={
+            "help": "vLLM 0.32's adaptive verification (enable_adaptive_verification): the server trims each step's "
+            "verified draft length from draft confidences and a profiled cost table, so rollout_draft_tokens is the "
+            "most it verifies (k_max). Chain drafts on vLLM only."
         },
     )
     rollout_draft_tree_tokens: int | None = field(
@@ -554,6 +563,11 @@ class RolloutDraftArguments(ValidatedConfig):
                 f"rollout_draft_tokens to {limit} or fewer, rollout_draft_topk: 1 and leave rollout_draft_tree_tokens "
                 f"unset."
             )
+        if self.rollout_draft_adaptive and self.rollout_draft_topk != 1:
+            raise ValueError(
+                "rollout_draft_adaptive trims a drafted chain, and rollout_draft_topk > 1 drafts a tree: set "
+                "rollout_draft_topk: 1, or rollout_draft_adaptive: false."
+            )
         if not self.rollout_draft_online and (self.rollout_draft_overlap or self.rollout_draft_push_every != 1):
             raise ValueError(
                 "rollout_draft_overlap and rollout_draft_push_every schedule the online head's training and push: set "
@@ -577,6 +591,7 @@ class RolloutDraftArguments(ValidatedConfig):
             topk=self.rollout_draft_topk,
             tree_tokens=self.rollout_draft_tree_tokens,
             ngram_max=self.rollout_draft_ngram_max,
+            adaptive=self.rollout_draft_adaptive,
         )
 
 

@@ -154,6 +154,7 @@ def run_arm(arm: str, tag: str, plan: dict, out: pathlib.Path, deadline: float, 
     specs = plan.get("arm_specs")
     tree, tree_env = entry_tree(arm, plan.get("entry_draft", ENTRY_DRAFT), specs) if plan.get("entry") else (WORKSPACE, {})
     # The server's arm and head: an arm_specs arm drafts with its own head (no head: a plain server).
+    arm_spec = specs[arm] if specs else {}
     srv_arm, srv_head = ((("plain", plan["head"]) if not specs[arm]["server"] else (arm, specs[arm]["server"]))
                          if specs else (arm, plan["head"]))
     scorer, score_config = (f"{entry_tree('plain')[0]}/scripts/benchmarks/reference/rl_metrics.py",
@@ -165,7 +166,7 @@ def run_arm(arm: str, tag: str, plan: dict, out: pathlib.Path, deadline: float, 
         tcmd += [f"--max_steps={plan['steps']}"]
     if not plan.get("entry") and arm in ("online", "online_inline"):
         tcmd += list(plan.get("draft_extra", ()))  # e.g. the entry's push every 2
-    res: dict = {"arm": arm, "tree": tree, "env": tree_env, "server_cmd": shlex.join(server_cmd(srv_arm, srv_head, max_len=plan.get("server_max_len", 2048), **plan_server(plan))),
+    res: dict = {"arm": arm, "tree": tree, "env": tree_env, "server_cmd": shlex.join(server_cmd(srv_arm, srv_head, max_len=plan.get("server_max_len", 2048), **plan_server(plan), spec_extra=arm_spec.get("spec_extra"))),
                  "trainer_cmd": shlex.join(tcmd)}
     print(f"[{tag}] server: {res['server_cmd']}\n[{tag}] trainer: {res['trainer_cmd']}", flush=True)
     t0 = time.monotonic()
@@ -185,9 +186,10 @@ def run_arm(arm: str, tag: str, plan: dict, out: pathlib.Path, deadline: float, 
                         "G2_SNAP_DIR": str(arm_dir / "heads"), "G2_HEAD": head_model, "G2_HEAD_REV": head_rev}
         res["trainer_cmd"] = shlex.join(tcmd)
         res["cache_dir"] = cache_dir(plan, tag)
-        server = subprocess.Popen(server_cmd(srv_arm, srv_head, max_len=plan.get("server_max_len", 2048), **plan_server(plan)),
+        server = subprocess.Popen(server_cmd(srv_arm, srv_head, max_len=plan.get("server_max_len", 2048), **plan_server(plan), spec_extra=arm_spec.get("spec_extra")),
                                   stdout=server_log.open("w"), stderr=subprocess.STDOUT,
-                                  env=_env(CUDA_VISIBLE_DEVICES="0", **cache_env(res["cache_dir"]), **_NCCL),
+                                  env=_env(CUDA_VISIBLE_DEVICES="0", **cache_env(res["cache_dir"]), **_NCCL,
+                                           **arm_spec.get("server_env", {})),
                                   start_new_session=True)
         # The trainer starts beside the server (other GPU), not after it: Halo's startup preflight polls the server's
         # liveness route up to vllm_server_timeout before its first request or NCCL group.

@@ -61,6 +61,7 @@ def _served_draft(speculative: object) -> ServedDraft:
         num_tokens=speculative.get("num_speculative_tokens"),
         model=speculative.get("model"),
         topk=1,
+        adaptive=bool(speculative.get("enable_adaptive_verification", False)),
     )
 
 
