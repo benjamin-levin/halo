@@ -35,11 +35,18 @@ kit's four checks pass (workload, reward 0.894 against a floor of 0.838, logprob
 generation length 306 against a floor of 284).
 
 - async online public head vs base, plain server: 0.8845 to 1.5203 (medians; means 0.873 to 1.516)
+
+Only the headline pair is in `result.points` of the manifest (judges take the geometric mean over listed points). Ablations, superseded runs and failed runs are disclosed here and in `notes`, not listed there:
+
 - base commit with the drafting server (frozen public head) vs base, plain server: 0.873 to 0.984 (1.13x, means; two jobs)
 - online public head without async vs frozen public head: 0.984 to 0.979 (no gain, inside noise)
 - async vs the same online head without async: 0.979 to 1.659 (1.77x in the kit's judge, means)
+- async online public head vs frozen public head: 0.984 to 1.659 (ablation job, means)
+- superseded first headline, before the shared prefetch fix (`research/g2-poc/results/gptoss-headline-prefix/`, medians): 0.8837 to 1.4391 (1.628x); its reward check failed narrowly (head 0.8469 against a floor of 0.8488)
 
 Details and raw data: `research/g2-poc/RESULTS-gptoss.md`, `research/g2-poc/results/gptoss-*/`.
+
+**Amdahl p.** online GRPO generation (rollout) and training both happen inside every measured step, and rl_metrics.py measures steps 3..12 with server launch time excluded, so the measured step-rate speedup s applies to the whole training run: p is about 1 and the e2e gain 1/(1-p+p/s) is about s. This is our own measurement and reasoning; the organizers' per-model p is not published.
 
 ## How to reproduce
 
