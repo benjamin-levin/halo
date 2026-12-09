@@ -24,7 +24,7 @@ case $TARGET/$STAGE_NAME in
   glimmer/headline2|glimmer/sync) DEF=59; MAXCAP=59 ;;
   gemma/smoke) DEF=30; AUDIT=0 ;;
   gemma/headline|gemma/sync) DEF=55; AUDIT=0 ;;
-  gemma/delta) DEF=9; AUDIT=0 ;;
+  gemma/delta) DEF=14; AUDIT=0 ;;
   gemma/adaptive) DEF=45; AUDIT=0 ;;
   *) echo "unknown target/stage: $TARGET/$STAGE_NAME"; exit 1 ;;
 esac

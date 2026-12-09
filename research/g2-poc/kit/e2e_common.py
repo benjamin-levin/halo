@@ -383,9 +383,10 @@ SETTINGS["gemma_sync"] = {**SETTINGS["gemma_headline"], "arms": ("plain", "mtp_s
 SETTINGS["gemma_adaptive"] = {**SETTINGS["gemma_headline"], "arms": ("mtp_async", "mtp_adaptive"),
                               "sequence": tuple((a, r) for r in range(1, 4) for a in ("mtp_async", "mtp_adaptive")),
                               "cap_min": 45, "judge_pairs": (("mtp_async", "mtp_adaptive"),)}
-# The delta-push smoke: one head arm on a plain server, 4 steps, hard 9-minute cap ($1.50 at h200x2).
+# The delta-push smoke: one head arm on a plain server, 4 steps, hard 14-minute cap ($2.33 at h200x2); 9 min left the
+# launch no budget (the run needs overhead + steps + 2 min), so it was skipped.
 SETTINGS["gemma_delta"] = {**_GEM, "steps": 4, "rounds": 1, "arms": ("async_delta_audit",),
-                           "sequence": (("async_delta_audit", 1),), "max_steps_override": True, "cap_min": 9,
+                           "sequence": (("async_delta_audit", 1),), "max_steps_override": True, "cap_min": 14,
                            "judge_pairs": ()}
 COLD_MIN = 5  # container start, image from cache, model + head prefetch
 
