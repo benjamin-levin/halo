@@ -21,7 +21,8 @@ VLLM_ENV = "/opt/halo/vllm_env.sh"
 KIT = os.environ.get("G2_KIT", "/opt/online_e2e")
 WORKSPACE = os.environ.get("G2_WORKSPACE", "/workspace")
 # The model the kit's module-level MODEL / HEADS / server flags describe. qwen: Qwen3-4B (opt-hf, Modal, the default).
-# ministral: opt-mistral (Modal); its settings carry their own model, so it changes no module default. gptoss, glimmer,
+# ministral: opt-mistral (Modal; HF Jobs for the full fine-tune settings); its settings carry their own model, so it
+# changes no module default. gptoss, glimmer,
 # gemma: opt-gpt-oss, opt-meta, opt-gemma (HF Jobs, ../hfjob_run.py, which sets it from the setting's prefix).
 TARGETS = ("qwen", "ministral", "gptoss", "glimmer", "gemma")
 TARGET = os.environ.get("G2_TARGET", "qwen")
@@ -315,6 +316,24 @@ SETTINGS["ministral_ablation"] = {
     **_MINISTRAL, "arms": ("frozen_econ", "online_sync"), "rounds": 3,
     "sequence": tuple((a, r) for r in range(1, 4) for a in ("frozen_econ", "online_sync")),
     "judge_pairs": (("frozen_econ", "online_sync"),)}
+# opt-mistral full fine-tune (2026-12-09; the organizers take no LoRA row as main where a full config exists): the LoRA
+# row's workload with every weight trained (use_peft false, lr 1e-6), on HF Jobs h200x2 (GPU 0 the vLLM server, GPU 1
+# the trainer; hfjob_run.py), as an 80 GB H100 cannot hold the async arm's full fine-tune. Same arms, head and server
+# flags as the LoRA settings; one config for every arm. step_s / overhead_s are estimates until the smoke measures them
+# (plain: the LoRA row's 15.6 s rollout, ~1.4x faster on H200, plus its ~7 s of training +1/3 for the weight gradients).
+MINISTRAL_FULL_CONFIG = f"{_CFGS}/ministral3-8b-online-grpo-full12.yaml"
+_MFULL = {**_MINISTRAL, "entry_config": MINISTRAL_FULL_CONFIG, "persist_cache": None, "overhead_s": 240, "step_s": 25.0}
+# The async arm first: it holds the most (behaviour copy + online head). Two cold launches need ~11 min of the 15-min
+# cap's ~11 min budget, so the time gate may skip the plain launch; CAP=20 runs both.
+SETTINGS["ministral_fullsmoke"] = {**_MFULL, "steps": 4, "max_steps_override": True, "rounds": 1,
+                                   "arms": ("online_async", "plain"), "sequence": (("online_async", 1), ("plain", 1)),
+                                   "overhead_s": 200, "step_s": 20.0, "cap_min": 15, "judge_pairs": ()}
+SETTINGS["ministral_fullheadline"] = {**_MFULL, "steps": 12, "rounds": 3, "arms": ("plain", "online_async"),
+                                      "sequence": tuple((a, r) for r in range(1, 4) for a in ("plain", "online_async")),
+                                      "cap_min": 55, "judge_pairs": (("plain", "online_async"),)}
+SETTINGS["ministral_fullsync"] = {**SETTINGS["ministral_fullheadline"], "arms": ("plain", "online_sync"),
+                                  "sequence": tuple((a, r) for r in range(1, 4) for a in ("plain", "online_sync")),
+                                  "judge_pairs": (("plain", "online_sync"),)}
 # opt-gpt-oss (HF Jobs h200x2: GPU 0 the vLLM server, GPU 1 the LoRA trainer; hfjob_run.py). One config for every arm.
 GPTOSS_CONFIG = f"{_CFGS}/gptoss-20b-online-grpo-lora12.yaml"
 GPTOSS_ARM_SPECS = {
