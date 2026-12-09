@@ -1,0 +1,10 @@
+# Arm online_custom_async_k4: the online_custom_async arm (our task-trained EAGLE-3 head, trained online, one-step
+# rollout prefetch) drafting 4 tokens instead of 3. Read through HALO_ROLLOUT_DRAFT. The head sits on the private Modal volume.
+rollout_draft_method: eagle3
+rollout_draft_model: /cache/heads/head-full1
+rollout_draft_tokens: 4
+rollout_draft_online: true
+rollout_draft_learning_rate: 1.0e-5
+rollout_draft_overlap: true
+rollout_draft_push_every: 4
+rollout_draft_prefetch: true

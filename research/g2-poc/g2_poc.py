@@ -201,6 +201,11 @@ def e2e_adaptive(plan: dict) -> dict:
     return container.run_setting(plan, _T["adaptive"] - 150, hf_cache.commit)
 
 
+@h100x2_function(app, timeout=_T["k4"], **_SPEC)
+def e2e_k4(plan: dict) -> dict:
+    return container.run_setting(plan, _T["k4"] - 150, hf_cache.commit)
+
+
 @h100x2_function(app, timeout=_T["ministral_smoke"], **_SPEC)
 def e2e_ministral_smoke(plan: dict) -> dict:
     return container.run_setting(plan, _T["ministral_smoke"] - 150, hf_cache.commit)
@@ -298,7 +303,7 @@ def main(go: bool = False, setting: str = "ref", head: str = "taobao", draft_lr:
           "replay": e2e_replay, "drift_proof": e2e_drift_proof, "drift_clean": e2e_drift_clean, "longdoc": e2e_longdoc, "entry": e2e_entry, "entry_fix": e2e_entry_fix, "entry_full": e2e_entry_full,
           "entry_long": e2e_entry_long, "entry_long_plain": e2e_entry_long_plain,
           "entry_long_smoke": e2e_entry_long_smoke, "entry_long_async": e2e_entry_long_async,
-          "headline": e2e_headline, "ablation": e2e_ablation, "startup_check": e2e_startup_check, "adaptive": e2e_adaptive,
+          "headline": e2e_headline, "ablation": e2e_ablation, "startup_check": e2e_startup_check, "adaptive": e2e_adaptive, "k4": e2e_k4,
           "ministral_smoke": e2e_ministral_smoke, "ministral_headline": e2e_ministral_headline,
           "ministral_ablation": e2e_ministral_ablation}[setting]
     if (setting.startswith("entry") or plan.get("entry")) and not BASE_TREE:
