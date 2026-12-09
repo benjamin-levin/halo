@@ -194,6 +194,11 @@ def _draft_refusals(
         differences.append(f"drafts {served.num_tokens} tokens per step where the run names {request.most_tokens}")
     if served.method == request.method and served.topk is not None and served.topk != request.topk:
         differences.append(f"branches {served.topk} ways per step where the run names {request.topk}")
+    if served.method == request.method and served.adaptive != request.adaptive:
+        differences.append(
+            f"{'verifies' if served.adaptive else 'does not verify'} adaptively where the run names "
+            f"rollout_draft_adaptive: {str(request.adaptive).lower()}"
+        )
     if (
         request.model is not None
         and served.method == request.method
