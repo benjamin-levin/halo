@@ -31,13 +31,19 @@ interleaved launches a side: 0.5833 (base, plain server) to 1.5219 (this commit)
 kit's four checks pass (workload, reward, logprob gap, generation length).
 
 - async online head-full1 vs base, plain server: 0.5833 to 1.5219
+
+Only the headline pair is in `result.points` of the manifest (judges take the geometric mean over listed points). Ablations, superseded runs and failed runs are disclosed here and in `notes`, not listed there:
+
 - strictly on-policy (no async) online head-full1 vs base, plain server: 0.5838 to 0.9935 (1.70x; ablation job, means)
-- base commit with the drafting server (frozen public head) vs base: 0.5838 to 0.8800 (means)
-- online public head vs frozen public head: 0.8800 to 0.9172 (means)
-- async online head-full1 vs frozen public head: 0.8800 to 1.5222 (means)
+- base commit with the drafting server (frozen public head) vs base: 0.5838 to 0.8800 (1.51x; means)
+- online public head vs frozen public head: 0.8800 to 0.9172 (1.04x; means)
+- async online head-full1 vs frozen public head: 0.8800 to 1.5222 (1.73x; means)
+- adaptive verification (k=5) vs the same async head-full1 arm with fixed k=3: 1.767 to 1.653 samples/s/GPU, about 6.5% slower in means (kit speedup 0.940, 3 launches a side, one H200 job; `research/g2-poc/g2_poc_adaptive_result_20261208-233731.json`); not part of the submitted config
 
 Reward means 0.368 (plain) and 0.381 (head) differ by less than one standard error (about 0.017). Of the async steps'
 loss tokens 0.108% are clipped by the PPO ratio on average. Details: `research/g2-poc/RESULTS.md`.
+
+**Amdahl p.** online GRPO generation (rollout) and training both happen inside every measured step, and rl_metrics.py measures steps 3..12 with server launch time excluded, so the measured step-rate speedup s applies to the whole training run: p is about 1 and the e2e gain 1/(1-p+p/s) is about s. This is our own measurement and reasoning; the organizers' per-model p is not published.
 
 ## How to reproduce
 
