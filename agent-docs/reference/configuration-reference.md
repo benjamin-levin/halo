@@ -518,6 +518,7 @@ environment_kwargs:
 | `rollout_draft_revision` | `str \| None` | `None` | Revision of `rollout_draft_model`. |
 | `rollout_draft_tokens` | `int` | `3` | Chain depth k (vLLM `num_speculative_tokens`, SGLang `--speculative-num-steps`), at least 1; at most 15 for `dflash`. |
 | `rollout_draft_topk` | `int` | `1` | Branches per draft step (SGLang `--speculative-eagle-topk`); vLLM 0.32.0 drafts a chain and refuses above 1. |
+| `rollout_draft_adaptive` | `bool` | `False` | vLLM 0.32's adaptive verification (`enable_adaptive_verification` in `--speculative-config`): the server trims each step's verified draft length from draft confidences and a profiled cost table, `rollout_draft_tokens` being k_max. vLLM chain drafts only (refused on SGLang and with `rollout_draft_topk` above 1); the preflight refuses a server that differs. |
 | `rollout_draft_tree_tokens` | `int \| None` | `None` | Tokens per sequence an SGLang tree verifies (`--speculative-num-draft-tokens`), above `rollout_draft_tokens`; `None` = k + 1. |
 | `rollout_draft_ngram_max` | `int` | `4` | Longest n-gram the `ngram` draft looks up (`prompt_lookup_max`). |
 | `rollout_draft_online` | `bool` | `False` | Train the `eagle3` head from the loss forward's hidden states, detached, and push it into every vLLM server's draft model after each policy push ([Online draft](../infrastructure/rollout-servers.md#online-draft)). FSDP2, EP and ETP only; refused on SGLang. |

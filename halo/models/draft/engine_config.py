@@ -51,6 +51,7 @@ class DraftRequest(NamedTuple):
     topk: int = 1
     tree_tokens: int | None = None
     ngram_max: int = 4
+    adaptive: bool = False
 
     @property
     def most_tokens(self) -> int:
@@ -84,6 +85,8 @@ def build_vllm_speculative_config(request: DraftRequest) -> dict:
         config["model"] = request.model
     if request.revision is not None:
         config["revision"] = request.revision
+    if request.adaptive:
+        config["enable_adaptive_verification"] = True
     if request.method == "ngram":
         config.update(prompt_lookup_max=request.ngram_max, prompt_lookup_min=1)
     return config

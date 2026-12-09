@@ -1,0 +1,11 @@
+# opt-gemma draft (async, adaptive): Google's released MTP drafter for Gemma 4 26B-A4B (Gemma4AssistantForCausalLM, 0.42B), frozen,
+# served up to 5 tokens deep (k_max, trimmed per step by vLLM adaptive verification) by vLLM's gemma4_mtp proposer (it reads the target's hidden states and shares its KV), plus the
+# one-step async overlap (rollout_draft_prefetch). Read through HALO_ROLLOUT_DRAFT. The server drafts with the same head:
+#   --speculative-config '{"method": "mtp", "model": "google/gemma-4-26B-A4B-it-assistant",
+#     "revision": "6e5aaaf4c42b98394530b8fda2e95cadd65c151c", "num_speculative_tokens": 5, "enable_adaptive_verification": true}'
+rollout_draft_method: mtp
+rollout_draft_model: google/gemma-4-26B-A4B-it-assistant
+rollout_draft_revision: 6e5aaaf4c42b98394530b8fda2e95cadd65c151c
+rollout_draft_tokens: 5
+rollout_draft_adaptive: true
+rollout_draft_prefetch: true

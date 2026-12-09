@@ -249,6 +249,12 @@ ARM_SPECS = {
     "online_public": {"tree": "head", "draft": LONG_DRAFT, "server": "taobao"},
     "online_custom_sync": {"tree": "head", "draft": f"{_CFGS}/qwen3-4b-online-draft-long12-custom-sync.yaml", "server": "full1"},
     "online_custom_async": {"tree": "head", "draft": f"{_CFGS}/qwen3-4b-online-draft-long12-custom-async.yaml", "server": "full1"},
+    # vLLM 0.32's adaptive verification on the online_custom_async arm: up to 5 drafted tokens, the verified length
+    # chosen per request and step; the verify-cost table is profiled at the rollouts' context length.
+    "online_custom_adaptive": {"tree": "head", "draft": f"{_CFGS}/qwen3-4b-online-draft-long12-custom-adaptive.yaml",
+                               "server": "full1",
+                               "spec_extra": {"num_speculative_tokens": 5, "enable_adaptive_verification": True},
+                               "server_env": {"VLLM_ADAPTIVE_VERIFICATION_PROFILE_CONTEXT_LEN": "2048"}},
 }
 _LONG12 = {**SETTINGS["entry_long"], "steps": 12, "entry_config": LONG12_CONFIG, "arm_specs": ARM_SPECS,
            "overhead_s": 125, "cap_min": 55, "head": "taobao"}
@@ -260,6 +266,11 @@ SETTINGS["headline"] = {**_LONG12, "arms": ("plain", "online_custom_async"), "ro
 SETTINGS["ablation"] = {**_LONG12, "arms": ("frozen_public", "online_public", "online_custom_sync"), "rounds": 4,
                         "step_s": 9.5,
                         "judge_pairs": (("frozen_public", "online_public"), ("online_public", "online_custom_sync"))}
+# Adaptive verification vs today's fixed k=3 (2026-12-09, Ben's "go"): both arms our online head with the async
+# prefetch, 3 interleaved launches a side, judged with k=3 as base. Kept only if faster with all four checks passing.
+SETTINGS["adaptive"] = {**_LONG12, "arms": ("online_custom_async", "online_custom_adaptive"), "rounds": 3, "step_s": 10.2,
+                        "sequence": tuple((a, r) for r in range(1, 4) for a in ("online_custom_async", "online_custom_adaptive")),
+                        "cap_min": 40, "judge_pairs": (("online_custom_async", "online_custom_adaptive"),)}
 # Startup check (2026-12-07, Ben's OK): the headline's plain and head launches with the concurrent trainer start and the
 # short CUDA-graph list, each cold (its own cache dir on the volume), then plain again on plain's cache (warm). Worst case
 # under $4 at the hard timeout.
@@ -357,6 +368,11 @@ GEMMA_ARM_SPECS = {
     # one row identically after both; the trainer logs both push times (research/push-delta/DESIGN.md).
     "async_delta_audit": {"tree": "head", "draft": f"{_CFGS}/gemma4-26b-a4b-online-async-only.yaml", "server": None,
                           "env": {"HALO_WEIGHT_SYNC_DELTA_PUSH": "audit", "HALO_WEIGHT_SYNC_PARITY_PROBE": "raise"}},
+    # vLLM 0.32's adaptive verification: up to 5 drafted tokens, the verified length chosen per request and step from
+    # draft confidence and a verify-cost table profiled at server start (at the rollouts' real context length).
+    "mtp_adaptive": {"tree": "head", "draft": f"{_CFGS}/gemma4-26b-a4b-online-draft-adaptive.yaml", "server": "assistant",
+                     "spec_extra": {"num_speculative_tokens": 5, "enable_adaptive_verification": True},
+                     "server_env": {"VLLM_ADAPTIVE_VERIFICATION_PROFILE_CONTEXT_LEN": "1024"}},
 }
 # step_s / overhead_s are placeholders until the smoke measures them.
 _GEM = {**SETTINGS["entry_long"], "entry_config": GEMMA_CONFIG, "arm_specs": GEMMA_ARM_SPECS, "head": "assistant",
@@ -373,9 +389,15 @@ SETTINGS["gemma_headline"] = {**_GEM, "steps": 12, "rounds": 3, "arms": ("plain"
 SETTINGS["gemma_sync"] = {**SETTINGS["gemma_headline"], "arms": ("plain", "mtp_sync"),
                           "sequence": tuple((a, r) for r in range(1, 4) for a in ("plain", "mtp_sync")),
                           "judge_pairs": (("plain", "mtp_sync"),)}
-# The delta-push smoke: one head arm on a plain server, 4 steps, hard 9-minute cap ($1.50 at h200x2).
+# Adaptive verification vs today's fixed k=3 (both async, both on the head tree): 3 interleaved launches a side, judged
+# with k=3 as base. Kept on a track only if faster with all four checks passing.
+SETTINGS["gemma_adaptive"] = {**SETTINGS["gemma_headline"], "arms": ("mtp_async", "mtp_adaptive"),
+                              "sequence": tuple((a, r) for r in range(1, 4) for a in ("mtp_async", "mtp_adaptive")),
+                              "cap_min": 45, "judge_pairs": (("mtp_async", "mtp_adaptive"),)}
+# The delta-push smoke: one head arm on a plain server, 4 steps, hard 14-minute cap ($2.33 at h200x2); 9 min left the
+# launch no budget (the run needs overhead + steps + 2 min), so it was skipped.
 SETTINGS["gemma_delta"] = {**_GEM, "steps": 4, "rounds": 1, "arms": ("async_delta_audit",),
-                           "sequence": (("async_delta_audit", 1),), "max_steps_override": True, "cap_min": 9,
+                           "sequence": (("async_delta_audit", 1),), "max_steps_override": True, "cap_min": 14,
                            "judge_pairs": ()}
 COLD_MIN = 5  # container start, image from cache, model + head prefetch
 
@@ -467,12 +489,12 @@ NCCL_COMPAT_STEP = (
 VENV_DONE = f"{VENV}/.online_e2e_built"
 
 
-def draft_spec(head: str) -> dict:
+def draft_spec(head: str, extra: dict | None = None) -> dict:
     model, rev = HEADS[head]
     spec = {"method": DRAFT_METHOD, "model": model, "num_speculative_tokens": DRAFT_TOKENS}
     if rev:
         spec["revision"] = rev
-    return spec
+    return {**spec, **(extra or {})}
 
 
 def arm_overrides(arm: str, head: str, draft_lr: float) -> list[str]:
@@ -525,11 +547,12 @@ def graph_args(graphs: dict | None) -> list[str]:
 
 
 def server_cmd(arm: str, head: str, root: str = WORKSPACE, max_len: int = 2048, model: str = MODEL,
-               model_rev: str = MODEL_REV, extra: tuple[str, ...] = (), graphs: dict | None = None) -> list[str]:
+               model_rev: str = MODEL_REV, extra: tuple[str, ...] = (), graphs: dict | None = None,
+               spec_extra: dict | None = None) -> list[str]:
     db = decode_bench(root)
     args = SERVER_ARGS[:-1] + [str(max_len), *extra, *graph_args(graphs)]  # --max-model-len is SERVER_ARGS' last value
     cfg = {"port": PORT, "server_args": args, "revision": model_rev}
-    return [VLLM_ENV, "vllm", "serve", model, *db._process_args(cfg, None if arm == "plain" else draft_spec(head))]
+    return [VLLM_ENV, "vllm", "serve", model, *db._process_args(cfg, None if arm == "plain" else draft_spec(head, spec_extra))]
 
 
 def plan_server(plan: dict) -> dict:
