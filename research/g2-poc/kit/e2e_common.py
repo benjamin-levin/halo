@@ -249,6 +249,12 @@ ARM_SPECS = {
     "online_public": {"tree": "head", "draft": LONG_DRAFT, "server": "taobao"},
     "online_custom_sync": {"tree": "head", "draft": f"{_CFGS}/qwen3-4b-online-draft-long12-custom-sync.yaml", "server": "full1"},
     "online_custom_async": {"tree": "head", "draft": f"{_CFGS}/qwen3-4b-online-draft-long12-custom-async.yaml", "server": "full1"},
+    # vLLM 0.32's adaptive verification on the online_custom_async arm: up to 5 drafted tokens, the verified length
+    # chosen per request and step; the verify-cost table is profiled at the rollouts' context length.
+    "online_custom_adaptive": {"tree": "head", "draft": f"{_CFGS}/qwen3-4b-online-draft-long12-custom-adaptive.yaml",
+                               "server": "full1",
+                               "spec_extra": {"num_speculative_tokens": 5, "enable_adaptive_verification": True},
+                               "server_env": {"VLLM_ADAPTIVE_VERIFICATION_PROFILE_CONTEXT_LEN": "2048"}},
 }
 _LONG12 = {**SETTINGS["entry_long"], "steps": 12, "entry_config": LONG12_CONFIG, "arm_specs": ARM_SPECS,
            "overhead_s": 125, "cap_min": 55, "head": "taobao"}
@@ -260,6 +266,11 @@ SETTINGS["headline"] = {**_LONG12, "arms": ("plain", "online_custom_async"), "ro
 SETTINGS["ablation"] = {**_LONG12, "arms": ("frozen_public", "online_public", "online_custom_sync"), "rounds": 4,
                         "step_s": 9.5,
                         "judge_pairs": (("frozen_public", "online_public"), ("online_public", "online_custom_sync"))}
+# Adaptive verification vs today's fixed k=3 (2026-12-09, Ben's "go"): both arms our online head with the async
+# prefetch, 3 interleaved launches a side, judged with k=3 as base. Kept only if faster with all four checks passing.
+SETTINGS["adaptive"] = {**_LONG12, "arms": ("online_custom_async", "online_custom_adaptive"), "rounds": 3, "step_s": 10.2,
+                        "sequence": tuple((a, r) for r in range(1, 4) for a in ("online_custom_async", "online_custom_adaptive")),
+                        "cap_min": 40, "judge_pairs": (("online_custom_async", "online_custom_adaptive"),)}
 # Startup check (2026-12-07, Ben's OK): the headline's plain and head launches with the concurrent trainer start and the
 # short CUDA-graph list, each cold (its own cache dir on the volume), then plain again on plain's cache (warm). Worst case
 # under $4 at the hard timeout.
