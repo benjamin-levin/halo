@@ -38,7 +38,8 @@ Only the headline pair is in `result.points` of the manifest (judges take the ge
 - base commit with the drafting server (frozen public head) vs base: 0.5838 to 0.8800 (1.51x; means)
 - online public head vs frozen public head: 0.8800 to 0.9172 (1.04x; means)
 - async online head-full1 vs frozen public head: 0.8800 to 1.5222 (1.73x; means)
-- adaptive verification (k=5) vs the same async head-full1 arm with fixed k=3: 1.767 to 1.653 samples/s/GPU, about 6.5% slower in means (kit speedup 0.940, 3 launches a side, one Modal 2x H100 job; `research/g2-poc/g2_poc_adaptive_result_20261208-233731.json`); not part of the submitted config
+- adaptive verification (k=5) vs the same async head-full1 arm with fixed k=3: 1.767 to 1.653 samples/s/GPU, about 6.5% slower in means (kit speedup 0.940, 3 launches a side, one Modal job that Modal placed on 2x H200; `research/g2-poc/g2_poc_adaptive_result_20261208-233731.json`); not part of the submitted config
+- fixed k=4 vs the same async head-full1 arm with fixed k=3: 1.755 to 1.723 samples/s/GPU, about 1.8% slower in means (3 launches a side, one Modal job placed on 2x H200; `research/g2-poc/g2_poc_k4_result_20261209-003659.json`); k=3 stays.
 
 Reward means 0.368 (plain) and 0.381 (head) differ by less than one standard error (about 0.017). Of the async steps'
 loss tokens 0.108% are clipped by the PPO ratio on average. Details: `research/g2-poc/RESULTS.md`.
