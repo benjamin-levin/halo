@@ -4,7 +4,7 @@
 #   bash research/g2-poc/hf_jobs.sh <target> <stage>      DRY=1 stops before submitting
 #   gptoss:  smoke | headline | ablation
 #   glimmer: smoke | headline | ablation | headline2 | sync
-#   gemma:   smoke | headline | sync | delta
+#   gemma:   smoke | headline | sync | delta | adaptive
 # The setting is <target>_<stage> in kit/e2e_common.py; the track's config files must be in this checkout.
 set -u
 TARGET=${1:?gptoss|glimmer|gemma}
@@ -25,6 +25,7 @@ case $TARGET/$STAGE_NAME in
   gemma/smoke) DEF=30; AUDIT=0 ;;
   gemma/headline|gemma/sync) DEF=55; AUDIT=0 ;;
   gemma/delta) DEF=9; AUDIT=0 ;;
+  gemma/adaptive) DEF=45; AUDIT=0 ;;
   *) echo "unknown target/stage: $TARGET/$STAGE_NAME"; exit 1 ;;
 esac
 [ "$TARGET" = glimmer ] && MAXCAP=59
@@ -53,7 +54,7 @@ ast.parse(open('/tree/research/g2-poc/hfjob_run.py').read())
 st = ec.SETTINGS['$SETTING']
 assert os.path.exists('/tree/' + st['entry_config']), st['entry_config']
 for a, sp in st['arm_specs'].items():
-    ec.server_cmd('plain' if not sp['server'] else a, sp['server'] or st['head'])
+    ec.server_cmd('plain' if not sp['server'] else a, sp['server'] or st['head'], spec_extra=sp.get('spec_extra'))
     assert not sp['draft'] or os.path.exists('/tree/' + sp['draft']), sp['draft']
 print('GATE_OK', ec.setting_sequence(st), ec.timeout_s(st) // 60)
 " </dev/null 2>&1 | tail -3 | tee "$G"

@@ -357,6 +357,11 @@ GEMMA_ARM_SPECS = {
     # one row identically after both; the trainer logs both push times (research/push-delta/DESIGN.md).
     "async_delta_audit": {"tree": "head", "draft": f"{_CFGS}/gemma4-26b-a4b-online-async-only.yaml", "server": None,
                           "env": {"HALO_WEIGHT_SYNC_DELTA_PUSH": "audit", "HALO_WEIGHT_SYNC_PARITY_PROBE": "raise"}},
+    # vLLM 0.32's adaptive verification: up to 5 drafted tokens, the verified length chosen per request and step from
+    # draft confidence and a verify-cost table profiled at server start (at the rollouts' real context length).
+    "mtp_adaptive": {"tree": "head", "draft": f"{_CFGS}/gemma4-26b-a4b-online-draft-adaptive.yaml", "server": "assistant",
+                     "spec_extra": {"num_speculative_tokens": 5, "enable_adaptive_verification": True},
+                     "server_env": {"VLLM_ADAPTIVE_VERIFICATION_PROFILE_CONTEXT_LEN": "1024"}},
 }
 # step_s / overhead_s are placeholders until the smoke measures them.
 _GEM = {**SETTINGS["entry_long"], "entry_config": GEMMA_CONFIG, "arm_specs": GEMMA_ARM_SPECS, "head": "assistant",
@@ -373,6 +378,11 @@ SETTINGS["gemma_headline"] = {**_GEM, "steps": 12, "rounds": 3, "arms": ("plain"
 SETTINGS["gemma_sync"] = {**SETTINGS["gemma_headline"], "arms": ("plain", "mtp_sync"),
                           "sequence": tuple((a, r) for r in range(1, 4) for a in ("plain", "mtp_sync")),
                           "judge_pairs": (("plain", "mtp_sync"),)}
+# Adaptive verification vs today's fixed k=3 (both async, both on the head tree): 3 interleaved launches a side, judged
+# with k=3 as base. Kept on a track only if faster with all four checks passing.
+SETTINGS["gemma_adaptive"] = {**SETTINGS["gemma_headline"], "arms": ("mtp_async", "mtp_adaptive"),
+                              "sequence": tuple((a, r) for r in range(1, 4) for a in ("mtp_async", "mtp_adaptive")),
+                              "cap_min": 45, "judge_pairs": (("mtp_async", "mtp_adaptive"),)}
 # The delta-push smoke: one head arm on a plain server, 4 steps, hard 9-minute cap ($1.50 at h200x2).
 SETTINGS["gemma_delta"] = {**_GEM, "steps": 4, "rounds": 1, "arms": ("async_delta_audit",),
                            "sequence": (("async_delta_audit", 1),), "max_steps_override": True, "cap_min": 9,
@@ -467,12 +477,12 @@ NCCL_COMPAT_STEP = (
 VENV_DONE = f"{VENV}/.online_e2e_built"
 
 
-def draft_spec(head: str) -> dict:
+def draft_spec(head: str, extra: dict | None = None) -> dict:
     model, rev = HEADS[head]
     spec = {"method": DRAFT_METHOD, "model": model, "num_speculative_tokens": DRAFT_TOKENS}
     if rev:
         spec["revision"] = rev
-    return spec
+    return {**spec, **(extra or {})}
 
 
 def arm_overrides(arm: str, head: str, draft_lr: float) -> list[str]:
@@ -525,11 +535,12 @@ def graph_args(graphs: dict | None) -> list[str]:
 
 
 def server_cmd(arm: str, head: str, root: str = WORKSPACE, max_len: int = 2048, model: str = MODEL,
-               model_rev: str = MODEL_REV, extra: tuple[str, ...] = (), graphs: dict | None = None) -> list[str]:
+               model_rev: str = MODEL_REV, extra: tuple[str, ...] = (), graphs: dict | None = None,
+               spec_extra: dict | None = None) -> list[str]:
     db = decode_bench(root)
     args = SERVER_ARGS[:-1] + [str(max_len), *extra, *graph_args(graphs)]  # --max-model-len is SERVER_ARGS' last value
     cfg = {"port": PORT, "server_args": args, "revision": model_rev}
-    return [VLLM_ENV, "vllm", "serve", model, *db._process_args(cfg, None if arm == "plain" else draft_spec(head))]
+    return [VLLM_ENV, "vllm", "serve", model, *db._process_args(cfg, None if arm == "plain" else draft_spec(head, spec_extra))]
 
 
 def plan_server(plan: dict) -> dict:

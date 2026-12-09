@@ -21,6 +21,9 @@ from halo.models.draft.engine_config import (
     normalize_served_method,
     reject_unservable_draft,
 )
+from halo.trainers.grpo.rollout.engine_preflight import _draft_refusals
+from halo.weight_sync.clients.base import ServedDraft
+from halo.weight_sync.clients.vllm import VLLMWeightSyncClient, _served_draft
 
 # gpt-oss-20b's text config fields the cost model reads, as its release declares them.
 GPT_OSS_20B = SimpleNamespace(
@@ -187,3 +190,33 @@ def test_the_env_draft_is_refused_where_no_draft_is_served(monkeypatch, tmp_path
 
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-v"]))
+
+
+def test_adaptive_verification_is_one_speculative_config_key_and_absent_when_off():
+    base = DraftRequest("eagle3", model="org/head", num_tokens=5)
+    assert "enable_adaptive_verification" not in build_vllm_speculative_config(base)
+    on = build_vllm_speculative_config(base._replace(adaptive=True))
+    assert on["enable_adaptive_verification"] is True and on["num_speculative_tokens"] == 5
+
+
+def test_the_config_refuses_adaptive_verification_of_a_tree_and_on_sglang():
+    draft = {"rollout_draft_method": "eagle3", "rollout_draft_model": "org/head", "rollout_draft_adaptive": True}
+    with pytest.raises(ValueError, match="rollout_draft_topk"):
+        RolloutDraftArguments(**draft, rollout_draft_topk=2)
+    with pytest.raises(ValueError, match="SGLang has none"):
+        AsyncRolloutConfig(**draft, rollout_server_url="http://x:1", rollout_backend="sglang")
+    assert RolloutDraftArguments(**draft).build_draft_request().adaptive is True
+
+
+@pytest.mark.parametrize("served_on, run_on", [(False, True), (True, False)])
+def test_the_preflight_refuses_an_adaptive_mismatch_either_way(served_on, run_on):
+    request = DraftRequest("eagle3", model="org/head", num_tokens=5, adaptive=run_on)
+    served = ServedDraft("eagle3", num_tokens=5, model="org/head", topk=1, adaptive=served_on)
+    (refusal,) = _draft_refusals(VLLMWeightSyncClient, served, request)
+    assert "adaptively" in refusal
+    assert not _draft_refusals(VLLMWeightSyncClient, served._replace(adaptive=run_on), request)
+
+
+def test_a_served_speculative_config_reports_adaptive_verification_default_off():
+    assert _served_draft({"method": "eagle3", "num_speculative_tokens": 5}).adaptive is False
+    assert _served_draft({"method": "eagle3", "enable_adaptive_verification": True}).adaptive is True
