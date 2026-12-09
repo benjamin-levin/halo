@@ -41,7 +41,11 @@ Headline checks:
 - length 729 vs floor 684;
 - workload identical.
 
+The sync drafter-only row is an ablation and is not in `result.points` (judges take the geometric mean over listed points); it is disclosed here and in `notes`.
+
 The drafter alone is a server flag the base commit supports. The async overlap is our change, and it adds 1.46x on top.
+
+**Amdahl p.** online GRPO generation (rollout) and training both happen inside every measured step, and rl_metrics.py measures steps 3..12 with server launch time excluded, so the measured step-rate speedup s applies to the whole training run: p is about 1 and the e2e gain 1/(1-p+p/s) is about s. This is our own measurement and reasoning; the organizers' per-model p is not published.
 
 ## How to reproduce
 
