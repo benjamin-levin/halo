@@ -309,6 +309,7 @@ def main():
         save_completions=args.save_completions,
         online_draft=OnlineDraft(model, args) if args.rollout_draft_online else None,
         prefetch=args.rollout_draft_prefetch,
+        prefetch_offload=args.rollout_draft_prefetch_offload,
         **args.build_sdpg_kwargs(),
     )
     trainer.export_processing_class = export_processor
