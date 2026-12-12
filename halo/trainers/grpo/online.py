@@ -53,6 +53,7 @@ from halo.trainers.grpo.objective.relative_rewards import rlrr_advantages_groupe
 from halo.trainers.grpo.on_policy import GenerationRoundMixin, OnPolicyGRPOInitMixin
 from halo.trainers.grpo.online_loss_forward import OnlineLossForwardMixin
 from halo.trainers.grpo.phase_timing import PhaseTimedMixin
+from halo.trainers.grpo.rollout.async_ratio import AsyncRatioController, AsyncRatioSettings, is_auto
 from halo.trainers.grpo.rollout.completions_logging import DecoupledCompletionsLogMixin
 from halo.trainers.grpo.rollout.draft_sync import OnlineDraft
 from halo.trainers.grpo.rollout.push_parity import verify_first_push_parity
@@ -157,9 +158,12 @@ class DistributedOnlineGRPOTrainer(
     _behavior_weights: list[torch.Tensor] | None = None
     _behavior_live: bool = False
     _prefetch_offload: bool = False
-    # rollout_draft_async_ratio, and the rounds taken so far (its schedule's position).
-    _prefetch_async_ratio: float = 1.0
+    # rollout_draft_async_ratio, and the rounds taken so far (its schedule's position). Under ``auto`` the controller
+    # sets the ratio, and whether the round being trained was requested early (its drift is the controller's signal).
+    _prefetch_async_ratio: float | str = 1.0
     _prefetch_rounds: int = 0
+    _async_control: AsyncRatioController | None = None
+    _round_early: bool = False
     _policy_pushes: int = 0
 
     def __init__(self, *args, **kwargs):
@@ -173,6 +177,9 @@ class DistributedOnlineGRPOTrainer(
         self._prefetch = kwargs.pop("prefetch", False)
         self._prefetch_offload = kwargs.pop("prefetch_offload", False)
         self._prefetch_async_ratio = kwargs.pop("prefetch_async_ratio", 1.0)
+        async_settings = kwargs.pop("prefetch_async_settings", None) or AsyncRatioSettings()
+        if is_auto(self._prefetch_async_ratio):
+            self._async_control = AsyncRatioController(async_settings)
         training_args, kwargs = self._begin_on_policy_init(args, kwargs)
         if self._packed_microbatch_tokens is not None:
             reject_trainer_refusal(type(self), self.PACKED_ROWS_REFUSAL, PACKED_KNOB)
@@ -228,6 +235,11 @@ class DistributedOnlineGRPOTrainer(
                 "rollout_draft_prefetch scores each round under the policy that sampled it in TRL's old-policy pass, "
                 "each rank swapping its own FSDP2 / EP shard and taking its own slice of the round: set "
                 f"{LOSS_FORWARD_KNOB}: false, and run without TP, expert TP or CP, whose ranks share a slice."
+            )
+        if self._prefetch and self._async_control is not None and not self.vllm_importance_sampling_correction:
+            raise ValueError(
+                "rollout_draft_async_ratio: auto scales its drift budget by the trainer-engine log-prob gap, which TRL "
+                "logs only under vllm_importance_sampling_correction: enable it, or set a fixed ratio."
             )
 
     @staticmethod
@@ -325,7 +337,7 @@ class DistributedOnlineGRPOTrainer(
         rollout_draft_async_ratio below 1, the policy pushes so far, as a step whose early-received round precedes an
         on-policy one pushes nothing (at 0.5 every even step), which would starve a gate on the step."""
         count, self._policy_pushes = self._policy_pushes, self._policy_pushes + 1
-        if self._prefetch and self._prefetch_async_ratio < 1:
+        if self._prefetch and (self._async_control is not None or self._prefetch_async_ratio < 1):
             return count
         return self.state.global_step
 
@@ -352,10 +364,12 @@ class DistributedOnlineGRPOTrainer(
 
         Under rollout_draft_async_ratio below 1, a round boundary off the schedule requests nothing early: the next
         step rolls its own batch out (the cold path) by the weights it trains, so it needs no swap, and the next round
-        it requests early is sampled by those same weights, which the behaviour copy is refreshed to."""
-        ahead = prefetches_after(self._prefetch_rounds, self._prefetch_async_ratio)
+        it requests early is sampled by those same weights, which the behaviour copy is refreshed to. Under ``auto`` the
+        controller decides each boundary instead of the fixed schedule."""
+        ahead = self._next_round_early()
         self._prefetch_rounds += 1
         cold = self._prefetch_job is None
+        self._round_early = not cold
         if cold:  # the first step, or an on-policy one, rolls its own batch out, once
             self._launch_round(prompt_ids, num_generations)
             if ahead:  # the round requested early below is sampled by these weights too
@@ -383,6 +397,24 @@ class DistributedOnlineGRPOTrainer(
             self._behavior_live = True
         first = self.accelerator.process_index * len(prompt_ids)
         return completions[first : first + len(prompt_ids)], logprobs[first : first + len(prompt_ids)]
+
+    def _next_round_early(self) -> bool:
+        """Whether the round after this one is requested early: the fixed ratio's schedule, or under ``auto``
+        (COLLECTIVE) the controller's decision on every rank's measurements since the last boundary, gathered in rank
+        order so each rank sums the same numbers the same way and takes the same branch."""
+        control = self._async_control
+        if control is None:
+            return prefetches_after(self._prefetch_rounds, self._prefetch_async_ratio)
+        local = control.take_pending()
+        every = [local]
+        if self.accelerator.num_processes > 1:
+            every = [None] * self.accelerator.num_processes
+            dist.all_gather_object(every, local)
+        ahead = control.step(every)
+        self._metrics["train"]["prefetch/async_ratio"].append(control.ratio)
+        if control.budget_nats is not None:
+            self._metrics["train"]["prefetch/drift_budget"].append(control.budget_nats)
+        return ahead
 
     def _receive_round(self) -> tuple[list, list, float]:
         """COLLECTIVE. The round in flight, joined on the main process and broadcast to every rank; a failed request
@@ -516,7 +548,10 @@ class DistributedOnlineGRPOTrainer(
         if old.shape != now.shape:
             return
         gap = (now - old).abs().float() * mask
-        self._metrics["train"]["prefetch/drift_mean"].append((gap.sum() / mask.sum().clamp(min=1)).item())
+        drift = (gap.sum() / mask.sum().clamp(min=1)).item()
+        self._metrics["train"]["prefetch/drift_mean"].append(drift)
+        if self._async_control is not None and self._round_early:
+            self._async_control.record_drift(drift)
         self._metrics["train"]["prefetch/drift_max"].append(gap.max().item())
 
     def _calculate_rewards(self, *args, **kwargs):
@@ -543,6 +578,8 @@ class DistributedOnlineGRPOTrainer(
         now) and requests the next batch's, so a step trains on rollouts one policy step stale, scored under the policy
         that sampled them."""
         prefetches = self._prefetch and self.model.training
+        gaps = self._metrics["train"].get(SAMPLING_LOGP_GAP_KEY, ()) if prefetches else ()
+        gaps_before = len(gaps)
         try:
             with (
                 self._phase_timers.span(Phase.BUILD, "host"),
@@ -553,6 +590,9 @@ class DistributedOnlineGRPOTrainer(
         finally:
             if prefetches:
                 self._restore_current_weights()
+        if prefetches and self._async_control is not None:
+            for gap in self._metrics["train"].get(SAMPLING_LOGP_GAP_KEY, ())[gaps_before:]:
+                self._async_control.record_gap(gap)
 
         # Before the TP/ETP broadcast, so the reshaped tensors are what gets broadcast.
         self._apply_rlrr_advantages(result)
