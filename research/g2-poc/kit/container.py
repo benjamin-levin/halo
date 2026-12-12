@@ -164,7 +164,7 @@ def run_arm(arm: str, tag: str, plan: dict, out: pathlib.Path, deadline: float, 
                                                                      str(run_dir), config)
     if not plan.get("entry") and arm in ("online", "online_inline"):
         tcmd += list(plan.get("draft_extra", ()))  # e.g. the entry's push every 2
-    res: dict = {"arm": arm, "tree": tree, "env": tree_env, "server_cmd": shlex.join(server_cmd(srv_arm, srv_head, max_len=plan.get("server_max_len", 2048), **plan_server(plan), spec_extra=arm_spec.get("spec_extra"))),
+    res: dict = {"arm": arm, "tree": tree, "env": tree_env, "server_cmd": shlex.join(server_cmd(srv_arm, srv_head, max_len=plan.get("server_max_len", 2048), **plan_server(plan, arm_spec), spec_extra=arm_spec.get("spec_extra"))),
                  "trainer_cmd": shlex.join(tcmd)}
     print(f"[{tag}] server: {res['server_cmd']}\n[{tag}] trainer: {res['trainer_cmd']}", flush=True)
     t0 = time.monotonic()
@@ -184,7 +184,7 @@ def run_arm(arm: str, tag: str, plan: dict, out: pathlib.Path, deadline: float, 
                         "G2_SNAP_DIR": str(arm_dir / "heads"), "G2_HEAD": head_model, "G2_HEAD_REV": head_rev}
         res["trainer_cmd"] = shlex.join(tcmd)
         res["cache_dir"] = cache_dir(plan, tag)
-        server = subprocess.Popen(server_cmd(srv_arm, srv_head, max_len=plan.get("server_max_len", 2048), **plan_server(plan), spec_extra=arm_spec.get("spec_extra")),
+        server = subprocess.Popen(server_cmd(srv_arm, srv_head, max_len=plan.get("server_max_len", 2048), **plan_server(plan, arm_spec), spec_extra=arm_spec.get("spec_extra")),
                                   stdout=server_log.open("w"), stderr=subprocess.STDOUT,
                                   env=_env(CUDA_VISIBLE_DEVICES="0", **cache_env(res["cache_dir"]), **_NCCL,
                                            **arm_spec.get("server_env", {})),

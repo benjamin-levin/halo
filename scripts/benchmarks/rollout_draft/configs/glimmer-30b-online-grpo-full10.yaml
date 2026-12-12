@@ -1,0 +1,52 @@
+# opt-meta full fine-tune: online GRPO on Muse Glimmer 30B, every weight trained, GSM8K, 8 GPUs (the vLLM server on GPU 0,
+# the trainer on GPUs 1-7 under FSDP2, launched with PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True as the family's
+# full recipes are). Derived from glimmer-30b-online-grpo-lora10.yaml without the LoRA keys, at lr 1e-6 (the full-FT
+# rate of our other tracks) and gradient_accumulation_steps 1: 4 completions per rank, 28 a step (7 prompts x 4),
+# up to 1024 tokens, max_steps 10. AdamW state for 30B is ~480 GB, ~69 GB a rank over 7 (one H200 holds 141).
+model_name_or_path: meta-models/Muse-Glimmer-30B
+model_revision: 1297fd7dfeac4598948a5d15886968435c81c2b7
+use_liger_kernel: false
+chat_template: jinja-templates/muse-glimmer/muse-glimmer-reasoning-effort.jinja
+force_chat_template: true
+use_peft: false
+dataset: openai/gsm8k:main@train
+test_size: 0.01
+prompt_field: question
+system_prompt: "Solve the problem step by step and put your final numeric answer in \\boxed{}."
+rewards:
+  - source: accuracy
+beta: 0.0
+num_iterations: 1
+epsilon: 0.2
+scale_rewards: group
+num_generations: 4
+temperature: 1.0
+loss_type: grpo
+use_chunked_grpo_logprobs: true
+per_device_train_batch_size: 4
+per_device_eval_batch_size: 4
+gradient_accumulation_steps: 1
+gradient_checkpointing: true
+gradient_checkpointing_kwargs:
+  use_reentrant: false
+learning_rate: 1.0e-06
+max_prompt_length: 256
+max_completion_length: 1024
+use_vllm: true
+vllm_mode: server
+vllm_server_host: 127.0.0.1
+
+# --- RL protocol, as in the kit's rl configs ---
+max_steps: 10
+lr_scheduler_type: constant
+warmup_steps: 0
+seed: 42
+data_seed: 42
+eval_strategy: "no"
+eval_on_start: false
+save_strategy: "no"
+logging_steps: 1
+logging_first_step: true
+report_to: [tensorboard]
+log_phase_times: true
+vllm_importance_sampling_correction: true

@@ -392,6 +392,23 @@ SETTINGS["glimmer_headline2"] = {**_GLM, "steps": 10, "rounds": 3, "arms": ("pla
 SETTINGS["glimmer_sync"] = {**SETTINGS["glimmer_headline2"], "arms": ("plain", "dflash_sync"),
                             "sequence": tuple((a, r) for r in range(1, 4) for a in ("plain", "dflash_sync")),
                             "judge_pairs": (("plain", "dflash_sync"),)}
+# opt-meta full fine-tune (HF Jobs h200x8: GPU 0 the vLLM server, GPUs 1-7 the FSDP2 trainer). Same arms as the LoRA
+# headline on the full config; expandable segments on both sides (the family's full recipes launch with it).
+GLIMMER_FULL_CONFIG = f"{_CFGS}/glimmer-30b-online-grpo-full10.yaml"
+_GALLOC = {"PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True"}
+GLIMMER_FULL_SPECS = {
+    "plain": {**GLIMMER_ARM_SPECS["plain"], "env": _GALLOC},
+    "dflash_async": {**GLIMMER_ARM_SPECS["dflash_async"], "env": {**_GALLOC, "HALO_MEM_LOG": "1"}},
+}
+_GLMFULL = {**_GLM, "entry_config": GLIMMER_FULL_CONFIG, "arm_specs": GLIMMER_FULL_SPECS, "policy_lr": 1e-6,
+            "trainer_gpus": 7, "overhead_s": 480, "step_s": 30.0}
+# Head arm first in each round, so an out-of-memory shows in the first launch (~6 min) and stops the job early.
+SETTINGS["glimmer_fullsmoke"] = {**_GLMFULL, "steps": 4, "rounds": 1, "arms": ("dflash_async", "plain"),
+                                 "sequence": (("dflash_async", 1), ("plain", 1)), "max_steps_override": True,
+                                 "cap_min": 20, "judge_pairs": ()}
+SETTINGS["glimmer_fullheadline"] = {**_GLMFULL, "steps": 10, "rounds": 3, "arms": ("plain", "dflash_async"),
+                                    "sequence": tuple((a, r) for r in range(1, 4) for a in ("dflash_async", "plain")),
+                                    "cap_min": 45, "judge_pairs": (("plain", "dflash_async"),)}
 # opt-gemma (HF Jobs h200x2: GPU 0 the vLLM server, GPU 1 the LoRA trainer; hfjob_run.py). One config for every arm.
 GEMMA_CONFIG = f"{_CFGS}/gemma4-26b-a4b-online-grpo-lora12.yaml"
 GEMMA_ARM_SPECS = {
@@ -496,6 +513,90 @@ SETTINGS["gptoss_fullsmoke2"] = {**_GFULL, "arm_specs": GPTOSS_FULL_SPECS2, "ste
                                  "rounds": 1, "arms": ("async_f12", "plain", "async_f123", "async_f1"),
                                  "sequence": (("async_f12", 1), ("plain", 1), ("async_f123", 1), ("async_f1", 1)),
                                  "overhead_s": 240, "step_s": 8.0, "cold_min": 1, "cap_min": 26, "judge_pairs": ()}
+# opt-gemma full fine-tune (2026-12-12; no LoRA main row where a full config exists): the LoRA main's workload with every
+# weight trained (use_peft false, lr 1e-6) on 4x H200, GPU 0 the vLLM server, GPUs 1-3 three trainer ranks at EP1 +
+# FSDP2 ZeRO-3 with grouped GEMM (code-contests-full-ep1's layout), 24 completions a step. Same server flags and MTP
+# drafter as the LoRA settings (served frozen, k=3; no online draft training). Runs on Modal H200:4 (g2_poc.py,
+# G2_TARGET=gemma) or HF Jobs h200x4 (hf_jobs.sh FLAVOR=h200x4). Arms: plain (base tree untouched, plain server);
+# mtp_async (head tree, the MTP drafter + rollout_draft_prefetch at world 3). step_s / overhead_s are estimates until
+# the smoke measures them (LoRA on H200: server ready 95-260 s, launch 182-188 s warm head / 258-268 s plain; full FT
+# adds the 3-rank load and AdamW state, and 24 completions instead of 16).
+GEMMA_FULL_CONFIG = f"{_CFGS}/gemma4-26b-a4b-online-grpo-full12.yaml"
+GEMMA_FULL_SPECS = {
+    "plain": {"tree": "base", "draft": None, "server": None},
+    "mtp_async": {"tree": "head", "draft": f"{_CFGS}/gemma4-26b-a4b-online-draft-async.yaml", "server": "assistant"},
+}
+_GMFULL = {**SETTINGS["entry_long"], "entry_config": GEMMA_FULL_CONFIG, "arm_specs": GEMMA_FULL_SPECS,
+           "head": "assistant", "target": "gemma", "model": "google/gemma-4-26B-A4B-it",
+           "model_rev": "4d7ae4984b7db7de8f8457170b3f1a419ee76d52", "policy_lr": 1e-6, "server_max_len": 2048,
+           "server_graphs": GRAPHS, "push_every": 1, "trainer_gpus": 3, "modal_gpu": "H200", "modal_gpus": 4,
+           "persist_cache": None, "overhead_s": 330, "step_s": 13.0}
+# Smoke: the async arm first (it holds the most: the behaviour copy), HALO_MEM_LOG on it for per-step mem/* peaks, then
+# plain; 6 steps (--max_steps; steps 3-6 warm). Hard caps keep the worst case under $7: Modal 18 min ($6.79 at H200:4 +
+# 24 cores + 192 GiB), HF h200x4 21 min ($7.00, hf_jobs.sh). The time gate may skip plain inside the cap (Modal
+# especially); the async arm is the smoke's evidence (memory, no deadlock at world 3, the push accepted).
+GEMMA_FULL_SMOKE_SPECS = {**GEMMA_FULL_SPECS,
+                          "mtp_async": {**GEMMA_FULL_SPECS["mtp_async"], "env": {"HALO_MEM_LOG": "1"}}}
+SETTINGS["gemma_fullsmoke"] = {**_GMFULL, "arm_specs": GEMMA_FULL_SMOKE_SPECS, "steps": 6, "max_steps_override": True,
+                               "rounds": 1, "arms": ("mtp_async", "plain"),
+                               "sequence": (("mtp_async", 1), ("plain", 1)), "cold_min": 2, "overhead_s": 300,
+                               "step_s": 12.0, "cap_min": 18, "hf_cap_min": 21, "judge_pairs": ()}
+# Headline: the config's own 12 steps, 3 launches a side ABAB, plain first, judged on steps 3-12 by the base tree's
+# rl_metrics (--gpus 4) + judge. Worst case over $10 on either platform: needs Ben's OK.
+SETTINGS["gemma_fullheadline"] = {**_GMFULL, "steps": 12, "rounds": 3, "arms": ("plain", "mtp_async"),
+                                  "sequence": tuple((a, r) for r in range(1, 4) for a in ("plain", "mtp_async")),
+                                  "overhead_s": 300, "step_s": 12.0, "cap_min": 55, "hf_cap_min": 55,
+                                  "judge_pairs": (("plain", "mtp_async"),)}
+# opt-gemma draft depth by batch size (2026-12-12): vLLM 0.32's num_speculative_tokens_per_batch_size from the 1x H200
+# calibration (g2_poc.py::autotune_gemma -> scripts/benchmarks/rollout_draft/calibrate_draft_depth.py: per-position
+# acceptance of the MTP drafter on the full12 rollouts, step cost per batch bucket and depth, k*(B) = argmax tokens/s),
+# read from its output file, never written by hand. The head-side server only also gets the H200-tuned fused-MoE tile
+# configs (VLLM_TUNED_CONFIG_FOLDER, E=128,N=704; vLLM ships none for this shape) and CUDA graphs for every depth's verify
+# shape (the calibration's capture sizes, max_num_seqs 32 >= the 24 completions a full12 step holds, 16 for LoRA).
+GEMMA_DEPTH_FILE = "scripts/benchmarks/rollout_draft/draft_depth/gemma4-26b-a4b-h200.json"
+GEMMA_MOE_CONFIGS = "scripts/benchmarks/rollout_draft/moe_configs/gemma4-26b-a4b"
+GEMMA_AUTO_DRAFT = f"{_CFGS}/gemma4-26b-a4b-online-draft-async-auto.yaml"
+
+
+def _gemma_depth() -> dict | None:
+    here = os.path.dirname(os.path.abspath(__file__))
+    for root in (WORKSPACE, os.path.normpath(os.path.join(here, "..", "..", ".."))):
+        path = os.path.join(root, GEMMA_DEPTH_FILE)
+        if os.path.exists(path):
+            with open(path) as f:
+                return json.load(f)["result"]
+    return None
+
+
+GEMMA_DEPTH = _gemma_depth()
+if GEMMA_DEPTH is not None:
+    GEMMA_AUTO_ARM = {
+        "tree": "head", "draft": GEMMA_AUTO_DRAFT, "server": "assistant",
+        "spec_extra": {"num_speculative_tokens": GEMMA_DEPTH["num_speculative_tokens"],
+                       "num_speculative_tokens_per_batch_size": GEMMA_DEPTH["num_speculative_tokens_per_batch_size"]},
+        "server_env": {"VLLM_TUNED_CONFIG_FOLDER": f"{WORKSPACE}/{GEMMA_MOE_CONFIGS}"},
+        "server_graphs": {"max_num_seqs": GEMMA_DEPTH["max_num_seqs"],
+                          "sizes": tuple(GEMMA_DEPTH["cudagraph_capture_sizes"])},
+    }
+    # gemma_fullauto: the base commit (plain) vs the calibrated schedule + tuned MoE + this tree's pipelined weight push,
+    # 3 interleaved launches a side, judged with plain as base (a new headline). gemma_auto: fixed k=3 vs the schedule. Full FT (Modal H200:4 or HF h200x4) and the LoRA main (HF h200x2).
+    SETTINGS["gemma_fullauto"] = {
+        **SETTINGS["gemma_fullheadline"], "arm_specs": {**GEMMA_FULL_SPECS, "mtp_async_auto": GEMMA_AUTO_ARM},
+        "arms": ("plain", "mtp_async_auto"),
+        "sequence": tuple((a, r) for r in range(1, 4) for a in ("plain", "mtp_async_auto")),
+        "overhead_s": 240, "cap_min": 40, "hf_cap_min": 40, "judge_pairs": (("plain", "mtp_async_auto"),)}
+    GEMMA_AUTO_RATIO_ARM = {**GEMMA_AUTO_ARM, "draft": f"{_CFGS}/gemma4-26b-a4b-online-draft-auto-ratio.yaml"}
+    # gemma_fullratio: gemma_fullauto with the auto async ratio on the head arm (the reward fix), same judge pair.
+    SETTINGS["gemma_fullratio"] = {
+        **SETTINGS["gemma_fullauto"], "arm_specs": {**GEMMA_FULL_SPECS, "mtp_auto_ratio": GEMMA_AUTO_RATIO_ARM},
+        "arms": ("plain", "mtp_auto_ratio"),
+        "sequence": tuple((a, r) for r in range(1, 4) for a in ("plain", "mtp_auto_ratio")),
+        "judge_pairs": (("plain", "mtp_auto_ratio"),)}
+    SETTINGS["gemma_auto"] = {
+        **SETTINGS["gemma_headline"], "arm_specs": {**GEMMA_ARM_SPECS, "mtp_async_auto": GEMMA_AUTO_ARM},
+        "arms": ("mtp_async", "mtp_async_auto"),
+        "sequence": tuple((a, r) for r in range(1, 4) for a in ("mtp_async", "mtp_async_auto")),
+        "cap_min": 45, "judge_pairs": (("mtp_async", "mtp_async_auto"),)}
 COLD_MIN = 5  # container start, image from cache, model + head prefetch
 
 
@@ -667,10 +768,12 @@ def server_cmd(arm: str, head: str, root: str = WORKSPACE, max_len: int = 2048, 
     return [VLLM_ENV, "vllm", "serve", model, *db._process_args(cfg, None if arm == "plain" else draft_spec(head, spec_extra))]
 
 
-def plan_server(plan: dict) -> dict:
-    """server_cmd's model keywords for a plan (the setting's model, else the target's MODEL)."""
+def plan_server(plan: dict, arm_spec: dict | None = None) -> dict:
+    """server_cmd's model keywords for a plan (the setting's model, else the target's MODEL); an arm's own
+    ``server_graphs`` (a batch-size draft schedule needs graphs for each depth's query length) wins."""
+    graphs = (arm_spec or {}).get("server_graphs", plan.get("server_graphs"))
     return {"model": plan.get("model", MODEL), "model_rev": plan.get("model_rev", MODEL_REV),
-            "extra": tuple(plan.get("server_extra", ())), "graphs": plan.get("server_graphs")}
+            "extra": tuple(plan.get("server_extra", ())), "graphs": graphs}
 
 
 def trainer_cmd(arm: str, head: str, draft_lr: float, run_dir: str, config: str = CONFIG) -> list[str]:

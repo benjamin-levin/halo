@@ -1,10 +1,11 @@
 #!/bin/bash
-# The HF Jobs targets (opt-gpt-oss, opt-meta, opt-gemma, opt-mistral full) on h200x2 ($10/h): stage this checkout (head) + the base
-# commit's tree, CPU gates in local Docker, submit one job with a hard timeout. Worst case = timeout x $10/h.
+# The HF Jobs targets (opt-gpt-oss, opt-meta, opt-gemma, opt-mistral full) on h200x2 ($10/h; opt-gemma full on h200x4,
+# $20/h): stage this checkout (head) + the base commit's tree, CPU gates in local Docker, submit one job with a hard
+# timeout. Worst case = timeout x the flavor's rate, printed; over $10 it needs OVER10=1 (Ben's OK).
 #   bash research/g2-poc/hf_jobs.sh <target> <stage>      DRY=1 stops before submitting
 #   gptoss:  smoke | headline | ablation
 #   glimmer: smoke | headline | ablation | headline2 | sync
-#   gemma:   smoke | headline | sync | delta | adaptive
+#   gemma:   smoke | headline | sync | delta | adaptive | auto | fullsmoke | fullheadline | fullauto | fullratio   (full*: h200x4)
 #   ministral: fullsmoke | fullheadline | fullsync | fullratio   (the full fine-tune; its LoRA settings run on Modal)
 # The setting is <target>_<stage> in kit/e2e_common.py; the track's config files must be in this checkout.
 set -u
@@ -16,6 +17,8 @@ BASE_COMMIT=db5cca3f2f529557a50dc9c76d116469dfbbdb32
 IMG=public.ecr.aws/whitecircle/halo:hopper-1.3.0
 SETTING=${TARGET}_${STAGE_NAME}
 MAXCAP=55
+FLAVOR=h200x2  # the flavor and its $/h (HF Jobs list price, research FULL_FT_PLAN.md section 3)
+RATE=10
 AUDIT=1  # gptoss and glimmer: a paid headline/ablation waits for the audit marker, as before
 case $TARGET/$STAGE_NAME in
   gptoss/smoke) DEF=25 ;;
@@ -23,16 +26,31 @@ case $TARGET/$STAGE_NAME in
   glimmer/smoke) DEF=30 ;;
   glimmer/headline|glimmer/ablation) DEF=55 ;;
   glimmer/headline2|glimmer/sync) DEF=59; MAXCAP=59 ;;
+  glimmer/fullsmoke) DEF=20; FLAVOR=h200x8; RATE=40 ;;
+  glimmer/fullheadline) DEF=45; FLAVOR=h200x8; RATE=40 ;;
   gemma/smoke) DEF=30; AUDIT=0 ;;
   gemma/headline|gemma/sync) DEF=55; AUDIT=0 ;;
   gemma/delta) DEF=14; AUDIT=0 ;;
-  gemma/adaptive) DEF=45; AUDIT=0 ;;
+  gemma/adaptive|gemma/auto) DEF=45; AUDIT=0 ;;
+  gemma/fullsmoke) DEF=21; AUDIT=0; FLAVOR=h200x4; RATE=20 ;;
+  gemma/fullheadline) DEF=55; AUDIT=0; FLAVOR=h200x4; RATE=20 ;;
+  gemma/fullauto) DEF=40; AUDIT=0; FLAVOR=h200x4; RATE=20 ;;
+  gemma/fullratio) DEF=40; AUDIT=0; FLAVOR=h200x4; RATE=20 ;;
   ministral/fullsmoke) DEF=15; AUDIT=0 ;;
   ministral/fullheadline|ministral/fullsync|ministral/fullratio) DEF=55; AUDIT=0 ;;
   *) echo "unknown target/stage: $TARGET/$STAGE_NAME"; exit 1 ;;
 esac
-[ "$TARGET" = glimmer ] && MAXCAP=59
+[ "$TARGET" = glimmer ] && [ "$RATE" = 10 ] && MAXCAP=59
 CAP=${CAP:-$DEF}
+WORST=$(awk -v c="$CAP" -v r="$RATE" 'BEGIN { printf "%.2f", c * r / 60 }')
+echo "COST: $SETTING on $FLAVOR at \$$RATE/h, hard timeout ${CAP}m -> worst case \$$WORST"
+[ "$CAP" -le 60 ] || { echo "cap over 60 min: refused"; exit 1; }
+if [ "$RATE" != 10 ]; then  # h200x2's table keeps every cap at or under $10 (glimmer's 59 min: $9.83)
+  MAXCAP=$(( 600 / RATE ))
+  [ "$CAP" -le "$MAXCAP" ] || [ "${OVER10:-0}" = 1 ] || {
+    echo "worst case \$$WORST is over \$10 (cap ${CAP}m > ${MAXCAP}m on $FLAVOR): set OVER10=1 only with Ben's OK"; exit 1; }
+  MAXCAP=60
+fi
 [ "$CAP" -le "$MAXCAP" ] || { echo "cap over $MAXCAP min (\$10 at h200x2)"; exit 1; }
 git -C "$ROOT" diff --quiet HEAD -- . || { echo "uncommitted changes: commit first"; exit 1; }
 git -C "$ROOT" merge-base --is-ancestor cc9490af HEAD || { echo "prefetch fix (cc9490af) not merged"; exit 1; }
@@ -58,7 +76,7 @@ st = ec.SETTINGS['$SETTING']
 assert os.path.exists('/tree/' + st['entry_config']), st['entry_config']
 for a, sp in st['arm_specs'].items():
     cmd = ec.server_cmd('plain' if not sp['server'] else a, sp['server'] or st['head'], max_len=st.get('server_max_len', 2048),
-                        **ec.plan_server(st), spec_extra=sp.get('spec_extra'))
+                        **ec.plan_server(st, sp), spec_extra=sp.get('spec_extra'))
     assert cmd[3] == st.get('model', ec.MODEL), cmd[:4]
     assert not sp['draft'] or os.path.exists('/tree/' + sp['draft']), sp['draft']
 print('GATE_OK', ec.setting_sequence(st), ec.timeout_s(st) // 60)
@@ -83,13 +101,19 @@ p.parse_dict(v)
 print('BASE_KEYS_OK', cfg.rsplit('/', 1)[1])
 " </dev/null 2>&1 | tail -2 | tee "$G"
 grep -q BASE_KEYS_OK "$G" || { echo "base-key gate FAILED: not submitting"; exit 1; }
-echo "PLAN: $SETTING on h200x2, image $IMG, hard timeout ${CAP}m -> worst case \$$(( CAP * 10 / 60 )).$(( (CAP * 10 % 60) * 10 / 60 ))"
+# gate (opt-gemma full): every arm's launch line through its own tree's parser, the base's keys, the sync and prefetch
+# refusals for the resolved args, batch % 3, and the server + trainer commands (kit/gemma_full_gate.sh)
+case $TARGET/$STAGE_NAME in gemma/full*)
+  timeout 1500 bash "$ROOT/research/g2-poc/kit/gemma_full_gate.sh" "$ST/tree/head" "$ST/tree/base" "$SETTING" </dev/null 2>&1 | tail -4 | tee "$G"
+  grep -q GEMMA_FULL_GATE_OK "$G" || { echo "gemma full gate FAILED: not submitting"; exit 1; } ;;
+esac
+echo "PLAN: $SETTING on $FLAVOR, image $IMG, hard timeout ${CAP}m -> worst case \$$WORST"
 [ "${DRY:-0}" = 1 ] && { echo "DRY=1: gates passed, not submitted"; exit 0; }
 # Our own runs only: G2_CACHE_BUCKET=<user>/<bucket> mounts a read-write HF bucket as the vLLM/Triton compile cache, so a
 # repeat job skips torch.compile (the judges' rerun is cold). Unset: a cold cache in /tmp, as before.
 CACHE_ARGS=()
 [ -n "${G2_CACHE_BUCKET:-}" ] && CACHE_ARGS=(-v "hf://buckets/$G2_CACHE_BUCKET:/pcache" -e G2_CACHE_ROOT=/pcache/vllm-cache)
-out=$($HF jobs run --detach --flavor h200x2 --timeout ${CAP}m --name $TARGET-$STAGE_NAME -v "$ST/up:/repo:ro" "${CACHE_ARGS[@]}" $IMG \
+out=$($HF jobs run --detach --flavor $FLAVOR --timeout ${CAP}m --name $TARGET-$STAGE_NAME -v "$ST/up:/repo:ro" "${CACHE_ARGS[@]}" $IMG \
   bash -c "mkdir -p /work/head && tar -xzf /repo/head.tgz -C /work/head && python3 -u /work/head/research/g2-poc/hfjob_run.py $SETTING $CAP" 2>&1 | grep -viE 'token|secret' | tail -5)
 id=$(echo "$out" | grep -oE '[0-9a-f]{24}' | head -1)
 [ -n "$id" ] || { echo "submit failed: $out"; exit 1; }
