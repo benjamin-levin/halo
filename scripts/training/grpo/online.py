@@ -310,6 +310,7 @@ def main():
         online_draft=OnlineDraft(model, args) if args.rollout_draft_online else None,
         prefetch=args.rollout_draft_prefetch,
         prefetch_offload=args.rollout_draft_prefetch_offload,
+        prefetch_async_ratio=args.rollout_draft_async_ratio,
         **args.build_sdpg_kwargs(),
     )
     trainer.export_processing_class = export_processor
