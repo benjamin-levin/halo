@@ -1,0 +1,10 @@
+# opt-gpt-oss full fine-tune fallback (frozen draft, async): the public EAGLE-3 head of gpt-oss-20b served 3 tokens deep
+# and never trained or pushed (no 2-rank draft gradient path), with one-step rollout prefetch. Read through
+# HALO_ROLLOUT_DRAFT beside the official gpt-oss-20b-online-grpo-ep2 config. The server drafts with the same head:
+#   --speculative-config '{"method": "eagle3", "model": "zhuyksir/EAGLE3-gpt-oss-20b-bf16",
+#     "revision": "0f48def8c7b633b5459745c4b11581bcdd8a4b51", "num_speculative_tokens": 3}'
+rollout_draft_method: eagle3
+rollout_draft_model: zhuyksir/EAGLE3-gpt-oss-20b-bf16
+rollout_draft_revision: 0f48def8c7b633b5459745c4b11581bcdd8a4b51
+rollout_draft_tokens: 3
+rollout_draft_prefetch: true

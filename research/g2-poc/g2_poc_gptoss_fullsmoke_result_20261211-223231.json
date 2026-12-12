@@ -1,0 +1,1788 @@
+{
+ "plan": {
+  "setting": "gptoss_fullsmoke",
+  "policy_lr": 1e-06,
+  "steps": 5,
+  "rounds": 1,
+  "arms": [
+   "online_async",
+   "plain"
+  ],
+  "data": {},
+  "entry": true,
+  "push_every": 2,
+  "step_s": 12.0,
+  "cap_min": 26,
+  "entry_config": "scripts/benchmarks/reference/configs/gpt-oss-20b-online-grpo-ep2.yaml",
+  "entry_draft": "scripts/benchmarks/rollout_draft/configs/qwen3-4b-online-draft-long.yaml",
+  "server_max_len": 2048,
+  "overhead_s": 330,
+  "arm_specs": {
+   "plain": {
+    "tree": "base",
+    "draft": null,
+    "server": null
+   },
+   "online_async": {
+    "tree": "head",
+    "draft": "scripts/benchmarks/rollout_draft/configs/gptoss-20b-online-draft-async.yaml",
+    "server": "zhuyksir"
+   },
+   "frozen_public_async": {
+    "tree": "head",
+    "draft": "scripts/benchmarks/rollout_draft/configs/gptoss-20b-frozen-draft-async.yaml",
+    "server": "zhuyksir"
+   }
+  },
+  "head": "zhuyksir",
+  "model": "unsloth/gpt-oss-20b-BF16",
+  "model_rev": "cc89b3e7fd423253264883a80a4fa5abc619649f",
+  "server_graphs": {
+   "max_num_seqs": null,
+   "sizes": [
+    1,
+    2,
+    4,
+    8,
+    16,
+    24,
+    32,
+    40,
+    48,
+    56,
+    64,
+    128,
+    256,
+    512
+   ]
+  },
+  "trainer_gpus": 2,
+  "trainer_extra": [
+   "--attn_implementation=flex_attention"
+  ],
+  "modal_gpu": "H200",
+  "persist_cache": "shared",
+  "persist_cache_key": "gptoss-full-v1",
+  "max_steps_override": true,
+  "sequence": [
+   [
+    "online_async",
+    1
+   ],
+   [
+    "plain",
+    1
+   ]
+  ],
+  "judge_pairs": [],
+  "draft_lr": 1e-05,
+  "draft": {
+   "method": "eagle3",
+   "model": "zhuyksir/EAGLE3-gpt-oss-20b-bf16",
+   "num_speculative_tokens": 3,
+   "revision": "0f48def8c7b633b5459745c4b11581bcdd8a4b51"
+  }
+ },
+ "dir": "/cache/g2_poc/gptoss_fullsmoke-20261212-032435",
+ "runs": {
+  "online_async-r1": {
+   "arm": "online_async",
+   "tree": "/workspace",
+   "env": {
+    "HALO_ROLLOUT_DRAFT": "scripts/benchmarks/rollout_draft/configs/gptoss-20b-online-draft-async.yaml"
+   },
+   "server_cmd": "/opt/halo/vllm_env.sh vllm serve unsloth/gpt-oss-20b-BF16 --port 8000 --dtype auto --weight-transfer-config '{\"backend\": \"nccl\"}' --moe-backend triton --return-tokens-as-token-ids --logprobs-mode processed_logprobs --no-enable-prefix-caching --gpu-memory-utilization 0.85 --max-model-len 2048 --cudagraph-capture-sizes 1 2 4 8 16 24 32 40 48 56 64 128 256 512 --revision cc89b3e7fd423253264883a80a4fa5abc619649f --speculative-config '{\"method\": \"eagle3\", \"model\": \"zhuyksir/EAGLE3-gpt-oss-20b-bf16\", \"num_speculative_tokens\": 3, \"revision\": \"0f48def8c7b633b5459745c4b11581bcdd8a4b51\"}'",
+   "trainer_cmd": "torchrun --standalone --nproc_per_node=2 scripts/training/grpo/online.py scripts/benchmarks/reference/configs/gpt-oss-20b-online-grpo-ep2.yaml --output_dir=/cache/g2_poc/gptoss_fullsmoke-20261212-032435/online_async-r1/run --vllm_server_timeout=900 --attn_implementation=flex_attention --max_steps=5",
+   "cache_dir": "/cache/vllm-cache/gptoss-full-v1",
+   "trainer_started_s": 0.0,
+   "server_ready_s": 160.1,
+   "trainer_rc": 0,
+   "trainer_s": 121.3,
+   "trainer_wall_s": 281.4,
+   "startup": {
+    "torch_compile_s": [
+     16.35,
+     5.58
+    ],
+    "weights_s": [
+     23.089727
+    ],
+    "init_engine_s": [
+     59.37
+    ],
+    "compile_cache_hits": 0,
+    "graph_capture_s": [
+     7,
+     4
+    ],
+    "graph_sizes": [
+     "14"
+    ]
+   },
+   "routes": {
+    "/init_weight_transfer_engine": {
+     "200": 1
+    },
+    "/start_weight_update": {
+     "200": 5
+    },
+    "/update_weights": {
+     "200": 263
+    },
+    "/finish_weight_update": {
+     "200": 8
+    },
+    "/resume": {
+     "200": 8
+    },
+    "/start_draft_weight_update": {
+     "200": 3
+    }
+   },
+   "server_errors": [
+    "[2026-12-12 03:27:30] modal:682:682 [0] ncclResult_t nccl_ofi_gin_init(void**, uint64_t, ncclDebugLogger_t):52 NCCL WARN NET/OFI GIN only supports RDMA transport protocol.",
+    "[2026-12-12 03:27:30] modal:682:682 [0] ncclResult_t nccl_ofi_gin_init(void**, uint64_t, ncclDebugLogger_t):45 NCCL WARN NET/OFI gin: OFI NET plugin has not been initialized. GIN requires the OFI NET plugin to be active.",
+    "[2026-12-12 03:27:30] modal:682:682 [0] ncclResult_t nccl_ofi_gin_init(void**, uint64_t, ncclDebugLogger_t):52 NCCL WARN NET/OFI GIN only supports RDMA transport protocol.",
+    "ERROR:    Traceback (most recent call last):",
+    "Traceback (most recent call last):",
+    "Traceback (most recent call last):",
+    "Traceback (most recent call last):",
+    "Traceback (most recent call last):"
+   ],
+   "nccl_transport": [
+    "BalancingBiasCallback)",
+    "BalancingBiasCallback.",
+    "P2P/CUMEM",
+    "prompt)"
+   ],
+   "acceptance": [
+    {
+     "policy_version": 1,
+     "acceptance_length": 2.051069402007857,
+     "per_position": [
+      0.5447402880838061,
+      0.3116542994325622,
+      0.19467481449148843
+     ],
+     "draft_acceptance_rate": 0.35035646733595227,
+     "drafts": 2291.0
+    },
+    {
+     "policy_version": 2,
+     "acceptance_length": 1.7800574476815756,
+     "per_position": [
+      0.43619203939269596,
+      0.22076323348379154,
+      0.12310217480508823
+     ],
+     "draft_acceptance_rate": 0.2600191492271919,
+     "drafts": 2437.0
+    },
+    {
+     "policy_version": 3,
+     "acceptance_length": 2.0404386566141195,
+     "per_position": [
+      0.5565455791638109,
+      0.3111720356408499,
+      0.17272104180945852
+     ],
+     "draft_acceptance_rate": 0.34681288553803974,
+     "drafts": 1459.0
+    },
+    {
+     "policy_version": 4,
+     "acceptance_length": 2.0214909335124247,
+     "per_position": [
+      0.5439892545332438,
+      0.30423102753525855,
+      0.1732706514439221
+     ],
+     "draft_acceptance_rate": 0.3404969778374748,
+     "drafts": 1489.0
+    },
+    {
+     "policy_version": 5,
+     "acceptance_length": 2.091554853985793,
+     "per_position": [
+      0.5217048145224941,
+      0.35043409629044986,
+      0.21941594317284924
+     ],
+     "draft_acceptance_rate": 0.3638516179952644,
+     "drafts": 1267.0
+    }
+   ],
+   "trainer_tail": "    \u2502          \u2502           \u2502 \u2502\n\u2502 \u2502                         \u2502 dollars.assistantfinal\u2026 \u2502          \u2502           \u2502 \u2502\n\u2502 \u2502 # Valid channels:       \u2502 cost per bar is         \u2502          \u2502           \u2502 \u2502\n\u2502 \u2502 analysis, commentary,   \u2502 \\(1.5\\text{ lb}\\times   \u2502          \u2502           \u2502 \u2502\n\u2502 \u2502 final. Channel must be  \u2502 \\$0.50/\\text{lb}=       \u2502          \u2502           \u2502 \u2502\n\u2502 \u2502 included for every      \u2502 \\$0.75\\).               \u2502          \u2502           \u2502 \u2502\n\u2502 \u2502 message.                \u2502 For 20 bars, the total  \u2502          \u2502           \u2502 \u2502\n\u2502 \u2502 Calls to these tools    \u2502 expenditure is          \u2502          \u2502           \u2502 \u2502\n\u2502 \u2502 must go to the          \u2502 \\(20 \\times \\$0.75 =    \u2502          \u2502           \u2502 \u2502\n\u2502 \u2502 commentary channel:     \u2502 \\$15\\).                 \u2502          \u2502           \u2502 \u2502\n\u2502 \u2502 'functions'.developer#  \u2502                         \u2502          \u2502           \u2502 \u2502\n\u2502 \u2502 Instructions            \u2502 Therefore John spent    \u2502          \u2502           \u2502 \u2502\n\u2502 \u2502                         \u2502                         \u2502          \u2502           \u2502 \u2502\n\u2502 \u2502 Solve the problem step  \u2502 \\[                      \u2502          \u2502           \u2502 \u2502\n\u2502 \u2502 by step and put your    \u2502 \\boxed{15}              \u2502          \u2502           \u2502 \u2502\n\u2502 \u2502 final numeric answer in \u2502 \\] dollars.             \u2502          \u2502           \u2502 \u2502\n\u2502 \u2502 \\boxed{}.userJohn buys  \u2502                         \u2502          \u2502           \u2502 \u2502\n\u2502 \u2502 20 bars of soap each    \u2502                         \u2502          \u2502           \u2502 \u2502\n\u2502 \u2502 weighing 1.5 pounds for \u2502                         \u2502          \u2502           \u2502 \u2502\n\u2502 \u2502 $.5 per pound.  How     \u2502                         \u2502          \u2502           \u2502 \u2502\n\u2502 \u2502 much money did he spend \u2502                         \u2502          \u2502           \u2502 \u2502\n\u2502 \u2502 on soap?assistant       \u2502                         \u2502          \u2502           \u2502 \u2502\n\u2502 \u2514\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2534\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2534\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2534\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2518 \u2502\n\u2570\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u256f\n[INFO|trainer.py:2003] 2026-12-12 03:29:21,180 >> \n\nTraining completed. Do not forget to share your model on huggingface.co/models =)\n\n\n\n                                             \n{'train_runtime': '109.1', 'train_samples_per_second': '0.367', 'train_steps_per_second': '0.046', 'train_loss': '0', 'parallelism/dp_size': 2, 'parallelism/ep_size': 2, 'parallelism/num_ep_groups': 1, 'epoch': '0.001354'}\n\n100%|\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588| 5/5 [01:49<00:00, 13.27s/it]\n100%|\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588| 5/5 [01:49<00:00, 21.82s/it]\n12/12/2026 03:29:21 - INFO - halo.trainers.distributed_trainer - \u2713 Released 24 DeepEP layers, freed 0 buffers\n12/12/2026 03:29:21 - INFO - halo.entrypoints.script - RLVR Online GRPO training completed successfully!\nmodal:310:310 [1] NCCL INFO Unloading plugin libnccl-net.so\nmodal:309:309 [0] NCCL INFO ncclOsSocketProgressOpt: abort called\nmodal:309:2108 [0] NCCL INFO ncclOsSocketProgressOpt: abort called\nmodal:309:2108 [0] NCCL INFO misc/socket.cc:707 (ncclSocketTryRecv) -> 3\nmodal:309:309 [0] NCCL INFO ncclOsSocketProgressOpt: abort called\nmodal:309:309 [0] NCCL INFO Unloading plugin libnccl-net.so\n",
+   "parity_probe_nats": 0.001,
+   "delta_audit": [],
+   "rl_metrics_rc": 0,
+   "rl_metrics_out": "[rl_metrics] RESULT {\"samples_per_second_per_gpu\": 0.3018810616885476, \"seconds_per_sync\": 0.946884274482727, \"reward_window_mean\": 0.6666666666666666}\n",
+   "rl_metrics": {
+    "method": "grpo-online",
+    "num_steps": 5,
+    "measured_from_step": 3,
+    "step_wall_s": [
+     null,
+     13.134265422821045,
+     18.945584774017334,
+     4.046935796737671,
+     3.5079824924468994
+    ],
+    "samples_per_step": 8,
+    "steady_wall_s": 26.500503063201904,
+    "steady_samples": 24,
+    "cluster_samples_per_second": 0.9056431850656429,
+    "samples_per_second_per_gpu": 0.3018810616885476,
+    "gpus": 3,
+    "rewards": [
+     1.0,
+     1.0,
+     0.5,
+     1.0,
+     0.5
+    ],
+    "reward_window_mean": 0.6666666666666666,
+    "gap_key": "sampling/sampling_logp_difference/mean",
+    "logprob_gaps": [
+     0.01674528792500496,
+     0.020928874611854553,
+     0.020901676267385483,
+     0.019013531506061554,
+     0.018236221745610237
+    ],
+    "logprob_gap_window_mean": 0.019383809839685757,
+    "length_key": "completions/mean_length",
+    "generation_lengths": [
+     325.125,
+     264.25,
+     543.125,
+     373.125,
+     377.25
+    ],
+    "generation_length_window_mean": 431.1666666666667,
+    "sync_s": [
+     1.8379709720611572,
+     0.8957300782203674,
+     0.946884274482727,
+     0.8467379212379456,
+     0.9773773550987244
+    ],
+    "first_sync_s": 1.8379709720611572,
+    "seconds_per_sync": 0.946884274482727,
+    "rollouts_per_step": [
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    "losses": [
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    "grad_norms": [
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    "training_args": {
+     "per_device_train_batch_size": 4,
+     "num_train_epochs": 3.0,
+     "max_steps": 5,
+     "learning_rate": 1e-06,
+     "lr_scheduler_type": "constant",
+     "lr_scheduler_kwargs": null,
+     "warmup_steps": 0,
+     "optim": "adamw_torch_fused",
+     "optim_args": null,
+     "weight_decay": 0.0,
+     "adam_beta1": 0.9,
+     "adam_beta2": 0.999,
+     "adam_epsilon": 1e-08,
+     "optim_target_modules": null,
+     "gradient_accumulation_steps": 1,
+     "average_tokens_across_devices": true,
+     "max_grad_norm": 1.0,
+     "label_smoothing_factor": 0.0,
+     "bf16": true,
+     "fp16": false,
+     "bf16_full_eval": false,
+     "fp16_full_eval": false,
+     "tf32": null,
+     "activation_checkpointing": false,
+     "activation_checkpointing_kwargs": {
+      "use_reentrant": true
+     },
+     "gradient_checkpointing": false,
+     "gradient_checkpointing_kwargs": {
+      "use_reentrant": true
+     },
+     "torch_compile": false,
+     "torch_compile_backend": null,
+     "torch_compile_mode": null,
+     "use_liger_kernel": false,
+     "liger_kernel_config": null,
+     "use_cache": false,
+     "neftune_noise_alpha": null,
+     "torch_empty_cache_steps": null,
+     "auto_find_batch_size": false,
+     "logging_strategy": "steps",
+     "logging_steps": 1,
+     "logging_first_step": true,
+     "log_on_each_node": true,
+     "logging_nan_inf_filter": false,
+     "include_num_input_tokens_seen": "no",
+     "log_level": "passive",
+     "log_level_replica": "warning",
+     "disable_tqdm": false,
+     "report_to": [
+      "tensorboard"
+     ],
+     "project": "huggingface",
+     "trackio_space_id": null,
+     "trackio_bucket_id": null,
+     "trackio_static_space_id": null,
+     "eval_strategy": "no",
+     "eval_steps": null,
+     "eval_delay": 0,
+     "per_device_eval_batch_size": 4,
+     "prediction_loss_only": false,
+     "eval_on_start": false,
+     "eval_do_concat_batches": true,
+     "eval_use_gather_object": false,
+     "eval_accumulation_steps": null,
+     "include_for_metrics": [],
+     "batch_eval_metrics": false,
+     "save_only_model": false,
+     "save_strategy": "no",
+     "save_steps": 500,
+     "save_on_each_node": false,
+     "save_total_limit": null,
+     "enable_jit_checkpoint": false,
+     "push_to_hub": false,
+     "hub_token": "<HUB_TOKEN>",
+     "hub_private_repo": null,
+     "hub_model_id": null,
+     "hub_strategy": "every_save",
+     "hub_always_push": false,
+     "hub_revision": null,
+     "load_best_model_at_end": false,
+     "metric_for_best_model": null,
+     "greater_is_better": null,
+     "ignore_data_skip": false,
+     "restore_callback_states_from_checkpoint": false,
+     "full_determinism": false,
+     "seed": 42,
+     "data_seed": 42,
+     "use_cpu": false,
+     "accelerator_config": {
+      "split_batches": false,
+      "dispatch_batches": null,
+      "even_batches": true,
+      "use_seedable_sampler": true,
+      "non_blocking": true,
+      "gradient_accumulation_kwargs": null
+     },
+     "parallelism_config": null,
+     "dataloader_drop_last": false,
+     "dataloader_num_workers": 0,
+     "dataloader_pin_memory": true,
+     "dataloader_persistent_workers": false,
+     "dataloader_prefetch_factor": null,
+     "dataloader_multiprocessing_context": null,
+     "dataloader_in_order": true,
+     "remove_unused_columns": false,
+     "label_names": null,
+     "train_sampling_strategy": "random",
+     "length_column_name": "length",
+     "ddp_find_unused_parameters": null,
+     "ddp_bucket_cap_mb": null,
+     "ddp_broadcast_buffers": null,
+     "ddp_static_graph": null,
+     "ddp_backend": null,
+     "ddp_timeout": 1800,
+     "fsdp": "",
+     "fsdp_config": null,
+     "deepspeed": null,
+     "debug": [],
+     "skip_memory_metrics": true,
+     "do_train": false,
+     "do_eval": false,
+     "do_predict": false,
+     "resume_from_checkpoint": null,
+     "local_rank": -1,
+     "model_init_kwargs": null,
+     "trust_remote_code": false,
+     "router_aux_loss_coef": 0.0,
+     "disable_dropout": true,
+     "cast_lm_head_to_fp32": false,
+     "num_generations": 4,
+     "num_generations_eval": null,
+     "max_completion_length": 1024,
+     "ds3_gather_for_generation": true,
+     "shuffle_dataset": true,
+     "pad_to_multiple_of": null,
+     "generation_batch_size": 8,
+     "steps_per_generation": 1,
+     "temperature": 1.0,
+     "top_p": 1.0,
+     "top_k": 0,
+     "min_p": null,
+     "generation_kwargs": null,
+     "chat_template_kwargs": null,
+     "repetition_penalty": 1.0,
+     "cache_implementation": null,
+     "use_vllm": true,
+     "vllm_mode": "server",
+     "vllm_model_impl": "vllm",
+     "vllm_enable_sleep_mode": false,
+     "vllm_structured_outputs_regex": null,
+     "vllm_server_base_url": null,
+     "vllm_server_host": "127.0.0.1",
+     "vllm_server_port": 8000,
+     "vllm_server_timeout": 900.0,
+     "vllm_group_port": 51216,
+     "vllm_gpu_memory_utilization": 0.3,
+     "vllm_max_model_length": null,
+     "vllm_tensor_parallel_size": 1,
+     "beta": 0.0,
+     "num_iterations": 1,
+     "epsilon": 0.2,
+     "delta": null,
+     "epsilon_high": null,
+     "sapo_temperature_neg": 1.05,
+     "sapo_temperature_pos": 1.0,
+     "vespo_k_pos": 2.0,
+     "vespo_lambda_pos": 3.0,
+     "vespo_k_neg": 3.0,
+     "vespo_lambda_neg": 2.0,
+     "importance_sampling_level": "token",
+     "reward_weights": [
+      1.0
+     ],
+     "multi_objective_aggregation": "sum_then_normalize",
+     "scale_rewards": "group",
+     "loss_type": "grpo",
+     "mask_truncated_completions": false,
+     "sync_ref_model": false,
+     "ref_model_mixup_alpha": 0.6,
+     "ref_model_sync_steps": 512,
+     "top_entropy_quantile": 1.0,
+     "entropy_coef": 0.0,
+     "use_adaptive_entropy": false,
+     "entropy_coef_min": 0.0,
+     "entropy_coef_max": 1.0,
+     "entropy_coef_delta": 0.005,
+     "entropy_target": 0.2,
+     "max_tool_calling_iterations": null,
+     "vllm_importance_sampling_correction": true,
+     "vllm_importance_sampling_mode": "sequence_mask",
+     "vllm_importance_sampling_clip_max": 3.0,
+     "vllm_importance_sampling_clip_min": null,
+     "off_policy_mask_threshold": null,
+     "use_bias_correction_kl": true,
+     "log_completions": true,
+     "log_multimodal": true,
+     "num_completions_to_print": 2,
+     "log_unique_prompts": false,
+     "log_completions_hub_repo": null,
+     "use_transformers_continuous_batching": false,
+     "transformers_continuous_batching_config": null,
+     "use_transformers_paged": false,
+     "vllm_importance_sampling_cap": null
+    },
+    "load_seconds": 15.476,
+    "load_method": "lazy_safetensors",
+    "parity_probe_nats": 0.001,
+    "config_sha256": "7b970cedeb9eef4e5b120f45f44fa06d4126a58253d0799c4539e66423d8f84a",
+    "halo_commit": null,
+    "kit_sha256": {
+     "scripts/benchmarks/reference/rl_metrics.py": "42f6de184b6e1bc6ca88806fdbfbe95035e30c7a191ad3b22b329425c3470f65"
+    }
+   },
+   "rl_metrics_file": "/cache/g2_poc/gptoss_fullsmoke-20261212-032435/online_async-r1/result.json",
+   "steps_logged": [
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "series": {
+    "completions/clipped_ratio": [
+     0.0,
+     0.0,
+     0.375,
+     0.0,
+     0.0
+    ],
+    "completions/max_length": [
+     451.0,
+     375.0,
+     1024.0,
+     743.0,
+     837.0
+    ],
+    "completions/max_terminated_length": [
+     451.0,
+     375.0,
+     633.0,
+     743.0,
+     837.0
+    ],
+    "completions/mean_length": [
+     325.125,
+     264.25,
+     543.125,
+     373.125,
+     377.25
+    ],
+    "completions/mean_terminated_length": [
+     325.125,
+     264.25,
+     254.60000610351562,
+     373.125,
+     377.25
+    ],
+    "completions/min_length": [
+     161.0,
+     116.0,
+     121.0,
+     139.0,
+     129.0
+    ],
+    "completions/min_terminated_length": [
+     161.0,
+     116.0,
+     121.0,
+     139.0,
+     129.0
+    ],
+    "draft/ce": [
+     null,
+     8.736466407775879,
+     8.252480506896973,
+     8.205121994018555,
+     7.566987991333008
+    ],
+    "draft/finish_s": [
+     null,
+     0.15147903561592102,
+     0.061429642140865326,
+     0.14405633509159088,
+     0.0955817848443985
+    ],
+    "draft/scored_positions": [
+     null,
+     3965.0,
+     3338.0,
+     5457.0,
+     4265.0
+    ],
+    "draft/top1": [
+     null,
+     0.43430012464523315,
+     0.44278010725975037,
+     0.43723657727241516,
+     0.46940210461616516
+    ],
+    "phase_time/build_max_s": [
+     0.10644396394491196,
+     0.014682892709970474,
+     0.0657825767993927,
+     0.17821060121059418,
+     0.027174120768904686
+    ],
+    "phase_time/build_s": [
+     0.10366535931825638,
+     0.014353885315358639,
+     0.04460753872990608,
+     0.10138419270515442,
+     0.024373197928071022
+    ],
+    "phase_time/log_emit_max_s": [
+     null,
+     0.07177236676216125,
+     0.04620484635233879,
+     0.0554669164121151,
+     0.04598548635840416
+    ],
+    "phase_time/log_emit_s": [
+     null,
+     0.07170901447534561,
+     0.046189382672309875,
+     0.05541911721229553,
+     0.045955054461956024
+    ],
+    "phase_time/loss_forward_max_s": [
+     5.338282585144043,
+     0.42523860931396484,
+     0.5776140689849854,
+     0.5211767554283142,
+     0.5385569930076599
+    ],
+    "phase_time/loss_forward_s": [
+     5.338278770446777,
+     0.42522549629211426,
+     0.5776028633117676,
+     0.5211482644081116,
+     0.5384870767593384
+    ],
+    "phase_time/micro_step_max_s": [
+     8.991010665893555,
+     1.5446650981903076,
+     6.172595977783203,
+     1.775583267211914,
+     0.9268250465393066
+    ],
+    "phase_time/micro_step_s": [
+     8.990891456604004,
+     1.5446196794509888,
+     6.172421932220459,
+     1.7755299806594849,
+     0.9267751574516296
+    ],
+    "phase_time/no_grad_max_s": [
+     48.07706832885742,
+     9.911413192749023,
+     11.008206367492676,
+     0.5561585426330566,
+     0.42465224862098694
+    ],
+    "phase_time/no_grad_s": [
+     48.070255279541016,
+     9.910717964172363,
+     10.986863136291504,
+     0.4793492257595062,
+     0.42189931869506836
+    ],
+    "phase_time/optimizer_max_s": [
+     0.4074055850505829,
+     0.04256569594144821,
+     0.04222659394145012,
+     0.04234681650996208,
+     0.042201247066259384
+    ],
+    "phase_time/optimizer_s": [
+     0.39498135447502136,
+     0.04231036826968193,
+     0.04217271879315376,
+     0.04223470389842987,
+     0.04215190187096596
+    ],
+    "phase_time/post_backward_finish_max_s": [
+     3.9168000512290746e-05,
+     3.8079999740148196e-06,
+     4.191999778413447e-06,
+     3.7440001960931113e-06,
+     3.167999921060982e-06
+    ],
+    "phase_time/post_backward_finish_s": [
+     2.1391999325715005e-05,
+     3.7120000797585817e-06,
+     3.952000042772852e-06,
+     3.487999947537901e-06,
+     3.0720000268047443e-06
+    ],
+    "phase_time/reduce_max_s": [
+     0.05637599900364876,
+     0.025779487565159798,
+     0.026556896045804024,
+     0.02544832043349743,
+     0.023728160187602043
+    ],
+    "phase_time/reduce_s": [
+     0.05595963075757027,
+     0.025773856788873672,
+     0.02645859308540821,
+     0.02544822357594967,
+     0.023726176470518112
+    ],
+    "phase_time/rollout_max_s": [
+     4.641997814178467,
+     0.19787895679473877,
+     0.09968671202659607,
+     0.1964293122291565,
+     0.5040329694747925
+    ],
+    "phase_time/rollout_s": [
+     4.612995624542236,
+     0.19780416786670685,
+     0.0995391309261322,
+     0.19630946218967438,
+     0.5039166808128357
+    ],
+    "phase_time/sync_max_s": [
+     1.8379709720611572,
+     0.8957300782203674,
+     0.946884274482727,
+     0.8467379212379456,
+     0.9773773550987244
+    ],
+    "phase_time/sync_s": [
+     1.83795166015625,
+     0.8955296874046326,
+     0.946812093257904,
+     0.846645176410675,
+     0.9773665070533752
+    ],
+    "phase_time/unaccounted_max_s": [
+     0.038327887654304504,
+     0.006290523335337639,
+     0.003886236110702157,
+     0.0031817492563277483,
+     0.0034412459935992956
+    ],
+    "phase_time/unaccounted_s": [
+     0.02221098728477955,
+     0.0059756506234407425,
+     0.003766617737710476,
+     0.0030661749187856913,
+     0.0033627867233008146
+    ],
+    "prefetch/drift_max": [
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    "prefetch/drift_mean": [
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    "prefetch/rollout_s": [
+     3.6529505252838135,
+     1.6282005310058594,
+     5.06332540512085,
+     5.416598796844482,
+     3.5458333492279053
+    ],
+    "prefetch/wait_s": [
+     3.653658628463745,
+     0.0008970570052042603,
+     0.0015293279429897666,
+     0.0012363949790596962,
+     0.3625829815864563
+    ],
+    "reward": [
+     1.0,
+     1.0,
+     0.5,
+     1.0,
+     0.5
+    ],
+    "sampling/importance_sampling_ratio/max": [
+     2.3956298828125,
+     2.0497758388519287,
+     2.941854953765869,
+     2.0478434562683105,
+     1.572539210319519
+    ],
+    "sampling/importance_sampling_ratio/mean": [
+     1.062455415725708,
+     1.112257480621338,
+     0.8610084652900696,
+     1.1421616077423096,
+     0.8662360310554504
+    ],
+    "sampling/importance_sampling_ratio/min": [
+     0.2460116446018219,
+     0.2572372853755951,
+     0.005692950449883938,
+     0.0,
+     0.09568476676940918
+    ],
+    "sampling/sampling_logp_difference/max": [
+     0.44142627716064453,
+     0.48090553283691406,
+     0.5161867141723633,
+     0.7661137580871582,
+     0.8021283149719238
+    ],
+    "sampling/sampling_logp_difference/mean": [
+     0.01674528792500496,
+     0.020928874611854553,
+     0.020901676267385483,
+     0.019013531506061554,
+     0.018236221745610237
+    ]
+   },
+   "step_log_times": [
+    1797046121.4969034,
+    1797046134.6311688,
+    1797046153.5767536,
+    1797046157.6236894,
+    1797046161.131672
+   ],
+   "samples_per_step": 8,
+   "wall_s": 283.3
+  },
+  "plain-r1": {
+   "arm": "plain",
+   "tree": "/base",
+   "env": {},
+   "server_cmd": "/opt/halo/vllm_env.sh vllm serve unsloth/gpt-oss-20b-BF16 --port 8000 --dtype auto --weight-transfer-config '{\"backend\": \"nccl\"}' --moe-backend triton --return-tokens-as-token-ids --logprobs-mode processed_logprobs --no-enable-prefix-caching --gpu-memory-utilization 0.85 --max-model-len 2048 --cudagraph-capture-sizes 1 2 4 8 16 24 32 40 48 56 64 128 256 512 --revision cc89b3e7fd423253264883a80a4fa5abc619649f",
+   "trainer_cmd": "torchrun --standalone --nproc_per_node=2 scripts/training/grpo/online.py scripts/benchmarks/reference/configs/gpt-oss-20b-online-grpo-ep2.yaml --output_dir=/cache/g2_poc/gptoss_fullsmoke-20261212-032435/plain-r1/run --vllm_server_timeout=900 --attn_implementation=flex_attention --max_steps=5",
+   "cache_dir": "/cache/vllm-cache/gptoss-full-v1",
+   "trainer_started_s": 0.0,
+   "server_ready_s": 80.0,
+   "trainer_rc": 0,
+   "trainer_s": 93.0,
+   "trainer_wall_s": 173.0,
+   "startup": {
+    "torch_compile_s": [
+     11.75
+    ],
+    "weights_s": [
+     17.003051
+    ],
+    "init_engine_s": [
+     24.97
+    ],
+    "compile_cache_hits": 0,
+    "graph_capture_s": [
+     3,
+     4
+    ],
+    "graph_sizes": [
+     "14"
+    ]
+   },
+   "routes": {
+    "/init_weight_transfer_engine": {
+     "200": 1
+    },
+    "/start_weight_update": {
+     "200": 5
+    },
+    "/update_weights": {
+     "200": 260
+    },
+    "/finish_weight_update": {
+     "200": 5
+    },
+    "/resume": {
+     "200": 5
+    }
+   },
+   "server_errors": [
+    "[2026-12-12 03:30:56] modal:6900:6900 [0] ncclResult_t nccl_ofi_gin_init(void**, uint64_t, ncclDebugLogger_t):52 NCCL WARN NET/OFI GIN only supports RDMA transport protocol.",
+    "[2026-12-12 03:30:56] modal:6900:6900 [0] ncclResult_t nccl_ofi_gin_init(void**, uint64_t, ncclDebugLogger_t):45 NCCL WARN NET/OFI gin: OFI NET plugin has not been initialized. GIN requires the OFI NET plugin to be active.",
+    "[2026-12-12 03:30:56] modal:6900:6900 [0] ncclResult_t nccl_ofi_gin_init(void**, uint64_t, ncclDebugLogger_t):52 NCCL WARN NET/OFI GIN only supports RDMA transport protocol.",
+    "(APIServer pid=6693) ERROR 12-12 03:32:23 [async_llm.py:906] AsyncLLM output_handler failed.",
+    "(APIServer pid=6693) ERROR 12-12 03:32:23 [async_llm.py:906] Traceback (most recent call last):",
+    "(APIServer pid=6693) ERROR 12-12 03:32:23 [async_llm.py:906]   File \"/opt/vllm-venv/lib/python3.12/site-packages/vllm/v1/engine/async_llm.py\", line 849, in output_handler",
+    "(APIServer pid=6693) ERROR 12-12 03:32:23 [async_llm.py:906]     outputs = await engine_core.get_output_async()",
+    "(APIServer pid=6693) ERROR 12-12 03:32:23 [async_llm.py:906]               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
+    "(APIServer pid=6693) ERROR 12-12 03:32:23 [async_llm.py:906]   File \"/opt/vllm-venv/lib/python3.12/site-packages/vllm/v1/engine/core_client.py\", line 1235, in get_output_async",
+    "(APIServer pid=6693) ERROR 12-12 03:32:23 [async_llm.py:906]     raise self._format_exception(outputs) from None",
+    "(APIServer pid=6693) ERROR 12-12 03:32:23 [async_llm.py:906] vllm.v1.engine.exceptions.EngineDeadError: EngineCore encountered an issue. See stack trace (above) for the root cause.",
+    "ERROR:    Traceback (most recent call last):",
+    "Traceback (most recent call last):",
+    "Traceback (most recent call last):",
+    "Traceback (most recent call last):",
+    "Traceback (most recent call last):"
+   ],
+   "nccl_transport": [
+    "BalancingBiasCallback)",
+    "BalancingBiasCallback.",
+    "P2P/CUMEM",
+    "prompt)"
+   ],
+   "acceptance": [],
+   "trainer_tail": "           \u2502 \u2502\n\u2502 \u2502                         \u2502                         \u2502          \u2502           \u2502 \u2502\n\u2502 \u2502 # Valid channels:       \u2502 Just numeric. That\u2019s    \u2502          \u2502           \u2502 \u2502\n\u2502 \u2502 analysis, commentary,   \u2502 it.assistantfinal\\boxe\u2026 \u2502          \u2502           \u2502 \u2502\n\u2502 \u2502 final. Channel must be  \u2502                         \u2502          \u2502           \u2502 \u2502\n\u2502 \u2502 included for every      \u2502                         \u2502          \u2502           \u2502 \u2502\n\u2502 \u2502 message.                \u2502                         \u2502          \u2502           \u2502 \u2502\n\u2502 \u2502 Calls to these tools    \u2502                         \u2502          \u2502           \u2502 \u2502\n\u2502 \u2502 must go to the          \u2502                         \u2502          \u2502           \u2502 \u2502\n\u2502 \u2502 commentary channel:     \u2502                         \u2502          \u2502           \u2502 \u2502\n\u2502 \u2502 'functions'.developer#  \u2502                         \u2502          \u2502           \u2502 \u2502\n\u2502 \u2502 Instructions            \u2502                         \u2502          \u2502           \u2502 \u2502\n\u2502 \u2502                         \u2502                         \u2502          \u2502           \u2502 \u2502\n\u2502 \u2502 Solve the problem step  \u2502                         \u2502          \u2502           \u2502 \u2502\n\u2502 \u2502 by step and put your    \u2502                         \u2502          \u2502           \u2502 \u2502\n\u2502 \u2502 final numeric answer in \u2502                         \u2502          \u2502           \u2502 \u2502\n\u2502 \u2502 \\boxed{}.userJohn buys  \u2502                         \u2502          \u2502           \u2502 \u2502\n\u2502 \u2502 20 bars of soap each    \u2502                         \u2502          \u2502           \u2502 \u2502\n\u2502 \u2502 weighing 1.5 pounds for \u2502                         \u2502          \u2502           \u2502 \u2502\n\u2502 \u2502 $.5 per pound.  How     \u2502                         \u2502          \u2502           \u2502 \u2502\n\u2502 \u2502 much money did he spend \u2502                         \u2502          \u2502           \u2502 \u2502\n\u2502 \u2502 on soap?assistant       \u2502                         \u2502          \u2502           \u2502 \u2502\n\u2502 \u2514\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2534\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2534\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2534\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2518 \u2502\n\u2570\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u256f\n[INFO|trainer.py:2003] 2026-12-12 03:32:17,213 >> \n\nTraining completed. Do not forget to share your model on huggingface.co/models =)\n\n\n\n                                             \n{'train_runtime': '79.16', 'train_samples_per_second': '0.505', 'train_steps_per_second': '0.063', 'train_loss': '-0.0096', 'parallelism/dp_size': 2, 'parallelism/ep_size': 2, 'parallelism/num_ep_groups': 1, 'epoch': '0.001354'}\n\n100%|\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588| 5/5 [01:19<00:00, 11.21s/it]\n100%|\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588| 5/5 [01:19<00:00, 15.83s/it]\n12/12/2026 03:32:17 - INFO - halo.trainers.distributed_trainer - \u2713 Released 24 DeepEP layers, freed 0 buffers\n12/12/2026 03:32:17 - INFO - halo.entrypoints.script - RLVR Online GRPO training completed successfully!\nmodal:6764:6764 [1] NCCL INFO Unloading plugin libnccl-net.so\nmodal:6763:6763 [0] NCCL INFO ncclOsSocketProgressOpt: abort called\nmodal:6763:6763 [0] NCCL INFO ncclOsSocketProgressOpt: abort called\nmodal:6763:7810 [0] NCCL INFO ncclOsSocketProgressOpt: abort called\nmodal:6763:7810 [0] NCCL INFO misc/socket.cc:707 (ncclSocketTryRecv) -> 3\nmodal:6763:6763 [0] NCCL INFO Unloading plugin libnccl-net.so\n",
+   "parity_probe_nats": 0.001,
+   "delta_audit": [],
+   "rl_metrics_rc": 0,
+   "rl_metrics_out": "[rl_metrics] RESULT {\"samples_per_second_per_gpu\": 0.33205604468608907, \"seconds_per_sync\": 0.8503376841545105, \"reward_window_mean\": 0.6666666666666666}\n",
+   "rl_metrics": {
+    "method": "grpo-online",
+    "num_steps": 5,
+    "measured_from_step": 3,
+    "step_wall_s": [
+     null,
+     9.274534702301025,
+     9.055107116699219,
+     8.501502513885498,
+     6.535708904266357
+    ],
+    "samples_per_step": 8,
+    "steady_wall_s": 24.092318534851074,
+    "steady_samples": 24,
+    "cluster_samples_per_second": 0.9961681340582672,
+    "samples_per_second_per_gpu": 0.33205604468608907,
+    "gpus": 3,
+    "rewards": [
+     1.0,
+     1.0,
+     0.625,
+     0.875,
+     0.5
+    ],
+    "reward_window_mean": 0.6666666666666666,
+    "gap_key": "sampling/sampling_logp_difference/mean",
+    "logprob_gaps": [
+     0.018920788541436195,
+     0.022774577140808105,
+     0.020451130345463753,
+     0.020605988800525665,
+     0.01995905488729477
+    ],
+    "logprob_gap_window_mean": 0.020338724677761395,
+    "length_key": "completions/mean_length",
+    "generation_lengths": [
+     357.75,
+     238.875,
+     481.5,
+     434.0,
+     324.875
+    ],
+    "generation_length_window_mean": 413.4583333333333,
+    "sync_s": [
+     1.6532440185546875,
+     0.8750481009483337,
+     0.83366459608078,
+     0.8503376841545105,
+     0.8701254725456238
+    ],
+    "first_sync_s": 1.6532440185546875,
+    "seconds_per_sync": 0.8503376841545105,
+    "rollouts_per_step": [
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    "losses": [
+     0.0,
+     0.0,
+     0.06277311593294144,
+     -0.11077433824539185,
+     0.0
+    ],
+    "grad_norms": [
+     0.0,
+     0.0,
+     1.8235650062561035,
+     1.4884130954742432,
+     0.0
+    ],
+    "training_args": {
+     "per_device_train_batch_size": 4,
+     "num_train_epochs": 3.0,
+     "max_steps": 5,
+     "learning_rate": 1e-06,
+     "lr_scheduler_type": "constant",
+     "lr_scheduler_kwargs": null,
+     "warmup_steps": 0,
+     "optim": "adamw_torch_fused",
+     "optim_args": null,
+     "weight_decay": 0.0,
+     "adam_beta1": 0.9,
+     "adam_beta2": 0.999,
+     "adam_epsilon": 1e-08,
+     "optim_target_modules": null,
+     "gradient_accumulation_steps": 1,
+     "average_tokens_across_devices": true,
+     "max_grad_norm": 1.0,
+     "label_smoothing_factor": 0.0,
+     "bf16": true,
+     "fp16": false,
+     "bf16_full_eval": false,
+     "fp16_full_eval": false,
+     "tf32": null,
+     "activation_checkpointing": false,
+     "activation_checkpointing_kwargs": {
+      "use_reentrant": true
+     },
+     "gradient_checkpointing": false,
+     "gradient_checkpointing_kwargs": {
+      "use_reentrant": true
+     },
+     "torch_compile": false,
+     "torch_compile_backend": null,
+     "torch_compile_mode": null,
+     "use_liger_kernel": false,
+     "liger_kernel_config": null,
+     "use_cache": false,
+     "neftune_noise_alpha": null,
+     "torch_empty_cache_steps": null,
+     "auto_find_batch_size": false,
+     "logging_strategy": "steps",
+     "logging_steps": 1,
+     "logging_first_step": true,
+     "log_on_each_node": true,
+     "logging_nan_inf_filter": false,
+     "include_num_input_tokens_seen": "no",
+     "log_level": "passive",
+     "log_level_replica": "warning",
+     "disable_tqdm": false,
+     "report_to": [
+      "tensorboard"
+     ],
+     "project": "huggingface",
+     "trackio_space_id": null,
+     "trackio_bucket_id": null,
+     "trackio_static_space_id": null,
+     "eval_strategy": "no",
+     "eval_steps": null,
+     "eval_delay": 0,
+     "per_device_eval_batch_size": 4,
+     "prediction_loss_only": false,
+     "eval_on_start": false,
+     "eval_do_concat_batches": true,
+     "eval_use_gather_object": false,
+     "eval_accumulation_steps": null,
+     "include_for_metrics": [],
+     "batch_eval_metrics": false,
+     "save_only_model": false,
+     "save_strategy": "no",
+     "save_steps": 500,
+     "save_on_each_node": false,
+     "save_total_limit": null,
+     "enable_jit_checkpoint": false,
+     "push_to_hub": false,
+     "hub_token": "<HUB_TOKEN>",
+     "hub_private_repo": null,
+     "hub_model_id": null,
+     "hub_strategy": "every_save",
+     "hub_always_push": false,
+     "hub_revision": null,
+     "load_best_model_at_end": false,
+     "metric_for_best_model": null,
+     "greater_is_better": null,
+     "ignore_data_skip": false,
+     "restore_callback_states_from_checkpoint": false,
+     "full_determinism": false,
+     "seed": 42,
+     "data_seed": 42,
+     "use_cpu": false,
+     "accelerator_config": {
+      "split_batches": false,
+      "dispatch_batches": null,
+      "even_batches": true,
+      "use_seedable_sampler": true,
+      "non_blocking": true,
+      "gradient_accumulation_kwargs": null
+     },
+     "parallelism_config": null,
+     "dataloader_drop_last": false,
+     "dataloader_num_workers": 0,
+     "dataloader_pin_memory": true,
+     "dataloader_persistent_workers": false,
+     "dataloader_prefetch_factor": null,
+     "dataloader_multiprocessing_context": null,
+     "dataloader_in_order": true,
+     "remove_unused_columns": false,
+     "label_names": null,
+     "train_sampling_strategy": "random",
+     "length_column_name": "length",
+     "ddp_find_unused_parameters": null,
+     "ddp_bucket_cap_mb": null,
+     "ddp_broadcast_buffers": null,
+     "ddp_static_graph": null,
+     "ddp_backend": null,
+     "ddp_timeout": 1800,
+     "fsdp": "",
+     "fsdp_config": null,
+     "deepspeed": null,
+     "debug": [],
+     "skip_memory_metrics": true,
+     "do_train": false,
+     "do_eval": false,
+     "do_predict": false,
+     "resume_from_checkpoint": null,
+     "local_rank": -1,
+     "model_init_kwargs": null,
+     "trust_remote_code": false,
+     "router_aux_loss_coef": 0.0,
+     "disable_dropout": true,
+     "cast_lm_head_to_fp32": false,
+     "num_generations": 4,
+     "num_generations_eval": null,
+     "max_completion_length": 1024,
+     "ds3_gather_for_generation": true,
+     "shuffle_dataset": true,
+     "pad_to_multiple_of": null,
+     "generation_batch_size": 8,
+     "steps_per_generation": 1,
+     "temperature": 1.0,
+     "top_p": 1.0,
+     "top_k": 0,
+     "min_p": null,
+     "generation_kwargs": null,
+     "chat_template_kwargs": null,
+     "repetition_penalty": 1.0,
+     "cache_implementation": null,
+     "use_vllm": true,
+     "vllm_mode": "server",
+     "vllm_model_impl": "vllm",
+     "vllm_enable_sleep_mode": false,
+     "vllm_structured_outputs_regex": null,
+     "vllm_server_base_url": null,
+     "vllm_server_host": "127.0.0.1",
+     "vllm_server_port": 8000,
+     "vllm_server_timeout": 900.0,
+     "vllm_group_port": 51216,
+     "vllm_gpu_memory_utilization": 0.3,
+     "vllm_max_model_length": null,
+     "vllm_tensor_parallel_size": 1,
+     "beta": 0.0,
+     "num_iterations": 1,
+     "epsilon": 0.2,
+     "delta": null,
+     "epsilon_high": null,
+     "sapo_temperature_neg": 1.05,
+     "sapo_temperature_pos": 1.0,
+     "vespo_k_pos": 2.0,
+     "vespo_lambda_pos": 3.0,
+     "vespo_k_neg": 3.0,
+     "vespo_lambda_neg": 2.0,
+     "importance_sampling_level": "token",
+     "reward_weights": [
+      1.0
+     ],
+     "multi_objective_aggregation": "sum_then_normalize",
+     "scale_rewards": "group",
+     "loss_type": "grpo",
+     "mask_truncated_completions": false,
+     "sync_ref_model": false,
+     "ref_model_mixup_alpha": 0.6,
+     "ref_model_sync_steps": 512,
+     "top_entropy_quantile": 1.0,
+     "entropy_coef": 0.0,
+     "use_adaptive_entropy": false,
+     "entropy_coef_min": 0.0,
+     "entropy_coef_max": 1.0,
+     "entropy_coef_delta": 0.005,
+     "entropy_target": 0.2,
+     "max_tool_calling_iterations": null,
+     "vllm_importance_sampling_correction": true,
+     "vllm_importance_sampling_mode": "sequence_mask",
+     "vllm_importance_sampling_clip_max": 3.0,
+     "vllm_importance_sampling_clip_min": null,
+     "off_policy_mask_threshold": null,
+     "use_bias_correction_kl": true,
+     "log_completions": true,
+     "log_multimodal": true,
+     "num_completions_to_print": 2,
+     "log_unique_prompts": false,
+     "log_completions_hub_repo": null,
+     "use_transformers_continuous_batching": false,
+     "transformers_continuous_batching_config": null,
+     "use_transformers_paged": false,
+     "vllm_importance_sampling_cap": null
+    },
+    "load_seconds": 6.025,
+    "load_method": "lazy_safetensors",
+    "parity_probe_nats": 0.001,
+    "config_sha256": "7b970cedeb9eef4e5b120f45f44fa06d4126a58253d0799c4539e66423d8f84a",
+    "halo_commit": null,
+    "kit_sha256": {
+     "scripts/benchmarks/reference/rl_metrics.py": "42f6de184b6e1bc6ca88806fdbfbe95035e30c7a191ad3b22b329425c3470f65"
+    }
+   },
+   "rl_metrics_file": "/cache/g2_poc/gptoss_fullsmoke-20261212-032435/plain-r1/result.json",
+   "steps_logged": [
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "series": {
+    "completions/clipped_ratio": [
+     0.0,
+     0.0,
+     0.125,
+     0.125,
+     0.0
+    ],
+    "completions/max_length": [
+     591.0,
+     400.0,
+     1024.0,
+     1024.0,
+     801.0
+    ],
+    "completions/max_terminated_length": [
+     591.0,
+     400.0,
+     881.0,
+     865.0,
+     801.0
+    ],
+    "completions/mean_length": [
+     357.75,
+     238.875,
+     481.5,
+     434.0,
+     324.875
+    ],
+    "completions/mean_terminated_length": [
+     357.75,
+     238.875,
+     404.0000305175781,
+     349.71429443359375,
+     324.875
+    ],
+    "completions/min_length": [
+     235.0,
+     169.0,
+     60.0,
+     103.0,
+     90.0
+    ],
+    "completions/min_terminated_length": [
+     235.0,
+     169.0,
+     60.0,
+     103.0,
+     90.0
+    ],
+    "draft/ce": [
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    "draft/finish_s": [
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    "draft/scored_positions": [
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    "draft/top1": [
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    "phase_time/build_max_s": [
+     0.245855912566185,
+     0.1865812987089157,
+     0.022508932277560234,
+     0.19237737357616425,
+     0.02136823907494545
+    ],
+    "phase_time/build_s": [
+     0.1632257103919983,
+     0.10178549587726593,
+     0.02070222608745098,
+     0.10583098232746124,
+     0.01975572668015957
+    ],
+    "phase_time/log_emit_max_s": [
+     null,
+     0.06855392456054688,
+     0.042296044528484344,
+     0.05422637239098549,
+     0.046145495027303696
+    ],
+    "phase_time/log_emit_s": [
+     null,
+     0.06855370104312897,
+     0.04227054491639137,
+     0.05420182645320892,
+     0.046122267842292786
+    ],
+    "phase_time/loss_forward_max_s": [
+     5.832921504974365,
+     0.3759571313858032,
+     0.5483231544494629,
+     0.5362212061882019,
+     0.46450480818748474
+    ],
+    "phase_time/loss_forward_s": [
+     5.832887172698975,
+     0.37594926357269287,
+     0.548311173915863,
+     0.5361906886100769,
+     0.4644862413406372
+    ],
+    "phase_time/micro_step_max_s": [
+     6.857621669769287,
+     1.5968374013900757,
+     1.2945020198822021,
+     1.1957143545150757,
+     0.8416011929512024
+    ],
+    "phase_time/micro_step_s": [
+     6.857077598571777,
+     1.5967434644699097,
+     1.2942911386489868,
+     1.1955872774124146,
+     0.8415007591247559
+    ],
+    "phase_time/no_grad_max_s": [
+     27.240081787109375,
+     4.095663547515869,
+     0.9142481088638306,
+     0.6540252566337585,
+     0.40331166982650757
+    ],
+    "phase_time/no_grad_s": [
+     27.15300750732422,
+     4.011877536773682,
+     0.9109963178634644,
+     0.5685229301452637,
+     0.4005623757839203
+    ],
+    "phase_time/optimizer_max_s": [
+     0.1499311625957489,
+     0.04225596785545349,
+     0.04221475124359131,
+     0.04226883500814438,
+     0.04221481829881668
+    ],
+    "phase_time/optimizer_s": [
+     0.141884908080101,
+     0.042235806584358215,
+     0.042170144617557526,
+     0.04225083440542221,
+     0.04219820722937584
+    ],
+    "phase_time/post_backward_finish_max_s": [
+     0.0006452800007537007,
+     3.8079999740148196e-06,
+     3.839999862975674e-06,
+     4.256000011082506e-06,
+     3.1359998047264526e-06
+    ],
+    "phase_time/post_backward_finish_s": [
+     0.00032454400206916034,
+     3.679999963424052e-06,
+     3.7120000797585817e-06,
+     3.919999926438322e-06,
+     3.0559999686374795e-06
+    ],
+    "phase_time/reduce_max_s": [
+     0.06010771170258522,
+     0.02472991868853569,
+     0.026918625459074974,
+     0.025729408487677574,
+     0.023423071950674057
+    ],
+    "phase_time/reduce_s": [
+     0.05777180939912796,
+     0.024729616940021515,
+     0.026790544390678406,
+     0.02572481706738472,
+     0.023421760648489
+    ],
+    "phase_time/rollout_max_s": [
+     3.883293867111206,
+     2.1742351055145264,
+     5.333575248718262,
+     5.119869232177734,
+     3.8250606060028076
+    ],
+    "phase_time/rollout_s": [
+     3.8788270950317383,
+     2.1731014251708984,
+     5.332258224487305,
+     5.118830680847168,
+     3.8238749504089355
+    ],
+    "phase_time/sync_max_s": [
+     1.6532440185546875,
+     0.8750481009483337,
+     0.83366459608078,
+     0.8503376841545105,
+     0.8701254725456238
+    ],
+    "phase_time/sync_s": [
+     1.6451244354248047,
+     0.8745984435081482,
+     0.8335637450218201,
+     0.8502114415168762,
+     0.8701074123382568
+    ],
+    "phase_time/unaccounted_max_s": [
+     0.02435402199625969,
+     0.004352541174739599,
+     0.0048953937366604805,
+     0.0038007197435945272,
+     0.004350682254880667
+    ],
+    "phase_time/unaccounted_s": [
+     0.015210862271487713,
+     0.004116682335734367,
+     0.004738382063806057,
+     0.003787277266383171,
+     0.0041960193775594234
+    ],
+    "reward": [
+     1.0,
+     1.0,
+     0.625,
+     0.875,
+     0.5
+    ],
+    "sampling/importance_sampling_ratio/max": [
+     1.7274258136749268,
+     2.0810465812683105,
+     1.5028334856033325,
+     2.7590396404266357,
+     1.6633837223052979
+    ],
+    "sampling/importance_sampling_ratio/mean": [
+     0.7893279194831848,
+     1.0501817464828491,
+     0.8841490149497986,
+     0.9395788311958313,
+     1.1531462669372559
+    ],
+    "sampling/importance_sampling_ratio/min": [
+     0.06771659851074219,
+     0.3703743517398834,
+     0.32664820551872253,
+     0.0181483905762434,
+     0.5969765186309814
+    ],
+    "sampling/sampling_logp_difference/max": [
+     0.5969457626342773,
+     0.6637454032897949,
+     1.5696110725402832,
+     0.9560549259185791,
+     0.6384084224700928
+    ],
+    "sampling/sampling_logp_difference/mean": [
+     0.018920788541436195,
+     0.022774577140808105,
+     0.020451130345463753,
+     0.020605988800525665,
+     0.01995905488729477
+    ]
+   },
+   "step_log_times": [
+    1797046303.8017287,
+    1797046313.0762634,
+    1797046322.1313705,
+    1797046330.632873,
+    1797046337.168582
+   ],
+   "samples_per_step": 8,
+   "wall_s": 174.9
+  }
+ },
+ "host": {
+  "gpus": {
+   "cmd": "nvidia-smi --query-gpu=index,name,memory.total,driver_version --format=csv",
+   "rc": 0,
+   "out": "index, name, memory.total [MiB], driver_version\n0, NVIDIA H200, 143771 MiB, 620.70.10\n1, NVIDIA H200, 143771 MiB, 620.70.10\n2, NVIDIA H200, 143771 MiB, 620.70.10\n"
+  },
+  "topo": {
+   "cmd": "nvidia-smi topo -m",
+   "rc": 255,
+   "out": "\t\u001b[4mGPU0\tGPU1\tGPU2\tCPU Affinity\tNUMA Affinity\tGPU NUMA ID\u001b[0m\nFailed to run topology matrix: Unknown Error\n\n"
+  },
+  "shm": {
+   "cmd": "df -h /dev/shm",
+   "rc": 0,
+   "out": "Filesystem      Size  Used Avail Use% Mounted on\nnone            1.8T     0  1.8T   0% /dev/shm\n"
+  },
+  "cpu": {
+   "cmd": "nproc; free -g",
+   "rc": 0,
+   "out": "24\n               total        used        free      shared  buff/cache   available\nMem:            1638           0        1638           0           0        1638\nSwap:              0           0           0\n"
+  }
+ },
+ "nccl": {
+  "trainer": {
+   "cmd": "python3 /opt/halo/nccl_pin.py /opt/halo/uv.lock --verify",
+   "rc": 0,
+   "out": "nvidia-nccl-cu13: 2.31.2 (== uv.lock, >= 2.30.4); resolved libnccl.so.2: 23102\n"
+  },
+  "server": {
+   "cmd": "/opt/halo/vllm_env.sh python /opt/halo/nccl_pin.py /opt/halo/uv.lock --verify",
+   "rc": 0,
+   "out": "nvidia-nccl-cu13: 2.31.2 (== uv.lock, >= 2.30.4); resolved libnccl.so.2: 23102\n"
+  }
+ },
+ "prefetch": {
+  "cmd": "/usr/bin/python -c 'import sys; from huggingface_hub import snapshot_download as s; [s(r, revision=v, ignore_patterns=['\"'\"'consolidated*'\"'\"']) for r, v in zip(sys.argv[1::2], sys.argv[2::2])]' unsloth/gpt-oss-20b-BF16 cc89b3e7fd423253264883a80a4fa5abc619649f zhuyksir/EAGLE3-gpt-oss-20b-bf16 0f48def8c7b633b5459745c4b11581bcdd8a4b51",
+  "rc": 0,
+  "out": "\nFetching 18 files:   0%|          | 0/18 [00:00<?, ?it/s]\nFetching 18 files: 100%|\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588| 18/18 [00:00<00:00, 1540.14it/s]\n\nFetching 4 files:   0%|          | 0/4 [00:00<?, ?it/s]\nFetching 4 files: 100%|\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588| 4/4 [00:00<00:00,  4.17it/s]\nFetching 4 files: 100%|\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588| 4/4 [00:00<00:00,  4.17it/s]\n"
+ },
+ "kit_verdicts": {},
+ "summary": {
+  "arms": {
+   "online_async": {
+    "runs": [
+     "online_async-r1"
+    ],
+    "complete": [
+     true
+    ],
+    "measured_steps": [
+     3
+    ],
+    "samples_per_second_per_gpu": {
+     "n": 1,
+     "mean": 0.3018810616885476,
+     "values": [
+      0.3018810616885476
+     ]
+    },
+    "generation_length_window_mean": {
+     "n": 1,
+     "mean": 431.1666666666667,
+     "values": [
+      431.1666666666667
+     ]
+    },
+    "reward_window_mean": {
+     "n": 1,
+     "mean": 0.6666666666666666,
+     "values": [
+      0.6666666666666666
+     ]
+    },
+    "logprob_gap_window_mean": {
+     "n": 1,
+     "mean": 0.019383809839685757,
+     "values": [
+      0.019383809839685757
+     ]
+    },
+    "clipped_ratio_window_mean": {
+     "n": 1,
+     "mean": 0.125,
+     "values": [
+      0.125
+     ]
+    },
+    "trained_tokens_per_s_per_gpu": {
+     "n": 1,
+     "mean": 130.16105109804548,
+     "values": [
+      130.16105109804548
+     ]
+    },
+    "step_ms_per_generated_token": {
+     "n": 1,
+     "mean": 2.5609299442599442,
+     "values": [
+      2.5609299442599442
+     ]
+    },
+    "rollout_tokens_per_s": {
+     "n": 1,
+     "mean": 12938.796341041538,
+     "values": [
+      12938.796341041538
+     ]
+    },
+    "rollout_ms_per_generated_token": {
+     "n": 1,
+     "mean": 0.07728694181761135,
+     "values": [
+      0.07728694181761135
+     ]
+    },
+    "rollout_ms_per_decode_step": {
+     "n": 1,
+     "mean": 0.30712952147797323,
+     "values": [
+      0.30712952147797323
+     ]
+    },
+    "loss_forward_per_step": {
+     "n": 1,
+     "mean": 0.5457460681597391,
+     "values": [
+      0.5457460681597391
+     ]
+    },
+    "sync_per_step": {
+     "n": 1,
+     "mean": 0.9236079255739847,
+     "values": [
+      0.9236079255739847
+     ]
+    },
+    "rollout_per_step": {
+     "n": 1,
+     "mean": 0.26658842464288074,
+     "values": [
+      0.26658842464288074
+     ]
+    },
+    "acceptance_slope_per_version": {
+     "n": 5,
+     "slope": 0.03224043897867217,
+     "se": 0.04123931178340519,
+     "ci95": [
+      -0.09898305111612314,
+      0.16346392907346746
+     ],
+     "intercept": 1.9002009418243373,
+     "x_mean": 3.0,
+     "y_mean": 1.996922258760354
+    },
+    "acceptance_slope_per_run": {
+     "online_async-r1": 0.03224043897867217
+    }
+   },
+   "plain": {
+    "runs": [
+     "plain-r1"
+    ],
+    "complete": [
+     true
+    ],
+    "measured_steps": [
+     3
+    ],
+    "samples_per_second_per_gpu": {
+     "n": 1,
+     "mean": 0.33205604468608907,
+     "values": [
+      0.33205604468608907
+     ]
+    },
+    "generation_length_window_mean": {
+     "n": 1,
+     "mean": 413.4583333333333,
+     "values": [
+      413.4583333333333
+     ]
+    },
+    "reward_window_mean": {
+     "n": 1,
+     "mean": 0.6666666666666666,
+     "values": [
+      0.6666666666666666
+     ]
+    },
+    "logprob_gap_window_mean": {
+     "n": 1,
+     "mean": 0.020338724677761395,
+     "values": [
+      0.020338724677761395
+     ]
+    },
+    "clipped_ratio_window_mean": {
+     "n": 1,
+     "mean": 0.08333333333333333,
+     "values": [
+      0.08333333333333333
+     ]
+    },
+    "trained_tokens_per_s_per_gpu": {
+     "n": 1,
+     "mean": 137.29133880916925,
+     "values": [
+      137.29133880916925
+     ]
+    },
+    "step_ms_per_generated_token": {
+     "n": 1,
+     "mean": 2.427926890542283,
+     "values": [
+      2.427926890542283
+     ]
+    },
+    "rollout_tokens_per_s": {
+     "n": 1,
+     "mean": 695.1331085863006,
+     "values": [
+      695.1331085863006
+     ]
+    },
+    "rollout_ms_per_generated_token": {
+     "n": 1,
+     "mean": 1.4385734007601942,
+     "values": [
+      1.4385734007601942
+     ]
+    },
+    "rollout_ms_per_decode_step": {
+     "n": 1,
+     "mean": 5.01051732388326,
+     "values": [
+      5.01051732388326
+     ]
+    },
+    "loss_forward_per_step": {
+     "n": 1,
+     "mean": 0.5163293679555258,
+     "values": [
+      0.5163293679555258
+     ]
+    },
+    "sync_per_step": {
+     "n": 1,
+     "mean": 0.851294199625651,
+     "values": [
+      0.851294199625651
+     ]
+    },
+    "rollout_per_step": {
+     "n": 1,
+     "mean": 4.758321285247803,
+     "values": [
+      4.758321285247803
+     ]
+    },
+    "acceptance_slope_per_version": {
+     "n": 0
+    },
+    "acceptance_slope_per_run": {
+     "plain-r1": null
+    }
+   }
+  },
+  "online_async vs plain: trained_tokens_per_s_per_gpu": 0.9480645481865783,
+  "online_async vs plain: samples_per_second_per_gpu": 0.9091268372299395,
+  "online_async vs plain: rollout_ms_per_decode_step": 16.314020546678723,
+  "online_async vs plain: step_ms_per_generated_token": 0.9480645481865781
+ },
+ "verdict": {
+  "online_async-r1: all 5 steps": {
+   "pass": true,
+   "rc": 0,
+   "steps": [
+    1,
+    2,
+    3,
+    4,
+    5
+   ]
+  },
+  "plain-r1: all 5 steps": {
+   "pass": true,
+   "rc": 0,
+   "steps": [
+    1,
+    2,
+    3,
+    4,
+    5
+   ]
+  },
+  "ALL": true
+ },
+ "elapsed_s": 474.6
+}

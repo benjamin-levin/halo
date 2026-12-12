@@ -1,0 +1,13 @@
+# opt-gpt-oss online draft (async), behaviour copy offloaded: gptoss-20b-online-draft-async.yaml with
+# rollout_draft_prefetch_offload on, so each rank's copy of the sampling policy sits in pinned host memory instead of
+# the GPU (the gptoss_fullsmoke2 memory smoke's async_f123 arm). Read through HALO_ROLLOUT_DRAFT.
+rollout_draft_method: eagle3
+rollout_draft_model: zhuyksir/EAGLE3-gpt-oss-20b-bf16
+rollout_draft_revision: 0f48def8c7b633b5459745c4b11581bcdd8a4b51
+rollout_draft_tokens: 3
+rollout_draft_online: true
+rollout_draft_learning_rate: 1.0e-5
+rollout_draft_overlap: true
+rollout_draft_push_every: 2
+rollout_draft_prefetch: true
+rollout_draft_prefetch_offload: true
