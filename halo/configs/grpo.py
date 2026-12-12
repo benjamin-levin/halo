@@ -522,7 +522,15 @@ class RolloutDraftArguments(ValidatedConfig):
             "pushed only between rounds, so a round is sampled whole by one policy, one step stale. TRL's "
             "old-policy pass scores it under that policy (the trainer holds a copy of its weights), so the "
             "trainer-engine gap stays a numerics gap and the PPO ratio carries the staleness. The first step rolls "
-            "its round out twice. One trainer process; refuses loss_forward_importance_weights."
+            "its round out twice. Each trainer rank swaps its own FSDP2 / EP shard; refuses TP, expert TP, CP and "
+            "loss_forward_importance_weights."
+        },
+    )
+    rollout_draft_prefetch_offload: bool = field(
+        default=False,
+        metadata={
+            "help": "Keep rollout_draft_prefetch's copy of the sampling policy's weights (one more copy of each "
+            "rank's trained shard) in pinned host memory instead of on the GPU, at three host copies of it a step."
         },
     )
 
