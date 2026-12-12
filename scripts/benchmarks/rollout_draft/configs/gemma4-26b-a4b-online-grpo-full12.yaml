@@ -1,0 +1,64 @@
+# opt-gemma full fine-tune: online GRPO on Gemma 4 26B-A4B (MoE), every weight trained, GSM8K, 4 GPUs (the vLLM server
+# on GPU 0, three trainer ranks on GPUs 1-3). The organizers take no LoRA main row where a full config exists, so this is
+# gemma4-26b-a4b-online-grpo-lora12.yaml (the LoRA main's task, reward, template, lengths and 12 steps) with:
+#  - use_peft false and lr 1e-6 (the shipped online-grpo-gemma4-26b-a4b-dapo-math.yaml's, and every full-weight online
+#    GRPO recipe's);
+#  - the parallelism of examples/grpo/environmental/gemma4/vllm/gemma4-26b-a4b-code-contests-full-ep1.yaml on 3 ranks:
+#    expert_parallel_size 1 (pure DP), FSDP2 ZeRO-3 (fsdp_reshard_after_forward), grouped GEMM on (the default, written
+#    out: it installs the EP layers at ep 1, without which the weight sync refuses a MoE's stock module tree). EP2 does
+#    not fit an H200 beside rollout_draft_prefetch's behaviour copy (research/FULL_FT_PLAN.md section 2);
+#  - 24 completions a step (6 prompts x 4: 4 per device x 3 ranks x 2 accumulation steps), as the batch must divide by
+#    the 3 ranks (the LoRA main ran 16 on one rank).
+# The policy goes to the server as a full-weight push. Every arm runs this exact file.
+model_name_or_path: google/gemma-4-26B-A4B-it
+model_revision: 4d7ae4984b7db7de8f8457170b3f1a419ee76d52
+attn_implementation: sdpa
+moe_balancing: none
+chat_template: jinja-templates/gemma4/gemma4-reasoning-effort.jinja
+force_chat_template: true
+reasoning_effort: low
+expert_parallel_size: 1
+fsdp_reshard_after_forward: true
+use_grouped_gemm: true
+use_peft: false
+dataset: openai/gsm8k:main@train
+test_size: 0.01
+prompt_field: question
+system_prompt: "Solve the problem step by step and put your final numeric answer in \\boxed{}."
+rewards:
+  - source: accuracy
+beta: 0.0
+num_iterations: 1
+epsilon: 0.2
+scale_rewards: group
+num_generations: 4
+temperature: 1.0
+loss_type: grpo
+use_chunked_grpo_logprobs: true
+per_device_train_batch_size: 4
+per_device_eval_batch_size: 4
+gradient_accumulation_steps: 2
+gradient_checkpointing: true
+gradient_checkpointing_kwargs:
+  use_reentrant: true
+learning_rate: 1.0e-06
+max_prompt_length: 256
+max_completion_length: 1024
+use_vllm: true
+vllm_mode: server
+vllm_server_host: 127.0.0.1
+
+# --- RL protocol, as in the kit's rl configs ---
+max_steps: 12
+lr_scheduler_type: constant
+warmup_steps: 0
+seed: 42
+data_seed: 42
+eval_strategy: "no"
+eval_on_start: false
+save_strategy: "no"
+logging_steps: 1
+logging_first_step: true
+report_to: [tensorboard]
+log_phase_times: true
+vllm_importance_sampling_correction: true
