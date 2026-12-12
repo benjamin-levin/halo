@@ -5,87 +5,84 @@
 - Track: opt-gemma
 - Model: google/gemma-4-26B-A4B-it (rev 4d7ae4984b7db7de8f8457170b3f1a419ee76d52)
 - Category (optimization tracks): async-rl
-- Reference row (optimization tracks): none for this setup. It is a benchmark of our own: online GRPO with LoRA on GSM8K,
-  2 GPUs.
-- Best-use tracks: lovable (the writeup is hosted there)
+- Reference row (optimization tracks): none for online GRPO with speculation on this model, so this is a full-finetune
+  benchmark of our own (`scripts/benchmarks/rollout_draft/configs/gemma4-26b-a4b-online-grpo-full12.yaml`), with the
+  parallelism of the shipped `gemma4-26b-a4b-code-contests-full-ep1` recipe
+- Best-use tracks: modal (every run of this entry), lovable (the writeup is hosted there)
 - Team lead: @benjamin-levin
 - Branch of the public fork that holds the final code: opt-gemma
 
 ## What changed and why
 
-Rollouts are a large part of each GRPO step. Halo now takes the rollout draft as config (`rollout_draft_*`, checked
-against the server at startup) and adds a one-step async overlap (`rollout_draft_prefetch`, in
-`halo/trainers/grpo/online.py`).
+GRPO's rollouts are a large part of its step. Speculative decoding with Google's released MTP drafter for this model
+shortens them while sampling the target's distribution exactly, and a one-step async overlap hides most of the training
+behind the next rollout.
 
-How the overlap works:
-- The server generates step t+1's own prompt batch with the weights of step t, while the trainer trains step t.
-- Weights are pushed only at round boundaries.
-- Each round is scored under the weights that sampled it. So the logprob gap still measures trainer-vs-engine numerics,
-  and the clipped PPO ratio carries the one step of staleness.
+- Halo takes the rollout draft as config (`rollout_draft_*`, checked against the server at startup). Here it is the MTP
+  drafter `google/gemma-4-26B-A4B-it-assistant`, served frozen 3 tokens deep.
+- With `rollout_draft_prefetch` (`halo/trainers/grpo/online.py`) the server rolls round t+1 with the weights of step t
+  while the trainer trains on round t. Each round is sampled whole by one policy version and scored under it, and the
+  clipped PPO ratio corrects the one-step lag.
+- Multi-rank: the request is launched collectively, rank 0 talks to the server, the round is broadcast, and each FSDP rank
+  keeps its own shard of the behaviour weights. With prefetch on, the allocator uses expandable segments.
 
-For Gemma 4 26B-A4B the draft is Google's released MTP drafter (`google/gemma-4-26B-A4B-it-assistant`), served frozen,
-3 tokens deep. The same shared core runs our opt-hf, opt-mistral, opt-gpt-oss and opt-meta entries.
+`HALO_ROLLOUT_DRAFT` switches it all on from a YAML file, so the base commit runs the same launch line.
 
 ## Result
 
-| Pair (kit medians, steps 3 to 12, 3 interleaved launches a side) | Base | Head | Speedup | Four checks |
-|---|---|---|---|---|
-| MTP drafter + async vs plain (headline) | 0.6631 | 1.3417 | 2.02x (noise margin 0.104) | all pass |
-| MTP drafter alone, synchronous, on-policy vs plain | 0.6542 | 0.9212 | 1.41x (noise margin 0.031) | all pass |
+Trained samples/s per GPU, 4x H200 on Modal (3 trainer ranks, EP1 + FSDP2; 1 vLLM 0.32.0 server), Gemma 4 26B-A4B full
+finetune on GSM8K, lr 1e-6, 24 completions a step capped at 1024 tokens, 12 steps measured 3 to 12, seed 42, medians of
+3 interleaved launches a side: 0.4765 (base, plain server) to 0.8462 (this commit), speedup 1.776, noise margin 0.048.
+The kit's four checks pass (workload; reward 0.833 against a floor of 0.821; logprob gap 0.00754 against a ceiling of
+0.00834; generation length 647 against a floor of 530).
 
-Units are trained samples/s/GPU over trainer and server GPUs.
+- MTP drafter + one-step async vs base, plain server: 0.4765 to 0.8462 (medians; means 0.476 to 0.843)
 
-Headline checks:
-- reward 0.800 vs floor 0.755;
-- logprob gap 0.00776 vs ceiling 0.00856;
-- length 729 vs floor 684;
-- workload identical.
+Only the headline pair is in `result.points` of the manifest. Not listed there:
 
-The sync drafter-only row is an ablation and is not in `result.points` (judges take the geometric mean over listed points); it is disclosed here and in `notes`.
+- rollout ms per decode step: 8.71 to 2.57 (3.38x, means); trained tokens/s/GPU 2.02x
+- smoke (6 steps, one launch an arm): peak reserved memory 101 GiB of 141 per trainer GPU, 0 allocator retries
+- superseded: our LoRA benchmark on 2 GPUs (2.02x), replaced because this model has a full config
 
-The drafter alone is a server flag the base commit supports. The async overlap is our change, and it adds 1.46x on top.
+Raw data: `research/g2-poc/g2_poc_gemma_fullheadline_result_20261212-043300.json` and the smoke result beside it.
 
 **Amdahl p.** online GRPO generation (rollout) and training both happen inside every measured step, and rl_metrics.py measures steps 3..12 with server launch time excluded, so the measured step-rate speedup s applies to the whole training run: p is about 1 and the e2e gain 1/(1-p+p/s) is about s. This is our own measurement and reasoning; the organizers' per-model p is not published.
 
 ## How to reproduce
 
 ```bash
-HALO_ROLLOUT_DRAFT=scripts/benchmarks/rollout_draft/configs/gemma4-26b-a4b-online-draft-async.yaml torchrun --standalone \
-  --nproc_per_node=1 scripts/training/grpo/online.py \
-  scripts/benchmarks/rollout_draft/configs/gemma4-26b-a4b-online-grpo-lora12.yaml --output_dir=/tmp/halo-opt-gemma-run --vllm_server_timeout=900
+HALO_ROLLOUT_DRAFT=scripts/benchmarks/rollout_draft/configs/gemma4-26b-a4b-online-draft-async.yaml CUDA_VISIBLE_DEVICES=1,2,3 \
+  torchrun --standalone --nproc_per_node=3 scripts/training/grpo/online.py \
+  scripts/benchmarks/rollout_draft/configs/gemma4-26b-a4b-online-grpo-full12.yaml --output_dir=/tmp/halo-opt-gemma-run \
+  --vllm_server_timeout=900
 ```
 
-- **Server:** a fresh vLLM 0.32.0 server on GPU 0 per launch. Its flags are in `notes` of the manifest. Both sides carry
-  `--cudagraph-capture-sizes 1 2 4 8 16 24 32 40 48 56 64 128 256 512`, which only shortens its start.
-- **Trainer:** on GPU 1, started at the same moment as the server. It polls the server's health route for up to
-  `--vllm_server_timeout` (900 s).
-- **Per launch:** about 3 to 7 minutes, the first one including the download.
-- **The 2+2 rerun:** about 18 minutes.
-- **Our measurement:** `bash research/g2-poc/gemma_hf.sh headline` and `... sync`, each one HF Jobs h200x2 job.
+A fresh vLLM 0.32.0 server on GPU 0 per launch (flags in `notes` of the manifest; the head side adds
+`--speculative-config` with the MTP drafter pinned to its revision), started at the same moment as the trainer: the
+trainer polls the server's liveness route up to `--vllm_server_timeout` before its first request. About 4 to 6 minutes
+per launch. The base side runs the same command on the base commit. The whole measurement is one Modal job:
+`G2_TARGET=gemma research/g2-poc/g2_poc.py --setting gemma_fullheadline`.
 
 ## What it builds on
 
-- Google's released MTP drafter for Gemma 4 26B-A4B.
-- vLLM 0.32's `gemma4_mtp` speculative proposer.
-- TRL's GRPO trainer and its vLLM importance-sampling correction.
-- Halo's online GRPO trainer and weight sync.
-- Third-party data and models: Gemma 4 (Google), GSM8K.
+Google's released MTP drafter `google/gemma-4-26B-A4B-it-assistant` (served frozen), vLLM 0.32's gemma4_mtp proposer,
+TRL's GRPO trainer and its vLLM importance-sampling correction, PyTorch FSDP2, Halo's online GRPO trainer and weight sync.
+Third-party data and models: Gemma 4 26B-A4B (Google), GSM8K.
 
 ## Platforms used
 
-- **Hugging Face Jobs** (h200x2, `public.ecr.aws/whitecircle/halo:hopper-1.3.0`): every GPU run of this track, about
-  $11.5 in total (smoke, headline job, drafter-only job).
-- **Lovable:** hosts the public writeup.
+Modal (4x H200, `public.ecr.aws/whitecircle/halo:hopper-1.3.0`): every full-finetune run of this entry, about $15 (smoke
+and headline). Hugging Face Jobs (not a partner track) ran our earlier LoRA benchmark. Lovable hosts the public writeup.
 
 ## Limits
 
-- One model, one task, one GPU type, 12 steps, 3 launches a side.
-- One-step drift is 0.0053 nats per token (at most 0.0078 in a step); the trainer waits 2.3 s a step for the prefetched round, so the async arm is rollout-bound; the PPO clip fraction was not logged in these HF Jobs results.
-- vLLM only. LoRA with a merged full-weight push.
-- The 2.02x includes one step of staleness, corrected by the clipped PPO ratio. The strictly on-policy drafter-only arm
-  also passes all four checks, at 1.41x.
-
-Writeup: https://halo-grpo-field-notes.lovable.app/
+- The drafter is served frozen, so the speculation itself is a server flag the base commit supports. Our part is the
+  async overlap, its multi-rank version and the config-checked draft wiring.
+- The async rounds are one policy step stale, corrected by the clipped ratio; one-step drift averages 0.007 nats per
+  token per launch.
+- The reward check passes with a small margin: 0.833 against a floor of 0.821. Plain launches scored 0.85 to 0.88 and
+  ours 0.81 to 0.83 over 12 steps.
+- One model, task and GPU type; vLLM only; one node. The trainer still waits about 2.5 s a step for the prefetched round.
 
 ## Acknowledgment
 

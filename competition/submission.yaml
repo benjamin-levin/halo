@@ -28,13 +28,13 @@ track: "opt-gemma"
 # Best-use tracks this project also enters, one per partner platform you used:
 #   modal, baseten, nebius (Token Factory), openrouter, firecrawl, lovable, white-circle
 # They aren't separate projects. Each is judged on its own.
-partner_tracks: ["lovable"]
+partner_tracks: ["modal", "lovable"]
 
 # One line naming what you did, for example "Fused MoE router removes two host syncs per layer".
-title: "Speculative rollouts with one-step async overlap for Gemma 4 26B-A4B LoRA GRPO"
+title: "Speculative rollouts with one-step async overlap for Gemma 4 26B-A4B full-finetune GRPO"
 
 # What you changed, where, and why it is better. Anyone can read it once you push this file to your public fork.
-description: "Halo GRPO gets a rollout draft as config (rollout_draft_*, checked against the server at startup) and a one-step async rollout overlap (rollout_draft_prefetch): the server generates step t+1's own batch with the weights of step t while the trainer trains step t, each round is scored under the weights that sampled it, and the clipped PPO ratio carries the one step of staleness. Here the draft is Google's released MTP drafter for Gemma 4 26B-A4B (google/gemma-4-26B-A4B-it-assistant), served frozen 3 tokens deep; the same shared core runs opt-hf, opt-mistral, opt-gpt-oss and opt-meta."
+description: "Halo GRPO gets a rollout draft as config (rollout_draft_*, checked against the server at startup) and a one-step async rollout overlap (rollout_draft_prefetch): the server rolls round t+1 with the weights of step t while the trainer trains on round t, each round sampled whole by one policy version and scored under it, the lag corrected by the clipped PPO ratio. The server drafts with Google's released MTP drafter for Gemma 4 26B-A4B, served frozen 3 tokens deep. Multi-rank: rank 0 talks to the server, the round is broadcast, and each FSDP rank keeps its own shard of the behaviour weights; with prefetch on the allocator uses expandable segments. HALO_ROLLOUT_DRAFT switches it on from a YAML file, so the base commit runs the same launch line."
 
 # The commit of whitecircle/halo's competition branch that your work starts from: 40 lowercase hex
 # characters. It has to be a Halo commit, not one of your own. setup.sh fills it in. Everything between it
@@ -54,11 +54,11 @@ base_commit: "db5cca3f2f529557a50dc9c76d116469dfbbdb32"
 # With a reference row, this is its `compare.py measure` command at one point, or the trainer's launch line of
 # an rl or weight-sync row (README, "Measuring an optimization").
 run:
-  command: "HALO_ROLLOUT_DRAFT=scripts/benchmarks/rollout_draft/configs/gemma4-26b-a4b-online-draft-async.yaml torchrun --standalone --nproc_per_node=1 scripts/training/grpo/online.py scripts/benchmarks/rollout_draft/configs/gemma4-26b-a4b-online-grpo-lora12.yaml --output_dir=/tmp/halo-opt-gemma-run --vllm_server_timeout=900"
-  config: "scripts/benchmarks/rollout_draft/configs/gemma4-26b-a4b-online-grpo-lora12.yaml"
-  gpus: 2           # GPUs it needs, 1 to 8, on one node
+  command: "HALO_ROLLOUT_DRAFT=scripts/benchmarks/rollout_draft/configs/gemma4-26b-a4b-online-draft-async.yaml CUDA_VISIBLE_DEVICES=1,2,3 torchrun --standalone --nproc_per_node=3 scripts/training/grpo/online.py scripts/benchmarks/rollout_draft/configs/gemma4-26b-a4b-online-grpo-full12.yaml --output_dir=/tmp/halo-opt-gemma-run --vllm_server_timeout=900"
+  config: "scripts/benchmarks/rollout_draft/configs/gemma4-26b-a4b-online-grpo-full12.yaml"
+  gpus: 4           # 1 vLLM server + 3 trainer ranks, one node
   hardware: "H200"
-  minutes: 4     # server start plus 12 steps, per launch (3 to 7 minutes measured; first launch includes the download)
+  minutes: 6     # server start plus 12 steps, per launch (4 to 6 minutes measured)
 
 # ------------------------------------------------------------------------------------------------------------
 # 3. What you measured                                                                          (every track)
@@ -70,17 +70,17 @@ run:
 result:
   metric: "trained samples per second per GPU (rl_metrics.py, steps 3 to 12, trainer and server GPUs)"
   unit: "samples/s/GPU"
-  baseline: 0.6631
-  value: 1.3417
+  baseline: 0.4765
+  value: 0.8462
   repeats: 3
   seed: 42
-  conditions: "google/gemma-4-26B-A4B-it (rev 4d7ae498) online GRPO with LoRA (r 16) on openai/gsm8k, 2x H200 on HF Jobs (1 trainer + 1 vLLM 0.32.0 server), 16 completions a step (4 prompts x 4), max_prompt_length 256, max_completion_length 1024, lr 1e-5, 12 steps, measured on steps 3 to 12, 3 interleaved launches a side; base = the unchanged base commit with a plain server, head = this branch with the MTP drafter + rollout_draft_prefetch; same config file both sides; all four rl_metrics checks pass (reward 0.800 vs floor 0.755, logprob gap 0.00776 vs ceiling 0.00856, length 729 vs floor 684). Server start: trainer and server launched together."
+  conditions: "google/gemma-4-26B-A4B-it (rev 4d7ae498) online GRPO, full finetune (lr 1e-6, EP1 + FSDP2 over 3 trainer ranks) on openai/gsm8k, 4x H200 on Modal (3 trainer ranks + 1 vLLM 0.32.0 server), 24 completions a step (6 prompts x 4), max_completion_length 1024, 12 steps measured 3 to 12, seed 42, medians of 3 interleaved launches a side, fresh server per launch. Kit judge: speedup 1.776, noise margin 0.048; workload, reward (0.833 against a floor of 0.821), logprob gap (0.00754 against a ceiling of 0.00834) and generation length (647 against a floor of 530) pass."
   # Every point you measured, slowdowns included, and every point your category requires. A submission that
   # leaves one out isn't judged. For SFT step time the required points are sequence lengths 1k, 2k, 4k, 8k,
   # 16k and 32k, each at batch size 1 and at the largest batch that fits. Long-context work also needs 64k
   # and 128k.
   points:
-    - {label: "MTP drafter + one-step async vs base, plain server (headline job, 3 launches a side, kit medians)", baseline: 0.6631, value: 1.3417}
+    - {label: "MTP drafter + one-step async vs base, plain server (full finetune, 3 launches a side, kit medians)", baseline: 0.4765, value: 0.8462}
 
 # ------------------------------------------------------------------------------------------------------------
 # 4. Optimization tracks                                                                         (opt-* only)
@@ -121,7 +121,7 @@ finetune:
 # Every platform you list must also be in the "Platforms used" section of your writeup: what ran where, how
 # much, and why. A platform you don't disclose there can't count toward its partner's track.
 partner:
-  used: "Hugging Face Jobs (not a partner track): every GPU run (h200x2: 1 trainer + 1 vLLM server per job), about $11.5 for this track (smoke $2.2, headline job 27 min $4.4, drafter-only job 29 min $4.9). Lovable hosts the writeup."
+  used: "Modal: the full-finetune runs of this entry (4x H200: smoke and headline, about $15). Hugging Face Jobs (not a partner track): our earlier LoRA benchmark. Lovable hosts the public writeup."
   url: "https://halo-grpo-field-notes.lovable.app/"           # where to look at what you built, for example a demo
   video: ""
 
@@ -156,10 +156,10 @@ writeup: "https://halo-grpo-field-notes.lovable.app/"         # address of your 
                     # are out. Cover: what you did and why, method, results, how to
                     # reproduce, third-party materials, your team lead (Team lead: @your-github-handle), and
                     # a "Platforms used" section.
-artifacts: ["research/g2-poc/results/gemma-smoke/", "research/g2-poc/results/gemma-headline/", "research/g2-poc/results/gemma-sync/", "research/g2-poc/RESULTS-gemma.md"]
+artifacts: ["research/g2-poc/g2_poc_gemma_fullheadline_result_20261212-043300.json", "research/g2-poc/g2_poc_gemma_fullsmoke_result_20261212-030948.json"]
 agents: [{name: "Claude Code", model: "claude-opus-5-5"}, {name: "Claude Code (subagents)", model: "claude-sonnet-5-5"}, {name: "Antigravity (reasoning partner)", model: "Gemini 4 Neon"}]
-notes: "No reference row covers online GRPO with speculation on Gemma 4 26B-A4B (the opt-gemma rows are other workloads), so this is a benchmark of our own. Start the server and the trainer together, each on its own GPU (server on GPU 0, trainer on GPU 1 with CUDA_VISIBLE_DEVICES=1): the trainer waits for the server's health route for up to --vllm_server_timeout (900 s), so a slow cold server is safe. Base (plain) server: vllm serve google/gemma-4-26B-A4B-it --port 8000 --dtype auto --weight-transfer-config '{\"backend\": \"nccl\"}' --moe-backend triton --return-tokens-as-token-ids --logprobs-mode processed_logprobs --no-enable-prefix-caching --gpu-memory-utilization 0.85 --chat-template jinja-templates/gemma4/gemma4-reasoning-effort.jinja --max-model-len 2048 --cudagraph-capture-sizes 1 2 4 8 16 24 32 40 48 56 64 128 256 512 --revision 4d7ae4984b7db7de8f8457170b3f1a419ee76d52. Head server: vllm serve google/gemma-4-26B-A4B-it --port 8000 --dtype auto --weight-transfer-config '{\"backend\": \"nccl\"}' --moe-backend triton --return-tokens-as-token-ids --logprobs-mode processed_logprobs --no-enable-prefix-caching --gpu-memory-utilization 0.85 --chat-template jinja-templates/gemma4/gemma4-reasoning-effort.jinja --max-model-len 2048 --cudagraph-capture-sizes 1 2 4 8 16 24 32 40 48 56 64 128 256 512 --revision 4d7ae4984b7db7de8f8457170b3f1a419ee76d52 --speculative-config '{\"method\": \"mtp\", \"model\": \"google/gemma-4-26B-A4B-it-assistant\", \"num_speculative_tokens\": 3, \"revision\": \"6e5aaaf4c42b98394530b8fda2e95cadd65c151c\"}'. The --cudagraph-capture-sizes flag only shortens the server's start and is the same on both sides. Start a fresh server per launch. The base checkout runs the same config file, copied in unchanged (every key exists at base_commit), and ignores HALO_ROLLOUT_DRAFT. Score each launch with the base checkout's rl_metrics.py grpo-online --gpus 2 (local TensorBoard events, nothing uploaded). Measured per launch: plain 400 s cold, 258-268 s warm; head 242 s cold, 182-188 s warm, so the 2+2 rerun is about 18 minutes. research/g2-poc/results/gemma-smoke/ is a 4-step smoke run and has no point. NOT in result.points (ablation, disclosed): MTP drafter alone, synchronous (strictly on-policy) vs base, plain server 0.6542 to 0.9212 (1.41x; second job, 3 launches a side, kit medians; all four checks pass), so the one-step async overlap adds 1.46x on top. Amdahl p (our own measurement and reasoning; the organizers said p for async-RL rows is on us to measure and decide): online GRPO generation (rollout) and training both happen inside every measured step, and rl_metrics.py measures steps 3..12 with server launch time excluded, so the measured step-rate speedup s applies to the whole training run: p is about 1 and the e2e gain 1/(1-p+p/s) is about s."
-limitations: "The drafter is Google's released MTP head, served frozen (Halo trains only EAGLE-3 heads online), so the speculation itself is a server flag the base commit supports; our part is the async overlap and the config-checked draft wiring: drafter alone 1.41x, drafter + async 2.02x over plain. The 2.02x includes one step of staleness, corrected by the clipped PPO ratio (each round is scored under the weights that sampled it); the strictly on-policy drafter-only arm also passes all four checks. One-step drift |log pi_t - log pi_(t-1)| (prefetch/drift_mean, steps 3-12) is 0.0053 nats per token (at most 0.0078 in a step); the trainer waits 2.3 s a step for the prefetched round, so the async arm is rollout-bound; the PPO clip fraction was not logged in these HF Jobs results. One model, one task, 12 steps, 3 launches a side, one GPU type; vLLM only; LoRA with a merged full-weight push."
+notes: "No reference row covers online GRPO with speculation on Gemma 4 26B-A4B, so this is a full-finetune benchmark of our own: scripts/benchmarks/rollout_draft/configs/gemma4-26b-a4b-online-grpo-full12.yaml (our earlier LoRA workload, GSM8K, 1024-token completions, 12 steps, with use_peft false, lr 1e-6, and the parallelism of the shipped gemma4-26b-a4b-code-contests-full-ep1 recipe on 3 ranks: EP1, FSDP2 ZeRO-3, 24 completions a step). 4x H200 on Modal: the vLLM server on GPU 0, three trainer ranks on GPUs 1-3. Server, fresh per launch: vllm serve google/gemma-4-26B-A4B-it --revision 4d7ae4984b7db7de8f8457170b3f1a419ee76d52 --port 8000 --dtype auto --weight-transfer-config '{\"backend\": \"nccl\"}' --moe-backend triton --return-tokens-as-token-ids --logprobs-mode processed_logprobs --no-enable-prefix-caching --gpu-memory-utilization 0.85 --chat-template jinja-templates/gemma4/gemma4-reasoning-effort.jinja --max-model-len 2048 --cudagraph-capture-sizes 1 2 4 8 16 24 32 40 48 56 64 128 256 512 (the same on both sides), plus on the head side --speculative-config '{\"method\": \"mtp\", \"model\": \"google/gemma-4-26B-A4B-it-assistant\", \"revision\": \"6e5aaaf4c42b98394530b8fda2e95cadd65c151c\", \"num_speculative_tokens\": 3}'. The base checkout runs the same config and command and ignores HALO_ROLLOUT_DRAFT. Start server and trainer together; the trainer polls the server's liveness route up to --vllm_server_timeout. 3 launches a side, interleaved; score each launch with the base checkout's rl_metrics.py grpo-online --gpus 4, steps 3 to 12. Raw data: research/g2-poc/g2_poc_gemma_fullheadline_result_20261212-043300.json; one Modal job: research/g2-poc/g2_poc.py --setting gemma_fullheadline (G2_TARGET=gemma). Smoke (6 steps, one launch an arm, memory logged): research/g2-poc/g2_poc_gemma_fullsmoke_result_20261212-030948.json, peak reserved 101 GiB of 141 per trainer GPU, 0 allocator retries. NOT in result.points: kit means 0.476 to 0.843; trained tokens/s/GPU 2.02x; rollout ms per decode step 8.71 to 2.57 (3.38x). Superseded: our LoRA benchmark on 2 GPUs (2.02x), replaced because the model has a full config."
+limitations: "The drafter is Google's released MTP head, served frozen, so the speculation itself is a server flag the base commit supports; our part is the async overlap, its multi-rank version and the config-checked draft wiring. The async rounds are one policy step stale, corrected by the clipped PPO ratio: one-step drift (prefetch/drift_mean, steps 3-12) averages 0.007 nats per token per launch. The reward check passes with a small margin (0.833 against a floor of 0.821); plain launches scored 0.85-0.88 and ours 0.81-0.83 over 12 steps. The trainer waits about 2.5 s a step for the prefetched round. One model, task and GPU type; vLLM only; one node."
 # Name the exact model you worked on as `model` under `extra`, by its Hub ID: submissions are compared on the same
 # model and GPU type. If you measured with a reference row, also name it as `reference_row`.
 # Every value under `extra` is a quoted string.
