@@ -129,6 +129,7 @@ _EXPECTED = {
         "rlrr_xi_neg": "-0.001",
         "rlrr_xi_pos": "0.001",
         "rollout_draft_adaptive": "False",
+        "rollout_draft_async_ratio": "1.0",
         "rollout_draft_learning_rate": "1e-05",
         "rollout_draft_method": "None",
         "rollout_draft_model": "None",

@@ -4,7 +4,9 @@ installed in the training environment (ABI-incompatible extensions, older transf
 import collections
 import contextlib
 import copy
+import fractions
 import logging
+import math
 import threading
 import time
 import types
@@ -65,6 +67,17 @@ from halo.trainers.metrics.token_metrics import effective_loss_mask
 from halo.trainers.metrics.world_metrics import world_sums
 
 logger = logging.getLogger(__name__)
+
+
+def prefetches_after(boundary: int, ratio: float) -> bool:
+    """(rollout_draft_async_ratio.) Whether the round after round ``boundary`` (counted from 0) is requested early, while
+    round ``boundary`` trains, rather than at the start of its own step: ``floor((b+1)r) > floor(br)``, so any ``n``
+    boundaries from the first hold ``floor(nr)`` early ones, evenly spread. Exact rational arithmetic, no RNG: every rank
+    reads the same schedule from the same round count."""
+    if ratio >= 1:
+        return True
+    r = fractions.Fraction(ratio).limit_denominator(1 << 20)
+    return math.floor((boundary + 1) * r) > math.floor(boundary * r)
 
 
 class LookaheadLoader:
@@ -144,6 +157,10 @@ class DistributedOnlineGRPOTrainer(
     _behavior_weights: list[torch.Tensor] | None = None
     _behavior_live: bool = False
     _prefetch_offload: bool = False
+    # rollout_draft_async_ratio, and the rounds taken so far (its schedule's position).
+    _prefetch_async_ratio: float = 1.0
+    _prefetch_rounds: int = 0
+    _policy_pushes: int = 0
 
     def __init__(self, *args, **kwargs):
         self._use_chunked_grpo_logprobs = kwargs.pop("use_chunked_grpo_logprobs", False)
@@ -155,6 +172,7 @@ class DistributedOnlineGRPOTrainer(
         self._online_draft = kwargs.pop("online_draft", None)
         self._prefetch = kwargs.pop("prefetch", False)
         self._prefetch_offload = kwargs.pop("prefetch_offload", False)
+        self._prefetch_async_ratio = kwargs.pop("prefetch_async_ratio", 1.0)
         training_args, kwargs = self._begin_on_policy_init(args, kwargs)
         if self._packed_microbatch_tokens is not None:
             reject_trainer_refusal(type(self), self.PACKED_ROWS_REFUSAL, PACKED_KNOB)
@@ -295,12 +313,21 @@ class DistributedOnlineGRPOTrainer(
             with self._phase_timers.span(Phase.SYNC, "host"):
                 sync_trainer_weights(self, client, precision=self._rollout_weight_precision)
                 if self._online_draft is not None:
-                    self._online_draft.push(client, self.state.global_step)
+                    self._online_draft.push(client, self._draft_push_count())
             verify_first_push_parity(self, client)
         if self._online_draft is not None:
             # Under rollout_draft_overlap: the head's training on the last step's taps, queued after the pushes (a push
             # waits for nothing then) and just before TRL's blocking rollout request, so it runs while servers generate.
             self._online_draft.launch()
+
+    def _draft_push_count(self) -> int:
+        """The count the online head's ``rollout_draft_push_every`` gate reads: the global step, or under
+        rollout_draft_async_ratio below 1, the policy pushes so far, as a step whose early-received round precedes an
+        on-policy one pushes nothing (at 0.5 every even step), which would starve a gate on the step."""
+        count, self._policy_pushes = self._policy_pushes, self._policy_pushes + 1
+        if self._prefetch and self._prefetch_async_ratio < 1:
+            return count
+        return self.state.global_step
 
     def _generate_single_turn(self, *args, **kwargs):
         """TRL slices the result by ``process_index``, so TP ranks land on different completions and deadlock at the
@@ -321,9 +348,18 @@ class DistributedOnlineGRPOTrainer(
         """(rollout_draft_prefetch.) The round in flight, waited for; then, at that round boundary, push this step's
         weights and request the next round, so each round is sampled whole by one policy version. Each rank takes
         its own slice, as TRL's synchronous generate does. Under TRL's old-policy pass the trainer holds the sampling
-        policy's weights; ``_restore_current_weights`` undoes that."""
-        if self._prefetch_job is None:  # the cold first step rolls its own batch out, once
+        policy's weights; ``_restore_current_weights`` undoes that.
+
+        Under rollout_draft_async_ratio below 1, a round boundary off the schedule requests nothing early: the next
+        step rolls its own batch out (the cold path) by the weights it trains, so it needs no swap, and the next round
+        it requests early is sampled by those same weights, which the behaviour copy is refreshed to."""
+        ahead = prefetches_after(self._prefetch_rounds, self._prefetch_async_ratio)
+        self._prefetch_rounds += 1
+        cold = self._prefetch_job is None
+        if cold:  # the first step, or an on-policy one, rolls its own batch out, once
             self._launch_round(prompt_ids, num_generations)
+            if ahead:  # the round requested early below is sampled by these weights too
+                self._keep_behavior_weights()
         elif self._prefetch_prompt_ids != prompt_ids:
             raise RuntimeError(
                 "the prefetched round is not the batch this step trains: the data loader did not repeat"
@@ -332,16 +368,19 @@ class DistributedOnlineGRPOTrainer(
         completions, logprobs, seconds = self._receive_round()
         self._metrics["train"]["prefetch/wait_s"].append(time.perf_counter() - start)
         self._metrics["train"]["prefetch/rollout_s"].append(seconds)
-        upcoming = self._lookahead_loader.next_group_head()  # the next step's own batch; None after the last
-        if upcoming is not None:
-            upcoming = self._tokenize_prompts(copy.deepcopy([row["prompt"] for row in upcoming]))[0]
-        self._launch_round(upcoming, num_generations)
-        with torch.no_grad():
-            for live, behavior in zip(self._trainable_parameters(), self._behavior_weights, strict=True):
-                current = live.clone()
-                live.copy_(behavior)
-                behavior.copy_(current)
-        self._behavior_live = True
+        self._metrics["train"]["prefetch/async"].append(0.0 if cold else 1.0)
+        if ahead:
+            upcoming = self._lookahead_loader.next_group_head()  # the next step's own batch; None after the last
+            if upcoming is not None:
+                upcoming = self._tokenize_prompts(copy.deepcopy([row["prompt"] for row in upcoming]))[0]
+            self._launch_round(upcoming, num_generations)
+        if not cold:
+            with torch.no_grad():
+                for live, behavior in zip(self._trainable_parameters(), self._behavior_weights, strict=True):
+                    current = live.clone()
+                    live.copy_(behavior)
+                    behavior.copy_(current)
+            self._behavior_live = True
         first = self.accelerator.process_index * len(prompt_ids)
         return completions[first : first + len(prompt_ids)], logprobs[first : first + len(prompt_ids)]
 
@@ -393,13 +432,6 @@ class DistributedOnlineGRPOTrainer(
         if self.state.global_step != self._last_loaded_step:
             self.vllm_generation.sync_weights()
             self._last_loaded_step = self.state.global_step
-        if self._behavior_weights is None:
-            self._behavior_weights = [
-                torch.empty_like(param, device="cpu", pin_memory=torch.cuda.is_available()).copy_(param)
-                if self._prefetch_offload
-                else param.clone()
-                for param in self._trainable_parameters()
-            ]
         self._prefetch_job, self._prefetch_prompt_ids = (None, {}), prompt_ids
         if not self.accelerator.is_main_process:
             return
@@ -431,6 +463,21 @@ class DistributedOnlineGRPOTrainer(
         thread = threading.Thread(target=run, name="online-grpo-prefetch", daemon=True)
         thread.start()
         self._prefetch_job = (thread, box)
+
+    @torch.no_grad()
+    def _keep_behavior_weights(self) -> None:
+        """The behaviour copy set to the live weights, made on first use (none is held while no round is requested
+        early, as at rollout_draft_async_ratio 0)."""
+        if self._behavior_weights is None:
+            self._behavior_weights = [
+                torch.empty_like(param, device="cpu", pin_memory=torch.cuda.is_available()).copy_(param)
+                if self._prefetch_offload
+                else param.clone()
+                for param in self._trainable_parameters()
+            ]
+            return
+        for live, behavior in zip(self._trainable_parameters(), self._behavior_weights, strict=True):
+            behavior.copy_(live)
 
     @torch.no_grad()
     def _restore_current_weights(self) -> None:

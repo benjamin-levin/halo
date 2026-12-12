@@ -533,6 +533,16 @@ class RolloutDraftArguments(ValidatedConfig):
             "rank's trained shard) in pinned host memory instead of on the GPU, at three host copies of it a step."
         },
     )
+    rollout_draft_async_ratio: float = field(
+        default=1.0,
+        metadata={
+            "help": "With rollout_draft_prefetch, the share of round boundaries at which the next round is requested "
+            "early (sampled one step stale) instead of at the start of its own step, after the push (on-policy, "
+            "no overlap). 1.0 prefetches every round, 0.0 none, 0.5 every other; others spread the early rounds "
+            "evenly over the run (the same deterministic schedule on every rank). Below 1, "
+            "rollout_draft_push_every counts policy pushes rather than steps. Ignored without prefetch. In [0, 1]."
+        },
+    )
 
     def _validate_fields(self) -> None:
         super()._validate_fields()
@@ -549,6 +559,7 @@ class RolloutDraftArguments(ValidatedConfig):
         require_finite(owner, gt=0, rollout_draft_learning_rate=self.rollout_draft_learning_rate)
         require_int(owner, ge=1, rollout_draft_ttt_steps=self.rollout_draft_ttt_steps)
         require_int(owner, ge=1, rollout_draft_push_every=self.rollout_draft_push_every)
+        require_finite(owner, ge=0, le=1, rollout_draft_async_ratio=self.rollout_draft_async_ratio)
         method = self.rollout_draft_method
         if method is None:
             reject_non_default_args("A run with rollout_draft_method unset", self, *self.DRAFT_TUNABLES)
