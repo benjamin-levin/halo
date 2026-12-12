@@ -21,8 +21,14 @@ distribution exactly, and the head trains online on the policy's hidden states.
 
 One-step async (`rollout_draft_prefetch` in `halo/trainers/grpo/online.py`) hides training behind the next rollout, but
 on this task always-async cost too much reward (see below). So we added `rollout_draft_async_ratio`: the share of round
-boundaries requested early. 1.0 is always async, 0 is strictly on-policy. At 0.25 every 4th round is prefetched and the
-rest are on-policy. On-policy rounds skip the behaviour-weight swap, so their drift is exactly 0.
+boundaries requested early, evenly spaced. 1.0 is always async, 0 is strictly on-policy. On-policy rounds skip the
+behaviour-weight swap, so their drift is exactly 0.
+
+This entry sets it to `auto` (`halo/trainers/grpo/rollout/async_ratio.py`). After each async round the controller
+compares that round's drift (the logged sampling logprob gap) with a budget of twice its running mean. Inside the budget
+the ratio rises, over it the ratio falls, and each on-policy round nudges it up a little. No ratio is hand-picked: it
+finds the fastest share the run tolerates and backs off when the policy moves too fast. Every rank takes the same
+decision.
 
 Two small core fixes make the online head work on this family:
 
@@ -42,20 +48,21 @@ Setup:
 - 16 completions a step, up to 2048 tokens, 12 steps, measured over steps 3 to 12, seed 42.
 - Medians of 3 interleaved launches a side.
 
-Trained samples/s per GPU went from 0.4298 (base, plain server) to 0.6678 (this commit, async ratio 0.25): speedup
-1.554. All four checks pass: workload, reward (0.2125 against a floor of 0.200), logprob gap (0.00533 against a ceiling
-of 0.00604) and generation length (1884 against a floor of 1633).
+Trained samples/s per GPU went from 0.4307 (base, plain server) to 0.8825 (this commit, auto async ratio): speedup
+2.049. All four checks pass: workload, reward (0.206 against a floor of 0.1625), logprob gap (0.00549 against a ceiling
+of 0.00607) and generation length (1940 against a floor of 1732).
 
-- Online draft + async ratio 0.25 vs base, plain server (medians): 0.4298 to 0.6678.
+- Online draft + auto async ratio vs base, plain server (medians): 0.4307 to 0.8825.
 
-Only the headline pair is in `result.points` of the manifest. The other two settings, same config and platform, one job
+Only the headline pair is in `result.points` of the manifest. The fixed settings, same config and platform, one job
 each, are disclosed here and in `notes`:
 
 | Async ratio | Speedup | Reward vs floor | Checks |
 |---|---|---|---|
 | 0 (on-policy online draft) | 1.406 | 0.206 vs 0.200 | pass |
-| **0.25 (this entry)** | **1.554** | **0.2125 vs 0.200** | **pass** |
+| 0.25 | 1.554 | 0.2125 vs 0.200 | pass |
 | 1.0 (always async) | 2.334 | 0.169 vs 0.1875 | reward fails |
+| **auto (this entry)** | **2.049** | **0.206 vs 0.1625** | **pass** |
 
 Superseded: our LoRA benchmark (2.387x, `research/g2-poc/results/ministral-headline-v2/`), replaced because full
 finetuning is the main row where a full config exists.
@@ -67,7 +74,7 @@ finetuning is the main row where a full config exists.
 ```bash
 test ! -f scripts/benchmarks/rollout_draft/convert_economize_eagle3.py || test -f /tmp/halo-heads/econ-ministral8b/model.safetensors \
   || python scripts/benchmarks/rollout_draft/convert_economize_eagle3.py /tmp/halo-heads/econ-ministral8b; \
-HALO_ROLLOUT_DRAFT=scripts/benchmarks/rollout_draft/configs/ministral3-8b-draft-econ-online-r25.yaml torchrun \
+HALO_ROLLOUT_DRAFT=scripts/benchmarks/rollout_draft/configs/ministral3-8b-draft-econ-online-auto.yaml torchrun \
   --standalone --nproc_per_node=1 scripts/training/grpo/online.py \
   scripts/benchmarks/rollout_draft/configs/ministral3-8b-online-grpo-full12.yaml --output_dir=/tmp/halo-opt-mistral-run --vllm_server_timeout=900
 ```
@@ -80,7 +87,7 @@ The run needs 2 H200s:
   `--vllm_server_timeout` before its first request. On the head side run the converter line first (seconds).
 
 A launch takes about 5 minutes on the base side and 4 on ours, server start included. The whole measurement is one HF
-Jobs job: `bash research/g2-poc/hf_jobs.sh ministral fullratio`.
+Jobs job: `bash research/g2-poc/hf_jobs.sh ministral fullauto`.
 
 ## What it builds on
 
@@ -95,9 +102,10 @@ Third-party data and models: Ministral-3-8B-Instruct-2512 and DAPO-Math-17k.
 
 ## Limits
 
-- The ratio was picked from three settings on this one task, each a single job. Other tasks may need another value.
-- With the fixed seed the three launches a side are close copies, so the noise band is narrow.
-- In steps 3 to 12, 2 of 10 steps are async; their rounds are one policy step stale, corrected by the clipped PPO ratio.
+- One job of 3 launches a side. The controller's four constants were set once, not tuned on this task.
+- The ratio path differs per launch: in launch 3 one async round overshot the drift budget (0.0205 against 0.0098), the
+  ratio fell to 0.32, and that launch ran at 0.775 against 0.88 for the other two.
+- Async rounds are one policy step stale, corrected by the clipped PPO ratio and vLLM importance-sampling correction.
 - vLLM only. One model, task and GPU type.
 
 ## Acknowledgment
