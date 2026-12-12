@@ -2,12 +2,12 @@
 # (halo/configs/parser.py): our own EAGLE-3 head, head-full1, served 3 tokens deep, trained on the trainer's own
 # rollouts off the step's critical path and pushed after every 4th policy push, with one-step rollout prefetch
 # (rollout_draft_prefetch). The server drafts with the same head:
-#   --speculative-config '{"method": "eagle3", "model": "<HF_USER>/<HEAD_REPO>", "revision": "<HEAD_REVISION>",
+#   --speculative-config '{"method": "eagle3", "model": "benjamin-levin/Qwen3-4B-Instruct-2507-EAGLE3-head-full1", "revision": "272ef0f68e3a4df1776a2b6148a998a1c009b19d",
 #     "num_speculative_tokens": 3}'
 # PLACEHOLDERS, filled when head-full1 is published on the Hub (by Dec 10, 9 AM ET): the repo id and its 40-hex commit.
 rollout_draft_method: eagle3
-rollout_draft_model: <HF_USER>/<HEAD_REPO>
-rollout_draft_revision: <HEAD_REVISION_40_HEX>
+rollout_draft_model: benjamin-levin/Qwen3-4B-Instruct-2507-EAGLE3-head-full1
+rollout_draft_revision: 272ef0f68e3a4df1776a2b6148a998a1c009b19d
 rollout_draft_tokens: 3
 rollout_draft_online: true
 rollout_draft_learning_rate: 1.0e-5

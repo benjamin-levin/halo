@@ -97,4 +97,4 @@ Training the draft head live costs the RL run nothing: in this run speculation p
 
 - The measurement harness: `modal run research/g2-poc/g2_poc.py::main --setting headline --go` (and `--setting ablation`); both settings are in `research/g2-poc/kit/e2e_common.py`.
 - The entry's own launch (what the judges run): `competition/SUBMISSION.md` and `run.command` in `competition/submission.yaml`, with the vLLM server flags of `notes`.
-- `head-full1` is not yet public; the draft config holds a placeholder for its Hub repo and revision.
+- `head-full1` is on the Hub at `benjamin-levin/Qwen3-4B-Instruct-2507-EAGLE3-head-full1` (revision `272ef0f6`), private until the final submission.
