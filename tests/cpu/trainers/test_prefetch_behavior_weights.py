@@ -40,7 +40,7 @@ def test_restore_round_trips_trainable_and_leaves_frozen():
 
 
 def test_drift_metric_is_mean_and_max_abs_gap_over_loss_tokens():
-    stub = types.SimpleNamespace(_metrics={"train": defaultdict(list)})
+    stub = types.SimpleNamespace(_metrics={"train": defaultdict(list)}, _async_control=None)
     now = torch.tensor([[0.2, -0.4, 9.0], [0.0, 0.0, 0.0]])
     mask = torch.tensor([[1.0, 1.0, 0.0], [0.0, 0.0, 0.0]])
     _TRAINER._record_drift(stub, now, torch.zeros(2, 3), mask)
@@ -74,7 +74,13 @@ def test_prefetch_trains_each_steps_own_batch_and_generates_none_twice():
         _behavior_live=False,
         _metrics={"train": defaultdict(list)},
         _tokenize_prompts=lambda prompts: ([[p] for p in prompts],),
+        _prefetch_rounds=0,
+        _prefetch_async_ratio=1.0,
+        _async_control=None,
+        _prefetch_offload=False,
     )
+    stub._keep_behavior_weights = lambda: _TRAINER._keep_behavior_weights(stub)
+    stub._next_round_early = lambda: _TRAINER._next_round_early(stub)
     stub.model = torch.nn.Linear(1, 1)
     stub._behavior_weights = [p.detach().clone() for p in stub.model.parameters()]
     stub._trainable_parameters = lambda: [p for p in stub.model.parameters() if p.requires_grad]
@@ -84,11 +90,15 @@ def test_prefetch_trains_each_steps_own_batch_and_generates_none_twice():
             pass
 
     def launch(prompt_ids, num_generations):
+        if prompt_ids is None:  # past the last batch: nothing to request, as _launch_round
+            return
         launched.append(prompt_ids[0][0])
         stub._prefetch_job = (Done(), {"output": {"completion_ids": [], "logprobs": []}, "seconds": 0.0})
         stub._prefetch_prompt_ids = prompt_ids
 
     stub._launch_round = launch
+    stub.accelerator = types.SimpleNamespace(num_processes=1, process_index=0)
+    stub._receive_round = lambda: _TRAINER._receive_round(stub)
     trained = []
     it = iter(loader)
     for _ in range(steps):

@@ -522,9 +522,87 @@ class RolloutDraftArguments(ValidatedConfig):
             "pushed only between rounds, so a round is sampled whole by one policy, one step stale. TRL's "
             "old-policy pass scores it under that policy (the trainer holds a copy of its weights), so the "
             "trainer-engine gap stays a numerics gap and the PPO ratio carries the staleness. The first step rolls "
-            "its round out twice. One trainer process; refuses loss_forward_importance_weights."
+            "its round out twice. Each trainer rank swaps its own FSDP2 / EP shard; refuses TP, expert TP, CP and "
+            "loss_forward_importance_weights."
         },
     )
+    rollout_draft_prefetch_offload: bool = field(
+        default=False,
+        metadata={
+            "help": "Keep rollout_draft_prefetch's copy of the sampling policy's weights (one more copy of each "
+            "rank's trained shard) in pinned host memory instead of on the GPU, at three host copies of it a step."
+        },
+    )
+    rollout_draft_async_ratio: float | str = field(
+        default=1.0,
+        metadata={
+            "help": "With rollout_draft_prefetch, the share of round boundaries at which the next round is requested "
+            "early (sampled one step stale) instead of at the start of its own step, after the push (on-policy, "
+            "no overlap). 1.0 prefetches every round, 0.0 none, 0.5 every other; others spread the early rounds "
+            "evenly over the run (the same deterministic schedule on every rank). Below 1, "
+            "rollout_draft_push_every counts policy pushes rather than steps. Ignored without prefetch. In [0, 1], "
+            "or 'auto': a controller keeps the ratio as high as the one-step staleness allows, raising it while "
+            "prefetch/drift_mean on early rounds is under rollout_draft_async_drift_budget and lowering it above "
+            "(push_every then counts pushes, as below 1). See agent-docs/reference/configuration-reference.md."
+        },
+    )
+    rollout_draft_async_drift_budget: float = field(
+        default=2.0,
+        metadata={
+            "help": "Under rollout_draft_async_ratio: auto, the staleness budget: early rounds' prefetch/drift_mean "
+            "(nats/token) may reach this multiple of the running trainer-engine gap (an EMA of "
+            "sampling/sampling_logp_difference/mean), so the budget follows the model's own numerics. Above 0."
+        },
+    )
+    rollout_draft_async_ratio_init: float = field(
+        default=0.5,
+        metadata={
+            "help": "Under rollout_draft_async_ratio: auto, the starting ratio. In [rollout_draft_async_ratio_min, 1]."
+        },
+    )
+    rollout_draft_async_ratio_min: float = field(
+        default=0.1,
+        metadata={
+            "help": "Under rollout_draft_async_ratio: auto, the lowest ratio: some rounds stay early, so the drift "
+            "stays measured. In (0, 1]."
+        },
+    )
+    rollout_draft_async_ratio_eta: float = field(
+        default=0.25,
+        metadata={
+            "help": "Under rollout_draft_async_ratio: auto, the controller's gain: the ratio moves by eta times the "
+            "drift's relative distance from the budget (clipped to [-1, 1]) after each early round. In (0, 1]."
+        },
+    )
+
+    ASYNC_CONTROL_TUNABLES: ClassVar[tuple[str, ...]] = (
+        "rollout_draft_async_drift_budget",
+        "rollout_draft_async_ratio_init",
+        "rollout_draft_async_ratio_min",
+        "rollout_draft_async_ratio_eta",
+    )
+
+    def _validate_async_ratio(self, owner: str) -> None:
+        ratio = self.rollout_draft_async_ratio
+        if isinstance(ratio, str):
+            if ratio != "auto":
+                raise ValueError(
+                    f"{owner}: rollout_draft_async_ratio must be a number in [0, 1] or 'auto', got {ratio!r}"
+                )
+        else:
+            require_finite(owner, ge=0, le=1, rollout_draft_async_ratio=ratio)
+            reject_non_default_args("A run with a fixed rollout_draft_async_ratio", self, *self.ASYNC_CONTROL_TUNABLES)
+            return
+        require_finite(owner, gt=0, rollout_draft_async_drift_budget=self.rollout_draft_async_drift_budget)
+        require_finite(owner, gt=0, le=1, rollout_draft_async_ratio_min=self.rollout_draft_async_ratio_min)
+        require_finite(owner, gt=0, le=1, rollout_draft_async_ratio_eta=self.rollout_draft_async_ratio_eta)
+        require_finite(
+            owner,
+            ge=self.rollout_draft_async_ratio_min,
+            le=1,
+            why=" (from rollout_draft_async_ratio_min to 1)",
+            rollout_draft_async_ratio_init=self.rollout_draft_async_ratio_init,
+        )
 
     def _validate_fields(self) -> None:
         super()._validate_fields()
@@ -541,6 +619,7 @@ class RolloutDraftArguments(ValidatedConfig):
         require_finite(owner, gt=0, rollout_draft_learning_rate=self.rollout_draft_learning_rate)
         require_int(owner, ge=1, rollout_draft_ttt_steps=self.rollout_draft_ttt_steps)
         require_int(owner, ge=1, rollout_draft_push_every=self.rollout_draft_push_every)
+        self._validate_async_ratio(owner)
         method = self.rollout_draft_method
         if method is None:
             reject_non_default_args("A run with rollout_draft_method unset", self, *self.DRAFT_TUNABLES)
