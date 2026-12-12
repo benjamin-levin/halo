@@ -1,13 +1,14 @@
 #!/bin/bash
-# The HF Jobs targets (opt-gpt-oss, opt-meta, opt-gemma) on h200x2 ($10/h): stage this checkout (head) + the base
+# The HF Jobs targets (opt-gpt-oss, opt-meta, opt-gemma, opt-mistral full) on h200x2 ($10/h): stage this checkout (head) + the base
 # commit's tree, CPU gates in local Docker, submit one job with a hard timeout. Worst case = timeout x $10/h.
 #   bash research/g2-poc/hf_jobs.sh <target> <stage>      DRY=1 stops before submitting
 #   gptoss:  smoke | headline | ablation
 #   glimmer: smoke | headline | ablation | headline2 | sync
 #   gemma:   smoke | headline | sync | delta | adaptive
+#   ministral: fullsmoke | fullheadline | fullsync   (the full fine-tune; its LoRA settings run on Modal)
 # The setting is <target>_<stage> in kit/e2e_common.py; the track's config files must be in this checkout.
 set -u
-TARGET=${1:?gptoss|glimmer|gemma}
+TARGET=${1:?gptoss|glimmer|gemma|ministral}
 STAGE_NAME=${2:?stage}
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 HF=/var/tmp/powerhouse/magi-venv/bin/hf
@@ -26,6 +27,8 @@ case $TARGET/$STAGE_NAME in
   gemma/headline|gemma/sync) DEF=55; AUDIT=0 ;;
   gemma/delta) DEF=14; AUDIT=0 ;;
   gemma/adaptive) DEF=45; AUDIT=0 ;;
+  ministral/fullsmoke) DEF=15; AUDIT=0 ;;
+  ministral/fullheadline|ministral/fullsync) DEF=55; AUDIT=0 ;;
   *) echo "unknown target/stage: $TARGET/$STAGE_NAME"; exit 1 ;;
 esac
 [ "$TARGET" = glimmer ] && MAXCAP=59
@@ -54,11 +57,32 @@ ast.parse(open('/tree/research/g2-poc/hfjob_run.py').read())
 st = ec.SETTINGS['$SETTING']
 assert os.path.exists('/tree/' + st['entry_config']), st['entry_config']
 for a, sp in st['arm_specs'].items():
-    ec.server_cmd('plain' if not sp['server'] else a, sp['server'] or st['head'], spec_extra=sp.get('spec_extra'))
+    cmd = ec.server_cmd('plain' if not sp['server'] else a, sp['server'] or st['head'], max_len=st.get('server_max_len', 2048),
+                        **ec.plan_server(st), spec_extra=sp.get('spec_extra'))
+    assert cmd[3] == st.get('model', ec.MODEL), cmd[:4]
     assert not sp['draft'] or os.path.exists('/tree/' + sp['draft']), sp['draft']
 print('GATE_OK', ec.setting_sequence(st), ec.timeout_s(st) // 60)
 " </dev/null 2>&1 | tail -3 | tee "$G"
 grep -q GATE_OK "$G" || { echo "gate FAILED: not submitting"; exit 1; }
+# gate: the base commit declares every key of the entry config (the base arms run the same file; Halo refuses a key no
+# config declares), parsed by the base tree's own parser
+timeout 900 docker run --rm --memory 8g --cpus 4 -v "$ST/tree/base:/tree:ro" -v "$ST/tree/head:/head:ro" -e PYTHONPATH=/tree \
+  -e PYTHONDONTWRITEBYTECODE=1 -e CUDA_VISIBLE_DEVICES= -w /tree $IMG python3 -c "
+import sys, yaml; sys.path.insert(0, '/head/research/g2-poc/kit'); import e2e_common as ec
+from trl import GRPOConfig
+from halo.configs.grpo_online import OnlineGRPOScriptArguments
+from halo.configs.parallelism_arguments import ParallelismArguments
+from halo.configs.script_arguments import ModelArguments
+from halo.configs.parser import HaloArgumentParser
+cfg = '/head/' + ec.SETTINGS['$SETTING']['entry_config']
+p = HaloArgumentParser((OnlineGRPOScriptArguments, GRPOConfig, ModelArguments, ParallelismArguments))
+bad = [k for k in yaml.safe_load(open(cfg)) if k not in p._declared_field_names()]
+assert not bad, f'keys the base commit does not declare: {bad}'
+v = p.load_values([cfg]); v.update(output_dir='/tmp/o', use_cpu=True)  # use_cpu: this CPU gate only
+p.parse_dict(v)
+print('BASE_KEYS_OK', cfg.rsplit('/', 1)[1])
+" </dev/null 2>&1 | tail -2 | tee "$G"
+grep -q BASE_KEYS_OK "$G" || { echo "base-key gate FAILED: not submitting"; exit 1; }
 echo "PLAN: $SETTING on h200x2, image $IMG, hard timeout ${CAP}m -> worst case \$$(( CAP * 10 / 60 )).$(( (CAP * 10 % 60) * 10 / 60 ))"
 [ "${DRY:-0}" = 1 ] && { echo "DRY=1: gates passed, not submitted"; exit 0; }
 # Our own runs only: G2_CACHE_BUCKET=<user>/<bucket> mounts a read-write HF bucket as the vLLM/Triton compile cache, so a
