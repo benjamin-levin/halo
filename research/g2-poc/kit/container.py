@@ -227,6 +227,7 @@ def run_arm(arm: str, tag: str, plan: dict, out: pathlib.Path, deadline: float, 
     m = rl_metrics.PARITY_LINE.search(tlog)
     res["parity_probe_nats"] = float(m.group(1)) if m else None
     res["delta_audit"] = re.findall(r"Delta weight-push audit: .*", tlog)[-8:]
+    res["shape_warmup"] = re.findall(r"HALO shape warm-up: .*", tlog)[-2:]
     # The kit's own reading of the run (needs all max_steps logged); then the draft keys it does not read.
     scored = _sh([sys.executable, scorer, "grpo-online", str(run_dir),
                   "--config", score_config, "--gpus", str(trainer_gpus(plan) + 1), "--log", str(trainer_log), "--out",
@@ -240,7 +241,7 @@ def run_arm(arm: str, tag: str, plan: dict, out: pathlib.Path, deadline: float, 
         steps = sorted(log.scalars)
         res["steps_logged"] = steps
         keys = {"draft/ce", "draft/top1", "draft/scored_positions", "draft/finish_s", "sampling/sampling_logp_difference/mean", "reward"} | {
-            k for s in steps for k in log.scalars[s] if k.startswith(("phase_time/", "completions/", "prefetch/", "sampling/"))}
+            k for s in steps for k in log.scalars[s] if k.startswith(("phase_time/", "completions/", "prefetch/", "sampling/", "mem/")) or k == "grad_norm"}
         res["series"] = {key: [log.scalars[s].get(key) for s in steps] for key in sorted(keys)}
         # The event clock per step, so a run that stopped early still yields step walls (rl_metrics refuses it).
         res["step_log_times"] = [log.log_times.get(s) for s in steps]

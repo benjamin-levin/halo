@@ -470,6 +470,27 @@ SETTINGS["gptoss_fullheadline_frozen"] = {
     **SETTINGS["gptoss_fullheadline"], "arms": ("plain", "frozen_public_async"),
     "sequence": tuple((a, r) for r in range(1, 4) for a in ("plain", "frozen_public_async")),
     "judge_pairs": (("plain", "frozen_public_async"),)}
+# Memory-fix smoke (2026-12-11): the gptoss_fullsmoke async arm spent 19 s on step 3 (no_grad 11.0 s, micro_step 6.2 s,
+# plain 0.9 / 1.3) at the first round whose completions reached 1024 tokens; later steps 0.4-0.5 s either way. Suspect:
+# allocator pressure (the async arm also holds the behaviour copy, the online head and its AdamW). Three opt-in fixes on
+# the head tree, each arm on the official config unchanged, 8 steps (--max_steps), one launch per arm, in the order a
+# time-gate skip loses least: async_f12 (expandable segments + worst-shape warm-up), plain (base tree untouched),
+# async_f123 (+ behaviour copy in pinned host memory), async_f1 (expandable segments alone). HALO_MEM_LOG on every head
+# arm (per-step mem/* peaks and allocator retries). Estimate from that smoke (7.9 min in the container for 2 arms x 5
+# steps: async 283 s, plain 175 s, cold start 0.3 min): ~5 min an arm at 8 steps, ~20 min for four, inside the 26-min cap.
+_ALLOC = {"PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True", "HALO_MEM_LOG": "1"}
+_ASYNC = GPTOSS_FULL_SPECS["online_async"]
+GPTOSS_FULL_SPECS2 = {
+    "plain": GPTOSS_FULL_SPECS["plain"],
+    "async_f12": {**_ASYNC, "env": {**_ALLOC, "HALO_SHAPE_WARMUP": "1"}},
+    "async_f123": {**_ASYNC, "draft": f"{_CFGS}/gptoss-20b-online-draft-async-offload.yaml",
+                   "env": {**_ALLOC, "HALO_SHAPE_WARMUP": "1"}},
+    "async_f1": {**_ASYNC, "env": dict(_ALLOC)},
+}
+SETTINGS["gptoss_fullsmoke2"] = {**_GFULL, "arm_specs": GPTOSS_FULL_SPECS2, "steps": 8, "max_steps_override": True,
+                                 "rounds": 1, "arms": ("async_f12", "plain", "async_f123", "async_f1"),
+                                 "sequence": (("async_f12", 1), ("plain", 1), ("async_f123", 1), ("async_f1", 1)),
+                                 "overhead_s": 240, "step_s": 8.0, "cold_min": 1, "cap_min": 26, "judge_pairs": ()}
 COLD_MIN = 5  # container start, image from cache, model + head prefetch
 
 
@@ -504,7 +525,7 @@ def est_minutes(setting: dict) -> float:
     if setting.get("snapshot_steps"):
         launches = 2 + 2 * len(setting["snapshot_steps"]) + (len(setting.get("replay_plain_steps", ())) - 1)
         replay = len(setting["snapshot_steps"]) + -(-launches // 2) * setting.get("replay_launch_min", 2.4)
-    return COLD_MIN + len(setting_sequence(setting)) * arm_minutes(setting) + replay
+    return setting.get("cold_min", COLD_MIN) + len(setting_sequence(setting)) * arm_minutes(setting) + replay
 
 
 def timeout_s(setting: dict) -> int:

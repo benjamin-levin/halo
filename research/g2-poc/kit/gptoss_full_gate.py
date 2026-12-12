@@ -82,6 +82,9 @@ def plan() -> None:
             if env.get("HALO_ROLLOUT_DRAFT"):
                 assert os.path.isfile(f"{tree}/{env['HALO_ROLLOUT_DRAFT']}"), env
             assert ("--speculative-config" in server) == bool(sp["server"])
+            assert sp["tree"] == "head" or not env, (arm, env)  # the base tree runs with nothing added
+            if env.get("HALO_SHAPE_WARMUP"):
+                assert os.path.isfile(f"{tree}/halo/trainers/grpo/shape_warmup.py")
             assert "--nproc_per_node=2" in trainer and "--attn_implementation=flex_attention" in trainer
             print(f"[{arm}] server:  {shlex.join(server)}")
             print(f"[{arm}] trainer: (cd {tree}) CUDA_VISIBLE_DEVICES={ec.trainer_devices(st)} "

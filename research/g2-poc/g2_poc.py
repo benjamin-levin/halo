@@ -291,7 +291,12 @@ def e2e_gptoss_fullheadline_frozen(plan: dict) -> dict:
     return container.run_setting(plan, _T["gptoss_fullheadline_frozen"] - 150, hf_cache.commit)
 
 
-H200_FNS = {"gptoss_fullsmoke": e2e_gptoss_fullsmoke, "gptoss_fullsmoke_frozen": e2e_gptoss_fullsmoke_frozen,
+@h200x3_function(app, timeout=_T["gptoss_fullsmoke2"], **_SPEC_H200)
+def e2e_gptoss_fullsmoke2(plan: dict) -> dict:
+    return container.run_setting(plan, _T["gptoss_fullsmoke2"] - 150, hf_cache.commit)
+
+
+H200_FNS = {"gptoss_fullsmoke": e2e_gptoss_fullsmoke, "gptoss_fullsmoke2": e2e_gptoss_fullsmoke2, "gptoss_fullsmoke_frozen": e2e_gptoss_fullsmoke_frozen,
             "gptoss_fullheadline": e2e_gptoss_fullheadline,
             "gptoss_fullheadline_frozen": e2e_gptoss_fullheadline_frozen}
 

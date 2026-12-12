@@ -61,6 +61,7 @@ from halo.trainers.grpo.rollout.engine_preflight import (
     verify_server_flags,
 )
 from halo.trainers.grpo.rollout.weight_push import reject_unsyncable_config
+from halo.trainers.grpo.shape_warmup import install_from_env as install_step_diagnostics
 
 
 def build_rlvr_row_fn(args: OnlineGRPOScriptArguments, tokenizer):
@@ -313,6 +314,7 @@ def main():
         **args.build_sdpg_kwargs(),
     )
     trainer.export_processing_class = export_processor
+    install_step_diagnostics(trainer, args.max_prompt_length)  # HALO_SHAPE_WARMUP / HALO_MEM_LOG; none unset
     run_trainer(
         trainer,
         context,
