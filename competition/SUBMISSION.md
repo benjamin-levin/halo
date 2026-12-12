@@ -25,7 +25,8 @@ boundaries requested early, evenly spaced. 1.0 is always async, 0 is strictly on
 behaviour-weight swap, so their drift is exactly 0.
 
 This entry sets it to `auto` (`halo/trainers/grpo/rollout/async_ratio.py`). After each async round the controller
-compares that round's drift (the logged sampling logprob gap) with a budget of twice its running mean. Inside the budget
+compares that round's drift (mean |log pi_now - log pi_sampling|, logged as `prefetch/drift_mean`) with a budget of
+twice the running mean of the trainer-engine logprob gap that TRL logs. Inside the budget
 the ratio rises, over it the ratio falls, and each on-policy round nudges it up a little. No ratio is hand-picked: it
 finds the fastest share the run tolerates and backs off when the policy moves too fast. Every rank takes the same
 decision.
