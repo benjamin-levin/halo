@@ -2,6 +2,24 @@
 """RLVR online GRPO against a vLLM server, scored by the config's ``rewards`` terms. Modes: EP, TP, ETP (no CP); the
 rollout server takes its own GPUs, so size the launch to the remaining ones."""
 
+import os
+
+import yaml
+
+
+def _prefetch_allocator() -> None:
+    """rollout_draft_prefetch keeps a second copy of the trained weights, so the allocator's pool grows late, at the
+    first batch of a new peak shape, which stalled that step (gpt-oss-20b EP2: 19 s against 4 s). Expandable segments
+    grow it in place. Set before torch initializes CUDA; an explicit PYTORCH_CUDA_ALLOC_CONF wins."""
+    path = os.environ.get("HALO_ROLLOUT_DRAFT")
+    if path and os.path.isfile(path):
+        with open(path) as f:
+            if (yaml.safe_load(f) or {}).get("rollout_draft_prefetch"):
+                os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
+
+
+_prefetch_allocator()
+
 from trl import GRPOConfig
 
 from halo.config_validation import reject_non_default_args, reject_unsupported_args

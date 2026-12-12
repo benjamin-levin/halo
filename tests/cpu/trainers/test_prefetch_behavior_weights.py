@@ -84,11 +84,15 @@ def test_prefetch_trains_each_steps_own_batch_and_generates_none_twice():
             pass
 
     def launch(prompt_ids, num_generations):
+        if prompt_ids is None:  # past the last batch: nothing to request, as _launch_round
+            return
         launched.append(prompt_ids[0][0])
         stub._prefetch_job = (Done(), {"output": {"completion_ids": [], "logprobs": []}, "seconds": 0.0})
         stub._prefetch_prompt_ids = prompt_ids
 
     stub._launch_round = launch
+    stub.accelerator = types.SimpleNamespace(num_processes=1, process_index=0)
+    stub._receive_round = lambda: _TRAINER._receive_round(stub)
     trained = []
     it = iter(loader)
     for _ in range(steps):
