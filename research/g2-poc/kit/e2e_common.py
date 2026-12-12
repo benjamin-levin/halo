@@ -305,6 +305,7 @@ MINISTRAL_SPECS = {
     "online_sync": {"tree": "head", "draft": f"{_CFGS}/ministral3-8b-draft-econ-online-sync.yaml", "server": "econ"},
     "online_async": {"tree": "head", "draft": f"{_CFGS}/ministral3-8b-draft-econ-online-async.yaml", "server": "econ"},
     "online_r25": {"tree": "head", "draft": f"{_CFGS}/ministral3-8b-draft-econ-online-r25.yaml", "server": "econ"},
+    "online_auto": {"tree": "head", "draft": f"{_CFGS}/ministral3-8b-draft-econ-online-auto.yaml", "server": "econ"},
 }
 _MINISTRAL = {**_LONG12, "entry_config": MINISTRAL_CONFIG, "arm_specs": MINISTRAL_SPECS, "head": "econ",
               "model": MINISTRAL, "model_rev": MINISTRAL_REV, "server_extra": MINISTRAL_SERVER,
@@ -342,6 +343,10 @@ SETTINGS["ministral_fullsync"] = {**SETTINGS["ministral_fullheadline"], "arms": 
 SETTINGS["ministral_fullratio"] = {**SETTINGS["ministral_fullheadline"], "arms": ("plain", "online_r25"),
                                    "sequence": tuple((a, r) for r in range(1, 4) for a in ("plain", "online_r25")),
                                    "judge_pairs": (("plain", "online_r25"),)}
+# Auto async ratio (2026-12-12): the closed-loop ratio (drift budget 2x the engine gap); same 3+3 shape as fullratio.
+SETTINGS["ministral_fullauto"] = {**SETTINGS["ministral_fullheadline"], "arms": ("plain", "online_auto"),
+                                  "sequence": tuple((a, r) for r in range(1, 4) for a in ("plain", "online_auto")),
+                                  "judge_pairs": (("plain", "online_auto"),)}
 # opt-gpt-oss (HF Jobs h200x2: GPU 0 the vLLM server, GPU 1 the LoRA trainer; hfjob_run.py). One config for every arm.
 GPTOSS_CONFIG = f"{_CFGS}/gptoss-20b-online-grpo-lora12.yaml"
 GPTOSS_ARM_SPECS = {
