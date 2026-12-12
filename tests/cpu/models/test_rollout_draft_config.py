@@ -9,6 +9,7 @@ import pytest
 
 from halo.configs.grpo import RolloutDraftArguments
 from halo.configs.grpo_environmental import AsyncRolloutConfig
+from halo.configs.grpo_online import OnlineGRPOScriptArguments
 from halo.configs.parser import ROLLOUT_DRAFT_ENV, HaloArgumentParser
 from halo.configs.script_arguments import ModelArguments
 from halo.models.draft.engine_config import (
@@ -60,6 +61,56 @@ def test_the_async_ratio_is_accepted_in_range_with_or_without_prefetch():
     for ratio in (0.0, 0.5, 1.0, 0):
         RolloutDraftArguments(rollout_draft_async_ratio=ratio)
         RolloutDraftArguments(rollout_draft_async_ratio=ratio, rollout_draft_prefetch=True)
+
+
+@pytest.mark.parametrize("ratio", ["Auto", "", "0.5", "fast"])
+def test_the_async_ratio_takes_no_string_but_auto(ratio):
+    with pytest.raises(ValueError, match="rollout_draft_async_ratio"):
+        RolloutDraftArguments(rollout_draft_async_ratio=ratio)
+
+
+def test_the_auto_async_ratio_is_accepted_with_its_controller_knobs():
+    RolloutDraftArguments(rollout_draft_async_ratio="auto")
+    RolloutDraftArguments(
+        rollout_draft_async_ratio="auto",
+        rollout_draft_prefetch=True,
+        rollout_draft_async_drift_budget=1.5,
+        rollout_draft_async_ratio_init=1.0,
+        rollout_draft_async_ratio_min=0.05,
+        rollout_draft_async_ratio_eta=1.0,
+    )
+
+
+@pytest.mark.parametrize(
+    "fields, match",
+    [
+        ({"rollout_draft_async_drift_budget": 0.0}, "rollout_draft_async_drift_budget"),
+        ({"rollout_draft_async_drift_budget": float("inf")}, "rollout_draft_async_drift_budget"),
+        ({"rollout_draft_async_ratio_min": 0.0}, "rollout_draft_async_ratio_min"),
+        ({"rollout_draft_async_ratio_min": 1.5}, "rollout_draft_async_ratio_min"),
+        ({"rollout_draft_async_ratio_eta": 0.0}, "rollout_draft_async_ratio_eta"),
+        ({"rollout_draft_async_ratio_eta": True}, "rollout_draft_async_ratio_eta"),
+        ({"rollout_draft_async_ratio_init": 0.05}, "rollout_draft_async_ratio_init"),
+        ({"rollout_draft_async_ratio_init": 1.1}, "rollout_draft_async_ratio_init"),
+    ],
+)
+def test_the_auto_async_ratio_refuses_bad_controller_knobs(fields, match):
+    with pytest.raises(ValueError, match=match):
+        RolloutDraftArguments(rollout_draft_async_ratio="auto", **fields)
+
+
+def test_a_fixed_async_ratio_refuses_the_controller_knobs():
+    with pytest.raises(ValueError, match="rollout_draft_async_drift_budget"):
+        RolloutDraftArguments(rollout_draft_async_ratio=0.5, rollout_draft_async_drift_budget=3.0)
+
+
+def test_auto_reaches_the_config_from_yaml_and_the_command_line(tmp_path):
+    parser = HaloArgumentParser(OnlineGRPOScriptArguments)
+    config = tmp_path / "c.yaml"
+    config.write_text("rollout_draft_async_ratio: auto\n")
+    assert parser.load_values([str(config)])["rollout_draft_async_ratio"] == "auto"
+    values = parser.load_values([str(config), "--rollout_draft_async_ratio=0.25"])
+    assert values["rollout_draft_async_ratio"] == 0.25
 
 
 def test_no_draft_refuses_a_draft_knob():
@@ -232,3 +283,7 @@ def test_the_preflight_refuses_an_adaptive_mismatch_either_way(served_on, run_on
 def test_a_served_speculative_config_reports_adaptive_verification_default_off():
     assert _served_draft({"method": "eagle3", "num_speculative_tokens": 5}).adaptive is False
     assert _served_draft({"method": "eagle3", "enable_adaptive_verification": True}).adaptive is True
+
+
+if __name__ == "__main__":
+    raise SystemExit(pytest.main([__file__, "-v"]))
