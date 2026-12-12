@@ -465,7 +465,7 @@ SETTINGS["gptoss_fullsmoke_frozen"] = {**SETTINGS["gptoss_fullsmoke"], "arms": (
 # the last launches if the steps run slower than step_s.
 SETTINGS["gptoss_fullheadline"] = {**_GFULL, "steps": 20, "rounds": 3, "arms": ("plain", "online_async"),
                                    "sequence": tuple((a, r) for r in range(1, 4) for a in ("plain", "online_async")),
-                                   "step_s": 10.0, "cap_min": 60, "judge_pairs": (("plain", "online_async"),)}
+                                   "overhead_s": 240, "step_s": 8.0, "cap_min": 60, "judge_pairs": (("plain", "online_async"),)}
 SETTINGS["gptoss_fullheadline_frozen"] = {
     **SETTINGS["gptoss_fullheadline"], "arms": ("plain", "frozen_public_async"),
     "sequence": tuple((a, r) for r in range(1, 4) for a in ("plain", "frozen_public_async")),
