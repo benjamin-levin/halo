@@ -42,6 +42,9 @@ HEADS = {
     # opt-mistral: the public economize EAGLE-3 head of Ministral-3-8B-Instruct-2512, renamed to vLLM's layout on the
     # container's /tmp by scripts/benchmarks/rollout_draft/convert_economize_eagle3.py (pinned revision; values unchanged), so no writable /cache is assumed.
     "econ": ("/tmp/halo-heads/econ-ministral8b", None),
+    # opt-gpt-oss on Modal (the gptoss_full* settings carry their own model, so the default target serves them): the
+    # public EAGLE-3 head of gpt-oss-20b, the same pin as the gptoss target's.
+    "zhuyksir": ("zhuyksir/EAGLE3-gpt-oss-20b-bf16", "0f48def8c7b633b5459745c4b11581bcdd8a4b51"),
 }
 DRAFT_TOKENS = 3
 DRAFT_METHOD = "eagle3"
@@ -426,6 +429,47 @@ SETTINGS["gemma_adaptive"] = {**SETTINGS["gemma_headline"], "arms": ("mtp_async"
 SETTINGS["gemma_delta"] = {**_GEM, "steps": 4, "rounds": 1, "arms": ("async_delta_audit",),
                            "sequence": (("async_delta_audit", 1),), "max_steps_override": True, "cap_min": 14,
                            "judge_pairs": ()}
+# opt-gpt-oss full fine-tune on Modal H200:3 (2026-12-11): Halo's official row gpt-oss-20b-online-grpo-ep2 run unchanged
+# (use_peft false, EP2 on 2 trainer ranks, 8 completions a step, 20 steps, lr 1e-6, judged on steps 3-20, rl_metrics
+# --gpus 3), GPU 0 the vLLM server, GPUs 1-2 the trainer. Hopper: --attn_implementation=flex_attention on every launch
+# (the row's note: the recipe pins FA4 and live sinks need a sink-carrying kernel), base and head alike. The drafting
+# keys reach the head tree only through HALO_ROLLOUT_DRAFT. The base tree has the config already (unchanged since the
+# base commit). Arms: plain (base tree, no draft); online_async (head tree, the public head trained online at world 2
+# and pushed every 2nd policy push, rollout_draft_prefetch); frozen_public_async (head tree, the same head served
+# frozen, prefetch on: the fallback FULL_FT_PLAN names if the 2-rank draft path costs debug time). Models and heads
+# ride in the setting, so the Modal driver needs no G2_TARGET. step_s / overhead_s are estimates until the smoke
+# measures them (LoRA row on H200: server ready 120-170 s, warm step 6.5 s async / 9.5 s plain; full-FT adds the
+# 2-rank load and AdamW state, and flex_attention runs uncompiled under EP).
+GPTOSS_FULL_CONFIG = "scripts/benchmarks/reference/configs/gpt-oss-20b-online-grpo-ep2.yaml"
+GPTOSS_FULL_SPECS = {
+    "plain": {"tree": "base", "draft": None, "server": None},
+    "online_async": {"tree": "head", "draft": f"{_CFGS}/gptoss-20b-online-draft-async.yaml", "server": "zhuyksir"},
+    "frozen_public_async": {"tree": "head", "draft": f"{_CFGS}/gptoss-20b-frozen-draft-async.yaml", "server": "zhuyksir"},
+}
+_GFULL = {**SETTINGS["entry_long"], "entry_config": GPTOSS_FULL_CONFIG, "arm_specs": GPTOSS_FULL_SPECS,
+          "head": "zhuyksir", "model": "unsloth/gpt-oss-20b-BF16", "model_rev": "cc89b3e7fd423253264883a80a4fa5abc619649f",
+          "policy_lr": 1e-6, "server_max_len": 2048, "server_graphs": GRAPHS, "push_every": 2,
+          "trainer_gpus": 2, "trainer_extra": ("--attn_implementation=flex_attention",),
+          "modal_gpu": "H200", "persist_cache": "shared", "persist_cache_key": "gptoss-full-v1",
+          "overhead_s": 330, "step_s": 12.0}
+# Smoke: the async arm first (it holds the most: behaviour copy + online head + its AdamW), then plain, 5 steps each
+# (--max_steps; steps 3-5 warm). Cap 26 min: worst case $7.64 at H200:3 + 24 cores + 192 GiB (g2_poc.py's rate).
+SETTINGS["gptoss_fullsmoke"] = {**_GFULL, "steps": 5, "max_steps_override": True, "rounds": 1,
+                                "arms": ("online_async", "plain"), "sequence": (("online_async", 1), ("plain", 1)),
+                                "cap_min": 26, "judge_pairs": ()}
+# The frozen fallback's smoke, same shape and cap.
+SETTINGS["gptoss_fullsmoke_frozen"] = {**SETTINGS["gptoss_fullsmoke"], "arms": ("frozen_public_async", "plain"),
+                                       "sequence": (("frozen_public_async", 1), ("plain", 1))}
+# Headline: the row's 20 steps, 3 launches a side ABAB-interleaved, plain first, judged on steps 3-20 by the base tree's
+# rl_metrics + judge. Cap 60 min (fastmodal's ceiling): worst case $17.64, so it needs Ben's OK; the time gate skips
+# the last launches if the steps run slower than step_s.
+SETTINGS["gptoss_fullheadline"] = {**_GFULL, "steps": 20, "rounds": 3, "arms": ("plain", "online_async"),
+                                   "sequence": tuple((a, r) for r in range(1, 4) for a in ("plain", "online_async")),
+                                   "step_s": 10.0, "cap_min": 60, "judge_pairs": (("plain", "online_async"),)}
+SETTINGS["gptoss_fullheadline_frozen"] = {
+    **SETTINGS["gptoss_fullheadline"], "arms": ("plain", "frozen_public_async"),
+    "sequence": tuple((a, r) for r in range(1, 4) for a in ("plain", "frozen_public_async")),
+    "judge_pairs": (("plain", "frozen_public_async"),)}
 COLD_MIN = 5  # container start, image from cache, model + head prefetch
 
 
@@ -537,12 +581,27 @@ def arm_overrides(arm: str, head: str, draft_lr: float) -> list[str]:
     return keys
 
 
-def entry_cmd(run_dir: str, config: str = ENTRY_CONFIG) -> list[str]:
+def entry_cmd(run_dir: str, config: str = ENTRY_CONFIG, nproc: int = 1, extra: tuple[str, ...] = ()) -> list[str]:
     """run.command's trainer launch, the same on both trees."""
     # --vllm_server_timeout: the trainer starts beside its server and waits for it in the startup preflight (TRL's
     # default 240 s is shorter than a cold start of a large server).
-    return ["torchrun", "--standalone", "--nproc_per_node=1", "scripts/training/grpo/online.py", config,
-            f"--output_dir={run_dir}", "--vllm_server_timeout=900"]
+    return ["torchrun", "--standalone", f"--nproc_per_node={nproc}", "scripts/training/grpo/online.py", config,
+            f"--output_dir={run_dir}", "--vllm_server_timeout=900", *extra]
+
+
+def trainer_gpus(plan: dict) -> int:
+    """Trainer ranks of a setting: GPU 0 is always the vLLM server, the trainer takes GPUs 1..n."""
+    return int(plan.get("trainer_gpus", 1))
+
+
+def trainer_devices(plan: dict) -> str:
+    return ",".join(str(i) for i in range(1, 1 + trainer_gpus(plan)))
+
+
+def plan_entry_cmd(plan: dict, run_dir: str) -> list[str]:
+    """An entry setting's trainer launch: its config, its rank count, its extra flags (both trees), its step override."""
+    cmd = entry_cmd(run_dir, plan.get("entry_config", ENTRY_CONFIG), trainer_gpus(plan), tuple(plan.get("trainer_extra", ())))
+    return cmd + ([f"--max_steps={plan['steps']}"] if plan.get("max_steps_override") else [])
 
 
 def entry_tree(arm: str, draft: str = ENTRY_DRAFT, specs: dict | None = None) -> tuple[str, dict]:

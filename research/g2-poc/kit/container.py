@@ -18,7 +18,7 @@ import time
 from analyze import analyze, render  # noqa: F401  (render: the driver prints with it)
 from e2e_common import (
     ENTRY_CONFIG, ENTRY_DRAFT, entry_cmd, entry_tree, KIT, HEADS, MODEL, MODEL_REV, PORT, VLLM_ENV, WORKSPACE, arm_minutes, server_cmd, setting_config_text,
-    trainer_cmd, CONVERT_HEADS, plan_server,
+    trainer_cmd, CONVERT_HEADS, plan_server, plan_entry_cmd, trainer_devices, trainer_gpus,
 )
 from e2e_common import decode_bench as _decode_bench
 from e2e_common import env_with as _env
@@ -160,10 +160,8 @@ def run_arm(arm: str, tag: str, plan: dict, out: pathlib.Path, deadline: float, 
     scorer, score_config = (f"{entry_tree('plain')[0]}/scripts/benchmarks/reference/rl_metrics.py",
                             f"{tree}/{entry_config}") if plan.get("entry") else (
         f"{WORKSPACE}/scripts/benchmarks/reference/rl_metrics.py", config)
-    tcmd = entry_cmd(str(run_dir), entry_config) if plan.get("entry") else trainer_cmd(arm, plan["head"], plan["draft_lr"],
-                                                                        str(run_dir), config)
-    if plan.get("entry") and plan.get("max_steps_override"):
-        tcmd += [f"--max_steps={plan['steps']}"]
+    tcmd = plan_entry_cmd(plan, str(run_dir)) if plan.get("entry") else trainer_cmd(arm, plan["head"], plan["draft_lr"],
+                                                                     str(run_dir), config)
     if not plan.get("entry") and arm in ("online", "online_inline"):
         tcmd += list(plan.get("draft_extra", ()))  # e.g. the entry's push every 2
     res: dict = {"arm": arm, "tree": tree, "env": tree_env, "server_cmd": shlex.join(server_cmd(srv_arm, srv_head, max_len=plan.get("server_max_len", 2048), **plan_server(plan), spec_extra=arm_spec.get("spec_extra"))),
@@ -194,7 +192,7 @@ def run_arm(arm: str, tag: str, plan: dict, out: pathlib.Path, deadline: float, 
         # The trainer starts beside the server (other GPU), not after it: Halo's startup preflight polls the server's
         # liveness route up to vllm_server_timeout before its first request or NCCL group.
         trainer = subprocess.Popen(tcmd, stdout=trainer_log.open("w"), stderr=subprocess.STDOUT, cwd=tree,
-                                   env=_env(CUDA_VISIBLE_DEVICES="1", PYTHONPATH=tree, **_NCCL, **snap_env,
+                                   env=_env(CUDA_VISIBLE_DEVICES=trainer_devices(plan), PYTHONPATH=tree, **_NCCL, **snap_env,
                                             **tree_env),
                                    start_new_session=True)
         res["trainer_started_s"] = round(time.monotonic() - t0, 1)
@@ -231,7 +229,7 @@ def run_arm(arm: str, tag: str, plan: dict, out: pathlib.Path, deadline: float, 
     res["delta_audit"] = re.findall(r"Delta weight-push audit: .*", tlog)[-8:]
     # The kit's own reading of the run (needs all max_steps logged); then the draft keys it does not read.
     scored = _sh([sys.executable, scorer, "grpo-online", str(run_dir),
-                  "--config", score_config, "--gpus", "2", "--log", str(trainer_log), "--out",
+                  "--config", score_config, "--gpus", str(trainer_gpus(plan) + 1), "--log", str(trainer_log), "--out",
                   str(arm_dir / "result.json"), "--tree", tree], timeout=300, cwd=tree)
     res["rl_metrics_rc"], res["rl_metrics_out"] = scored["rc"], scored["out"][-1500:]
     if (arm_dir / "result.json").exists():
@@ -246,7 +244,7 @@ def run_arm(arm: str, tag: str, plan: dict, out: pathlib.Path, deadline: float, 
         res["series"] = {key: [log.scalars[s].get(key) for s in steps] for key in sorted(keys)}
         # The event clock per step, so a run that stopped early still yields step walls (rl_metrics refuses it).
         res["step_log_times"] = [log.log_times.get(s) for s in steps]
-        res["samples_per_step"] = _samples_per_step(config)
+        res["samples_per_step"] = (_samples_per_step(config) or 0) * trainer_gpus(plan) or None
     except Exception as e:  # noqa: BLE001
         res["series_error"] = f"{type(e).__name__}: {e}"
     res["wall_s"] = round(time.monotonic() - t0, 1)
@@ -259,7 +257,7 @@ def _mean(xs):
 
 
 def _samples_per_step(config: str) -> int | None:
-    """per_device_train_batch_size x gradient_accumulation_steps of the (single-rank) config."""
+    """per_device_train_batch_size x gradient_accumulation_steps of the config (one rank's share)."""
     keys = {}
     for line in pathlib.Path(config).read_text().splitlines():
         key, _, value = line.partition(":")
