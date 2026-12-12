@@ -5,7 +5,7 @@
 #   gptoss:  smoke | headline | ablation
 #   glimmer: smoke | headline | ablation | headline2 | sync
 #   gemma:   smoke | headline | sync | delta | adaptive
-#   ministral: fullsmoke | fullheadline | fullsync | fullratio   (the full fine-tune; its LoRA settings run on Modal)
+#   ministral: fullsmoke | fullheadline | fullsync | fullratio | fullauto   (the full fine-tune; its LoRA settings run on Modal)
 # The setting is <target>_<stage> in kit/e2e_common.py; the track's config files must be in this checkout.
 set -u
 TARGET=${1:?gptoss|glimmer|gemma|ministral}
@@ -28,7 +28,7 @@ case $TARGET/$STAGE_NAME in
   gemma/delta) DEF=14; AUDIT=0 ;;
   gemma/adaptive) DEF=45; AUDIT=0 ;;
   ministral/fullsmoke) DEF=15; AUDIT=0 ;;
-  ministral/fullheadline|ministral/fullsync|ministral/fullratio) DEF=55; AUDIT=0 ;;
+  ministral/fullheadline|ministral/fullsync|ministral/fullratio|ministral/fullauto) DEF=55; AUDIT=0 ;;
   *) echo "unknown target/stage: $TARGET/$STAGE_NAME"; exit 1 ;;
 esac
 [ "$TARGET" = glimmer ] && MAXCAP=59
