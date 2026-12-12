@@ -2,6 +2,24 @@
 """RLVR online GRPO against a vLLM server, scored by the config's ``rewards`` terms. Modes: EP, TP, ETP (no CP); the
 rollout server takes its own GPUs, so size the launch to the remaining ones."""
 
+import os
+
+import yaml
+
+
+def _prefetch_allocator() -> None:
+    """rollout_draft_prefetch keeps a second copy of the trained weights, so the allocator's pool grows late, at the
+    first batch of a new peak shape, which stalled that step (gpt-oss-20b EP2: 19 s against 4 s). Expandable segments
+    grow it in place. Set before torch initializes CUDA; an explicit PYTORCH_CUDA_ALLOC_CONF wins."""
+    path = os.environ.get("HALO_ROLLOUT_DRAFT")
+    if path and os.path.isfile(path):
+        with open(path) as f:
+            if (yaml.safe_load(f) or {}).get("rollout_draft_prefetch"):
+                os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
+
+
+_prefetch_allocator()
+
 from trl import GRPOConfig
 
 from halo.config_validation import reject_non_default_args, reject_unsupported_args
@@ -61,6 +79,7 @@ from halo.trainers.grpo.rollout.engine_preflight import (
     verify_server_flags,
 )
 from halo.trainers.grpo.rollout.weight_push import reject_unsyncable_config
+from halo.trainers.grpo.shape_warmup import install_from_env as install_step_diagnostics
 
 
 def build_rlvr_row_fn(args: OnlineGRPOScriptArguments, tokenizer):
@@ -309,9 +328,12 @@ def main():
         save_completions=args.save_completions,
         online_draft=OnlineDraft(model, args) if args.rollout_draft_online else None,
         prefetch=args.rollout_draft_prefetch,
+        prefetch_offload=args.rollout_draft_prefetch_offload,
+        prefetch_async_ratio=args.rollout_draft_async_ratio,
         **args.build_sdpg_kwargs(),
     )
     trainer.export_processing_class = export_processor
+    install_step_diagnostics(trainer, args.max_prompt_length)  # HALO_SHAPE_WARMUP / HALO_MEM_LOG; none unset
     run_trainer(
         trainer,
         context,

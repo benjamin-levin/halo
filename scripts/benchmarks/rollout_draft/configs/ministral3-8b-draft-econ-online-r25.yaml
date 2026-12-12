@@ -1,0 +1,13 @@
+# opt-mistral arm online_r25: online_async with a quarter of the rounds requested early (rollout_draft_async_ratio 0.25): the public economize EAGLE-3 head of Ministral-3-8B-Instruct-2512
+# (flaitenberger/economize-eagle3-Ministral-3-8B-Instruct-2512 @ b6c41ad1, renamed to vLLM's layout by
+# scripts/benchmarks/rollout_draft/convert_economize_eagle3.py into the directory below), trained online on the
+# policy's rollouts, pushed every 4th policy push, one-step rollout prefetch (async). Read through HALO_ROLLOUT_DRAFT.
+rollout_draft_method: eagle3
+rollout_draft_model: /tmp/halo-heads/econ-ministral8b
+rollout_draft_tokens: 3
+rollout_draft_online: true
+rollout_draft_learning_rate: 1.0e-5
+rollout_draft_overlap: true
+rollout_draft_push_every: 4
+rollout_draft_prefetch: true
+rollout_draft_async_ratio: 0.25

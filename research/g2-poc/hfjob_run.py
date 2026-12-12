@@ -1,6 +1,7 @@
-"""HF Jobs driver of the G2 PoC kit for the HF Jobs targets (gptoss, glimmer, gemma; the target is the setting's prefix):
+"""HF Jobs driver of the G2 PoC kit for the HF Jobs targets (gptoss, glimmer, gemma, ministral; the target is the
+setting's prefix):
 the container-side half of what g2_poc.py does on Modal, for one h200x2 job (GPU 0 the vLLM server, GPU 1 the LoRA
-trainer). The launcher (hf_jobs.sh) stages this checkout at /repo/head and the base commit's tree at /repo/base
+trainer; the gemma_full settings: h200x4, GPUs 1-3 the trainer). The launcher (hf_jobs.sh) stages this checkout at /repo/head and the base commit's tree at /repo/base
 (read-only), then runs
 
     python3 /repo/head/research/g2-poc/hfjob_run.py <setting> [budget_min]
@@ -25,12 +26,12 @@ import sys
 import time
 
 T0 = time.monotonic()
-TARGET = sys.argv[1].split("_")[0]  # gptoss_*, glimmer_* or gemma_* settings
+TARGET = sys.argv[1].split("_")[0]  # gptoss_*, glimmer_*, gemma_* or ministral_* settings
 # Per target: the prefix of its config files (the base tree gets them copied in). A verbose target (gemma, as its runs
 # did) puts every logged series in a ROW and greps each arm's logs into the job log; the others keep the
 # phase/prefetch/draft/sampling/completion/reward series only.
-CONFIG_PREFIX = {"gptoss": "gptoss-", "glimmer": "glimmer-", "gemma": "gemma4-"}
-VERBOSE = {"gemma"}
+CONFIG_PREFIX = {"gptoss": "gptoss-", "glimmer": "glimmer-", "gemma": "gemma4-", "ministral": "ministral3-"}
+VERBOSE = {"gemma", "ministral"}
 os.environ.update({"G2_TARGET": TARGET, "G2_WORKSPACE": "/work/head", "G2_BASE": "/work/base",
                    "G2_KIT": "/work/head/research/g2-poc/kit", "HF_HOME": "/tmp/hf", "HF_HUB_ENABLE_HF_TRANSFER": "0",
                    "TOKENIZERS_PARALLELISM": "false", "PYTHONUNBUFFERED": "1", "PYTHONDONTWRITEBYTECODE": "1"})
@@ -113,7 +114,8 @@ def main() -> int:
         return 1
     print(f"[hfjob] venv ready at {time.monotonic() - T0:.0f}s", flush=True)
     plan = {"setting": setting, **st, "sequence": ec.setting_sequence(st), "head": st["head"], "draft_lr": 1e-5,
-            "model": ec.MODEL, "model_rev": ec.MODEL_REV, "draft": ec.draft_spec(st["head"])}
+            "model": st.get("model", ec.MODEL), "model_rev": st.get("model_rev", ec.MODEL_REV),
+            "draft": ec.draft_spec(st["head"])}  # a setting's own model (ministral's) wins, as in g2_poc.py
     budget = cap - (time.monotonic() - T0) - 200
     print(f"[hfjob] setting {setting}: sequence {plan['sequence']} budget {budget:.0f}s", flush=True)
     orig = container.run_arm

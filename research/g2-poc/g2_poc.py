@@ -12,10 +12,15 @@ same head trained by the trainer and pushed after every policy push). Settings (
     python g2_poc.py --setting ref                 # FREE: plan, commands, expected and worst-case cost
     python g2_poc.py --probe-local                 # FREE: every CPU check in local Docker
     modal run g2_poc.py::main --setting ref --go         # PAID, 2x H100: needs Ben's OK (see README.md)
+    G2_BASE_TREE=<git archive db5cca3f> modal run g2_poc.py::main --setting gptoss_fullsmoke --go   # PAID, 3x H200
+    G2_TARGET=gemma modal run g2_poc.py::prefetch_gemma                # CPU only (cents): the weights onto the volume
+    G2_TARGET=gemma G2_BASE_TREE=<archive + gemma4 configs> modal run g2_poc.py::main --setting gemma_fullsmoke \
+        --head assistant --go                                          # PAID, 4x H200
 """
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import pathlib
@@ -27,7 +32,7 @@ import time
 import modal
 
 sys.path.insert(0, os.path.expanduser("~/fast"))  # fastmodal / fastmodal_multi: the cost meter and the GPU guards
-from fastmodal import h100_function  # noqa: E402
+from fastmodal import CPU_CORE_PER_HOUR, MAX_TIMEOUT_S, MEM_GIB_PER_HOUR, SPEND_LOG, h100_function  # noqa: E402
 from fastmodal_multi import cost_meter_gpus, cpu_function, h100x2_function, hourly_rate  # noqa: E402
 
 # A replay-only setting runs on one H100 (fastmodal's guards): its container sizing.
@@ -46,13 +51,54 @@ for _kit in (str(LOCAL_KIT), "/opt/online_e2e"):
         sys.path.insert(0, _kit)
 from e2e_common import (  # noqa: E402
     BASE, ENTRY_CONFIG, ENTRY_DRAFT, HALO_IMAGE, HEADS, KIT, MODEL, MODEL_REV, NCCL_COMPAT_STEP, PATCHES, SETTINGS, VENV_STEPS, VLLM_ENV, WORKSPACE,
-    draft_spec, entry_cmd, entry_tree, est_minutes, plan_server, probe_report, server_cmd, timeout_s, trainer_cmd,
+    draft_spec, entry_cmd, entry_tree, est_minutes, plan_entry_cmd, plan_server, probe_report, server_cmd, timeout_s,
+    trainer_cmd, trainer_devices,
 )
 from e2e_common import setting_sequence  # noqa: E402
 import container  # noqa: E402  (the in-container side: kit/container.py, /opt/online_e2e/container.py in Modal)
 
 # Container sizing (cost meter and the function spec agree).
 CPU, MEM_GIB = 12, 96
+# The gptoss_full* settings (setting["modal_gpu"] == "H200"): 3x H200 in one container, GPU 0 the vLLM server, GPUs 1-2
+# the EP2 trainer. Requested as H200 explicitly (an "H100" request may land on H200 anyway). Modal list price
+# $0.001386/s per H200 (FULL_FT_PLAN.md section 3), plus fastmodal's CPU and memory rates.
+H200_PER_HOUR = 4.99
+H200_GPUS, H200_CPU, H200_MEM_GIB = 3, 24, 192
+
+
+def h200_rate(gpus: int = H200_GPUS) -> float:
+    return gpus * H200_PER_HOUR + H200_CPU * CPU_CORE_PER_HOUR + H200_MEM_GIB * MEM_GIB_PER_HOUR
+
+
+def h200x3_function(app, *, timeout: int, **kwargs):
+    """app.function(...) locked to exactly 3x H200 in one container, one container, timeout under fastmodal's ceiling."""
+    if "gpu" in kwargs or "max_containers" in kwargs or not 0 < timeout <= MAX_TIMEOUT_S:
+        raise ValueError(f"h200x3_function sets gpu/max_containers itself and takes a timeout of 1..{MAX_TIMEOUT_S}s")
+    return app.function(gpu=f"H200:{H200_GPUS}", max_containers=1, timeout=timeout, **kwargs)
+
+
+def h200x4_function(app, *, timeout: int, **kwargs):
+    """The 4x H200 sibling (opt-gemma full: GPU 0 the vLLM server, GPUs 1-3 the trainer), the same guards."""
+    if "gpu" in kwargs or "max_containers" in kwargs or not 0 < timeout <= MAX_TIMEOUT_S:
+        raise ValueError(f"h200x4_function sets gpu/max_containers itself and takes a timeout of 1..{MAX_TIMEOUT_S}s")
+    return app.function(gpu="H200:4", max_containers=1, timeout=timeout, **kwargs)
+
+
+@contextlib.contextmanager
+def cost_meter_h200(label: str, gpus: int = H200_GPUS):
+    """fastmodal_multi.cost_meter_gpus at the H200:<gpus> rate, appending to the same spend.log."""
+    start, status = time.monotonic(), "ok"
+    try:
+        yield
+    except BaseException:
+        status = "error"
+        raise
+    finally:
+        secs = time.monotonic() - start
+        cost = secs / 3600 * h200_rate(gpus)
+        print(f"[cost] {label}: {secs / 60:.1f} min on {gpus}xH200, about ${cost:.2f} (upper bound, {status})")
+        with SPEND_LOG.open("a") as f:
+            f.write(f"{time.strftime('%Y-%m-%dT%H:%M:%S')},{label},{status},{secs:.0f}s,${cost:.3f}\n")
 # ---------------------------------------------------------------------------------------------------------------
 # Image: Halo's trainer image + vLLM 0.32.0 in a venv, patched as Dockerfile.vllm's server-release stage
 # ---------------------------------------------------------------------------------------------------------------
@@ -79,7 +125,10 @@ def build_image() -> modal.Image:
         image = image.add_local_file(f"{CORE}/docker/vllm/patches/{name}", f"/opt/vllm_patches/{name}", copy=True)
     image = (
         image.run_commands(*VENV_STEPS[2:], NCCL_COMPAT_STEP)
-        .env({"HF_HOME": "/cache/hf", "HF_HUB_ENABLE_HF_TRANSFER": "0", "TOKENIZERS_PARALLELISM": "false"})
+        .env({"HF_HOME": "/cache/hf", "HF_HUB_ENABLE_HF_TRANSFER": "0", "TOKENIZERS_PARALLELISM": "false",
+              # The kit's model-level defaults (server flags, draft method, heads) follow G2_TARGET in the container
+              # as on this host; unset keeps the qwen default (no change for the other settings).
+              **({"G2_TARGET": os.environ["G2_TARGET"]} if os.environ.get("G2_TARGET") else {})})
         # Mounted at start (no rebuild on edit): the spec-core checkout as the trainer's /workspace, this kit.
         .add_local_dir(CORE, WORKSPACE, ignore=[".git", ".ruff_cache", "**/__pycache__", ".venv"])
         .add_local_dir(LOCAL_KIT, KIT)
@@ -201,6 +250,11 @@ def e2e_adaptive(plan: dict) -> dict:
     return container.run_setting(plan, _T["adaptive"] - 150, hf_cache.commit)
 
 
+@h100x2_function(app, timeout=_T["k4"], **_SPEC)
+def e2e_k4(plan: dict) -> dict:
+    return container.run_setting(plan, _T["k4"] - 150, hf_cache.commit)
+
+
 @h100x2_function(app, timeout=_T["ministral_smoke"], **_SPEC)
 def e2e_ministral_smoke(plan: dict) -> dict:
     return container.run_setting(plan, _T["ministral_smoke"] - 150, hf_cache.commit)
@@ -226,6 +280,63 @@ def e2e_combo_fill(plan: dict) -> dict:
     return container.run_setting(plan, _T["combo_fill"] - 150, hf_cache.commit)
 
 
+# gpt-oss-20b full fine-tune (the official ep2 row) on 3x H200.
+_SPEC_H200 = dict(image=image, volumes={"/cache": hf_cache}, cpu=H200_CPU, memory=H200_MEM_GIB * 1024)
+
+
+@h200x3_function(app, timeout=_T["gptoss_fullsmoke"], **_SPEC_H200)
+def e2e_gptoss_fullsmoke(plan: dict) -> dict:
+    return container.run_setting(plan, _T["gptoss_fullsmoke"] - 150, hf_cache.commit)
+
+
+@h200x3_function(app, timeout=_T["gptoss_fullsmoke_frozen"], **_SPEC_H200)
+def e2e_gptoss_fullsmoke_frozen(plan: dict) -> dict:
+    return container.run_setting(plan, _T["gptoss_fullsmoke_frozen"] - 150, hf_cache.commit)
+
+
+@h200x3_function(app, timeout=_T["gptoss_fullheadline"], **_SPEC_H200)
+def e2e_gptoss_fullheadline(plan: dict) -> dict:
+    return container.run_setting(plan, _T["gptoss_fullheadline"] - 150, hf_cache.commit)
+
+
+@h200x3_function(app, timeout=_T["gptoss_fullheadline_frozen"], **_SPEC_H200)
+def e2e_gptoss_fullheadline_frozen(plan: dict) -> dict:
+    return container.run_setting(plan, _T["gptoss_fullheadline_frozen"] - 150, hf_cache.commit)
+
+
+@h200x3_function(app, timeout=_T["gptoss_fullsmoke2"], **_SPEC_H200)
+def e2e_gptoss_fullsmoke2(plan: dict) -> dict:
+    return container.run_setting(plan, _T["gptoss_fullsmoke2"] - 150, hf_cache.commit)
+
+
+# opt-gemma full fine-tune on 4x H200 (G2_TARGET=gemma: the kit's gemma server flags, MTP drafter and heads).
+@h200x4_function(app, timeout=_T["gemma_fullsmoke"], **_SPEC_H200)
+def e2e_gemma_fullsmoke(plan: dict) -> dict:
+    return container.run_setting(plan, _T["gemma_fullsmoke"] - 150, hf_cache.commit)
+
+
+@h200x4_function(app, timeout=_T["gemma_fullheadline"], **_SPEC_H200)
+def e2e_gemma_fullheadline(plan: dict) -> dict:
+    return container.run_setting(plan, _T["gemma_fullheadline"] - 150, hf_cache.commit)
+
+
+# The release and its drafter onto the volume on a CPU container (cents), so the 4x H200 job's own prefetch is a cache
+# hit and its time gate spends the cap on the arms.
+@cpu_function(app, timeout=900, image=image, volumes={"/cache": hf_cache}, cpu=4, memory=16 * 1024)
+def prefetch_weights(repos: list) -> str:
+    from huggingface_hub import snapshot_download
+
+    paths = [snapshot_download(r, revision=v, ignore_patterns=["consolidated*"]) for r, v in repos]
+    hf_cache.commit()
+    return "\n".join(paths)
+
+
+H200_FNS = {"gemma_fullsmoke": e2e_gemma_fullsmoke, "gemma_fullheadline": e2e_gemma_fullheadline,
+            "gptoss_fullsmoke": e2e_gptoss_fullsmoke, "gptoss_fullsmoke2": e2e_gptoss_fullsmoke2, "gptoss_fullsmoke_frozen": e2e_gptoss_fullsmoke_frozen,
+            "gptoss_fullheadline": e2e_gptoss_fullheadline,
+            "gptoss_fullheadline_frozen": e2e_gptoss_fullheadline_frozen}
+
+
 # ---------------------------------------------------------------------------------------------------------------
 # CPU-only probe: the image builds, both stacks import, NCCL pins agree, configs parse, commands parse
 # ---------------------------------------------------------------------------------------------------------------
@@ -240,12 +351,14 @@ def probe_remote(head: str, draft_lr: float) -> str:
 # Entrypoints
 # ---------------------------------------------------------------------------------------------------------------
 def _plan(setting: str, head: str, draft_lr: float) -> dict:
+    st = SETTINGS.get(setting, {})
+    if st.get("target", "qwen") != os.environ.get("G2_TARGET", "qwen"):
+        raise SystemExit(f"{setting} needs G2_TARGET={st['target']} (the kit's server flags and heads follow it)")
+    head = st.get("head", head)  # a setting's own head wins (gemma: "assistant")
     if setting not in SETTINGS or head not in HEADS:
         raise SystemExit(f"setting from {sorted(SETTINGS)}, head from {sorted(HEADS)}")
-    st = SETTINGS[setting]
     if st.get("replay_only"):
         return {"setting": setting, **st}
-    head = st.get("head", head)
     return {"setting": setting, **st, "sequence": setting_sequence(st), "head": head,
             "draft_lr": draft_lr,
             "model": st.get("model", MODEL), "model_rev": st.get("model_rev", MODEL_REV), "draft": draft_spec(head)}
@@ -260,7 +373,9 @@ def print_plan(setting: str, head: str, draft_lr: float) -> dict:
         print(f"expected: ~{est:.0f} min -> ~${est / 60 * rate:.2f}; worst case (hard timeout) {cap:.0f} min -> "
               f"${cap / 60 * rate:.2f}  (1x H100 + {ONE_CPU} cores + {ONE_MEM_GIB} GiB at ${rate:.2f}/h)")
         return plan
-    rate = hourly_rate(2, CPU, MEM_GIB)
+    h200 = plan.get("modal_gpu") == "H200"
+    gpus = plan.get("modal_gpus", H200_GPUS)
+    rate = h200_rate(gpus) if h200 else hourly_rate(2, CPU, MEM_GIB)
     est, cap = est_minutes(plan), timeout_s(plan) / 60
     print(json.dumps({k: v for k, v in plan.items() if k != "sequence"}, indent=1))
     print("sequence:", " ".join(f"{a}-r{r}" for a, r in plan["sequence"]))
@@ -271,12 +386,13 @@ def print_plan(setting: str, head: str, draft_lr: float) -> dict:
         run_dir = f"/cache/g2_poc/<stamp>/{arm}/run"
         if plan.get("entry"):
             tree, env = entry_tree(arm, plan.get("entry_draft", ENTRY_DRAFT), plan.get("arm_specs"))
-            print(f"[{arm}] trainer: (cd {tree}) {' '.join(f'{k}={v}' for k, v in env.items())} "
-                  f"{shlex.join(entry_cmd(run_dir, plan.get('entry_config', ENTRY_CONFIG)))}")
+            print(f"[{arm}] trainer: (cd {tree}) CUDA_VISIBLE_DEVICES={trainer_devices(plan)} "
+                  f"{' '.join(f'{k}={v}' for k, v in env.items())} {shlex.join(plan_entry_cmd(plan, run_dir))}")
         else:
             print(f"[{arm}] trainer: {shlex.join(trainer_cmd(arm, head, draft_lr, run_dir, '<dir>/config.yaml'))}")
+    box = (f"{gpus}x H200 + {H200_CPU} cores + {H200_MEM_GIB} GiB" if h200 else f"2x H100 + {CPU} cores + {MEM_GIB} GiB")
     print(f"expected: ~{est:.0f} min -> ~${est / 60 * rate:.2f}; worst case (hard timeout) {cap:.0f} min -> "
-          f"${cap / 60 * rate:.2f}  (2x H100 + {CPU} cores + {MEM_GIB} GiB at ${rate:.2f}/h)")
+          f"${cap / 60 * rate:.2f}  ({box} at ${rate:.2f}/h)")
     return plan
 
 
@@ -284,7 +400,18 @@ def print_plan(setting: str, head: str, draft_lr: float) -> dict:
 def main(go: bool = False, setting: str = "ref", head: str = "taobao", draft_lr: float = 1e-5):
     plan = print_plan(setting, head, draft_lr)
     if not go:
-        print("dry run only: add --go to launch (2x H100, paid; needs Ben's OK)")
+        print("dry run only: add --go to launch (paid; needs Ben's OK)")
+        return
+    if setting in H200_FNS:
+        if not BASE_TREE:
+            raise SystemExit("the plain arm runs the base tree: set G2_BASE_TREE to `git archive <base_commit>`")
+        with cost_meter_h200(f"g2-poc {setting} head={plan['head']}", plan.get("modal_gpus", H200_GPUS)):
+            res = H200_FNS[setting].remote(plan)
+        path = HERE / f"g2_poc_{setting}_result_{time.strftime('%Y%m%d-%H%M%S')}.json"
+        path.write_text(json.dumps(res, indent=1, default=str))
+        print(container.render(res.get("summary") or {"arms": {}}))
+        print(json.dumps({"verdict": res.get("verdict"), "kit_verdicts": res.get("kit_verdicts")}, indent=1, default=str))
+        print("saved", path, "| volume dir", res.get("dir"))
         return
     if plan.get("replay_only"):
         with cost_meter_gpus(f"g2-poc {setting} (replay-only)", gpus=1, cpu=ONE_CPU, mem_gib=ONE_MEM_GIB):
@@ -298,7 +425,7 @@ def main(go: bool = False, setting: str = "ref", head: str = "taobao", draft_lr:
           "replay": e2e_replay, "drift_proof": e2e_drift_proof, "drift_clean": e2e_drift_clean, "longdoc": e2e_longdoc, "entry": e2e_entry, "entry_fix": e2e_entry_fix, "entry_full": e2e_entry_full,
           "entry_long": e2e_entry_long, "entry_long_plain": e2e_entry_long_plain,
           "entry_long_smoke": e2e_entry_long_smoke, "entry_long_async": e2e_entry_long_async,
-          "headline": e2e_headline, "ablation": e2e_ablation, "startup_check": e2e_startup_check, "adaptive": e2e_adaptive,
+          "headline": e2e_headline, "ablation": e2e_ablation, "startup_check": e2e_startup_check, "adaptive": e2e_adaptive, "k4": e2e_k4,
           "ministral_smoke": e2e_ministral_smoke, "ministral_headline": e2e_ministral_headline,
           "ministral_ablation": e2e_ministral_ablation}[setting]
     if (setting.startswith("entry") or plan.get("entry")) and not BASE_TREE:
@@ -314,6 +441,15 @@ def main(go: bool = False, setting: str = "ref", head: str = "taobao", draft_lr:
             print(f"KIT {pair}: base {v['base_rate']:.4f} head {v['head_rate']:.4f} speedup {v['speedup']:.3f} "
                   f"margin {v['noise_margin']:.3f} checks {json.dumps({c: x['pass'] for c, x in v['checks'].items()})}")
     print("saved", path, "| volume dir", res.get("dir"))
+
+
+@app.local_entrypoint()
+def prefetch_gemma():
+    """CPU only: Gemma 4 26B-A4B-it and its MTP drafter (the pinned revisions) onto the hf-cache volume."""
+    st = SETTINGS["gemma_fullsmoke"]
+    repos = [(st["model"], st["model_rev"]), HEADS[st["head"]]]
+    with cost_meter_gpus("g2-poc gemma weight prefetch (CPU)", gpus=0, cpu=4, mem_gib=16):
+        print(prefetch_weights.remote(repos))
 
 
 @app.local_entrypoint()
@@ -338,4 +474,4 @@ if __name__ == "__main__":
     if opts.probe_local:
         sys.exit(subprocess.run(["bash", str(LOCAL_KIT / "local_probe.sh"), opts.head, f"{opts.draft_lr:g}"]).returncode)
     print_plan(opts.setting, opts.head, opts.draft_lr)
-    print("dry run only: `modal run g2_poc.py::main --setting <s> --go` launches (2x H100, paid; needs Ben's OK)")
+    print("dry run only: `modal run g2_poc.py::main --setting <s> --go` launches (paid; needs Ben's OK)")

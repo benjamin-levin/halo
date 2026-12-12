@@ -50,6 +50,18 @@ DENSE_4B = SimpleNamespace(
 )
 
 
+@pytest.mark.parametrize("ratio", [-0.1, 1.5, float("nan"), True])
+def test_the_async_ratio_is_refused_outside_zero_to_one(ratio):
+    with pytest.raises(ValueError, match="rollout_draft_async_ratio"):
+        RolloutDraftArguments(rollout_draft_async_ratio=ratio)
+
+
+def test_the_async_ratio_is_accepted_in_range_with_or_without_prefetch():
+    for ratio in (0.0, 0.5, 1.0, 0):
+        RolloutDraftArguments(rollout_draft_async_ratio=ratio)
+        RolloutDraftArguments(rollout_draft_async_ratio=ratio, rollout_draft_prefetch=True)
+
+
 def test_no_draft_refuses_a_draft_knob():
     with pytest.raises(ValueError, match="rollout_draft_method unset"):
         RolloutDraftArguments(rollout_draft_tokens=5)
