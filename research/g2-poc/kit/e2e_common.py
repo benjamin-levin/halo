@@ -496,6 +496,40 @@ SETTINGS["gptoss_fullsmoke2"] = {**_GFULL, "arm_specs": GPTOSS_FULL_SPECS2, "ste
                                  "rounds": 1, "arms": ("async_f12", "plain", "async_f123", "async_f1"),
                                  "sequence": (("async_f12", 1), ("plain", 1), ("async_f123", 1), ("async_f1", 1)),
                                  "overhead_s": 240, "step_s": 8.0, "cold_min": 1, "cap_min": 26, "judge_pairs": ()}
+# opt-gemma full fine-tune (2026-12-12; no LoRA main row where a full config exists): the LoRA main's workload with every
+# weight trained (use_peft false, lr 1e-6) on 4x H200, GPU 0 the vLLM server, GPUs 1-3 three trainer ranks at EP1 +
+# FSDP2 ZeRO-3 with grouped GEMM (code-contests-full-ep1's layout), 24 completions a step. Same server flags and MTP
+# drafter as the LoRA settings (served frozen, k=3; no online draft training). Runs on Modal H200:4 (g2_poc.py,
+# G2_TARGET=gemma) or HF Jobs h200x4 (hf_jobs.sh FLAVOR=h200x4). Arms: plain (base tree untouched, plain server);
+# mtp_async (head tree, the MTP drafter + rollout_draft_prefetch at world 3). step_s / overhead_s are estimates until
+# the smoke measures them (LoRA on H200: server ready 95-260 s, launch 182-188 s warm head / 258-268 s plain; full FT
+# adds the 3-rank load and AdamW state, and 24 completions instead of 16).
+GEMMA_FULL_CONFIG = f"{_CFGS}/gemma4-26b-a4b-online-grpo-full12.yaml"
+GEMMA_FULL_SPECS = {
+    "plain": {"tree": "base", "draft": None, "server": None},
+    "mtp_async": {"tree": "head", "draft": f"{_CFGS}/gemma4-26b-a4b-online-draft-async.yaml", "server": "assistant"},
+}
+_GMFULL = {**SETTINGS["entry_long"], "entry_config": GEMMA_FULL_CONFIG, "arm_specs": GEMMA_FULL_SPECS,
+           "head": "assistant", "target": "gemma", "model": "google/gemma-4-26B-A4B-it",
+           "model_rev": "4d7ae4984b7db7de8f8457170b3f1a419ee76d52", "policy_lr": 1e-6, "server_max_len": 2048,
+           "server_graphs": GRAPHS, "push_every": 1, "trainer_gpus": 3, "modal_gpu": "H200", "modal_gpus": 4,
+           "persist_cache": None, "overhead_s": 330, "step_s": 13.0}
+# Smoke: the async arm first (it holds the most: the behaviour copy), HALO_MEM_LOG on it for per-step mem/* peaks, then
+# plain; 6 steps (--max_steps; steps 3-6 warm). Hard caps keep the worst case under $7: Modal 18 min ($6.79 at H200:4 +
+# 24 cores + 192 GiB), HF h200x4 21 min ($7.00, hf_jobs.sh). The time gate may skip plain inside the cap (Modal
+# especially); the async arm is the smoke's evidence (memory, no deadlock at world 3, the push accepted).
+GEMMA_FULL_SMOKE_SPECS = {**GEMMA_FULL_SPECS,
+                          "mtp_async": {**GEMMA_FULL_SPECS["mtp_async"], "env": {"HALO_MEM_LOG": "1"}}}
+SETTINGS["gemma_fullsmoke"] = {**_GMFULL, "arm_specs": GEMMA_FULL_SMOKE_SPECS, "steps": 6, "max_steps_override": True,
+                               "rounds": 1, "arms": ("mtp_async", "plain"),
+                               "sequence": (("mtp_async", 1), ("plain", 1)), "cold_min": 2, "overhead_s": 300,
+                               "step_s": 12.0, "cap_min": 18, "hf_cap_min": 21, "judge_pairs": ()}
+# Headline: the config's own 12 steps, 3 launches a side ABAB, plain first, judged on steps 3-12 by the base tree's
+# rl_metrics (--gpus 4) + judge. Worst case over $10 on either platform: needs Ben's OK.
+SETTINGS["gemma_fullheadline"] = {**_GMFULL, "steps": 12, "rounds": 3, "arms": ("plain", "mtp_async"),
+                                  "sequence": tuple((a, r) for r in range(1, 4) for a in ("plain", "mtp_async")),
+                                  "overhead_s": 300, "step_s": 12.0, "cap_min": 55, "hf_cap_min": 55,
+                                  "judge_pairs": (("plain", "mtp_async"),)}
 COLD_MIN = 5  # container start, image from cache, model + head prefetch
 
 

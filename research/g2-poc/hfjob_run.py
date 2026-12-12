@@ -1,7 +1,7 @@
 """HF Jobs driver of the G2 PoC kit for the HF Jobs targets (gptoss, glimmer, gemma, ministral; the target is the
 setting's prefix):
 the container-side half of what g2_poc.py does on Modal, for one h200x2 job (GPU 0 the vLLM server, GPU 1 the LoRA
-trainer). The launcher (hf_jobs.sh) stages this checkout at /repo/head and the base commit's tree at /repo/base
+trainer; the gemma_full settings: h200x4, GPUs 1-3 the trainer). The launcher (hf_jobs.sh) stages this checkout at /repo/head and the base commit's tree at /repo/base
 (read-only), then runs
 
     python3 /repo/head/research/g2-poc/hfjob_run.py <setting> [budget_min]
