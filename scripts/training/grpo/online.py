@@ -71,6 +71,7 @@ from halo.rewards.trl_reward_functions import ScorerRewardFunction, build_trl_re
 from halo.runtime.collectives import barrier
 from halo.trainers.distillation.sdpg import DistributedSDPGTrainer
 from halo.trainers.grpo.online import DistributedOnlineGRPOTrainer
+from halo.trainers.grpo.rollout.async_ratio import AsyncRatioSettings
 from halo.trainers.grpo.rollout.draft_sync import OnlineDraft, resolve_rollout_draft
 from halo.trainers.grpo.rollout.engine_preflight import (
     ServerRequirements,
@@ -330,6 +331,12 @@ def main():
         prefetch=args.rollout_draft_prefetch,
         prefetch_offload=args.rollout_draft_prefetch_offload,
         prefetch_async_ratio=args.rollout_draft_async_ratio,
+        prefetch_async_settings=AsyncRatioSettings(
+            budget=args.rollout_draft_async_drift_budget,
+            init=args.rollout_draft_async_ratio_init,
+            minimum=args.rollout_draft_async_ratio_min,
+            eta=args.rollout_draft_async_ratio_eta,
+        ),
         **args.build_sdpg_kwargs(),
     )
     trainer.export_processing_class = export_processor
