@@ -1,0 +1,59 @@
+# opt-mistral full fine-tune config: Ministral-3-8B-Instruct-2512 online GRPO, every weight trained (use_peft false), the
+# main row (the organizers take no LoRA row as main where a full config exists). Every arm runs this exact file on both
+# trees (the base commit declares every key). The workload is the LoRA row's (ministral3-8b-online-grpo-lora12.yaml):
+# DAPO-Math-17k, 16 completions a step (4 prompts x 4) of up to 2048 tokens, 12 steps, so the judges' 2+2 rerun fits 30
+# minutes. Two changes from it: no LoRA keys, and learning_rate 1e-6, the lr of every full-weight online GRPO recipe in
+# Halo (examples/grpo/online/*, the gpt-oss-20b online reference row) and of our Qwen3-4B full entry; 1e-5 on every
+# weight is a far larger step than 1e-5 on rank-32 adapters that start at zero, and a smaller step keeps the one-step
+# async drift small.
+# Memory (one H200 trainer GPU, 141 GB; 8.92B params, 8.49B of them get gradients, the vision tower none): bf16 weights
+# 16.6 GiB, bf16 grads 15.8 GiB, AdamWBF16 states (auto-on under bf16, 4 B/param, the tower's too) 33.2 GiB, activations
+# under gradient checkpointing (4 rows x 2560 tokens a micro-batch, full-vocab logits) ~14 GiB, context ~5 GiB: ~85 GiB.
+# The async arm adds the prefetch's bf16 behaviour copy of every trainable tensor (16.6 GiB) and the online head (428M
+# fp32 params, grads and AdamW: 6.4 GiB, plus its taps): ~111 GiB. No offload. Does not fit one 80 GB H100. The server:
+#   vllm serve mistralai/Ministral-3-8B-Instruct-2512-BF16 --revision fb3313d27dd71163eb24636a1845883489b542f2
+#     --config-format hf --load-format hf --tokenizer-mode hf --max-model-len 4096 ...
+model_name_or_path: mistralai/Ministral-3-8B-Instruct-2512-BF16
+model_revision: fb3313d27dd71163eb24636a1845883489b542f2
+attn_implementation: flash_attention_2
+use_liger_kernel: false
+dataset: open-r1/DAPO-Math-17k-Processed:en
+test_size: 0.01
+answer_field: solution
+system_prompt: "Solve the problem step by step and put your final numeric answer in \\boxed{}."
+rewards:
+  - source: accuracy
+beta: 0.0
+num_iterations: 1
+epsilon: 0.15
+scale_rewards: group
+num_generations: 4
+temperature: 1.0
+loss_type: grpo
+per_device_train_batch_size: 4
+per_device_eval_batch_size: 4
+gradient_accumulation_steps: 4
+gradient_checkpointing: true
+gradient_checkpointing_kwargs:
+  use_reentrant: false
+learning_rate: 1.0e-06
+max_prompt_length: 512
+max_completion_length: 2048
+use_vllm: true
+vllm_mode: server
+vllm_server_host: 127.0.0.1
+use_peft: false
+
+# --- RL protocol, as in the kit's rl configs ---
+max_steps: 12
+lr_scheduler_type: constant
+warmup_steps: 0
+seed: 42
+data_seed: 42
+eval_strategy: "no"
+save_strategy: "no"
+logging_steps: 1
+logging_first_step: true
+report_to: [tensorboard]
+log_phase_times: true
+vllm_importance_sampling_correction: true

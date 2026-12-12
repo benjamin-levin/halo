@@ -21,7 +21,8 @@ VLLM_ENV = "/opt/halo/vllm_env.sh"
 KIT = os.environ.get("G2_KIT", "/opt/online_e2e")
 WORKSPACE = os.environ.get("G2_WORKSPACE", "/workspace")
 # The model the kit's module-level MODEL / HEADS / server flags describe. qwen: Qwen3-4B (opt-hf, Modal, the default).
-# ministral: opt-mistral (Modal); its settings carry their own model, so it changes no module default. gptoss, glimmer,
+# ministral: opt-mistral (Modal; HF Jobs for the full fine-tune settings); its settings carry their own model, so it
+# changes no module default. gptoss, glimmer,
 # gemma: opt-gpt-oss, opt-meta, opt-gemma (HF Jobs, ../hfjob_run.py, which sets it from the setting's prefix).
 TARGETS = ("qwen", "ministral", "gptoss", "glimmer", "gemma")
 TARGET = os.environ.get("G2_TARGET", "qwen")
@@ -41,6 +42,9 @@ HEADS = {
     # opt-mistral: the public economize EAGLE-3 head of Ministral-3-8B-Instruct-2512, renamed to vLLM's layout on the
     # container's /tmp by scripts/benchmarks/rollout_draft/convert_economize_eagle3.py (pinned revision; values unchanged), so no writable /cache is assumed.
     "econ": ("/tmp/halo-heads/econ-ministral8b", None),
+    # opt-gpt-oss on Modal (the gptoss_full* settings carry their own model, so the default target serves them): the
+    # public EAGLE-3 head of gpt-oss-20b, the same pin as the gptoss target's.
+    "zhuyksir": ("zhuyksir/EAGLE3-gpt-oss-20b-bf16", "0f48def8c7b633b5459745c4b11581bcdd8a4b51"),
 }
 DRAFT_TOKENS = 3
 DRAFT_METHOD = "eagle3"
@@ -300,6 +304,7 @@ MINISTRAL_SPECS = {
     "frozen_econ": {"tree": "base", "draft": None, "server": "econ"},
     "online_sync": {"tree": "head", "draft": f"{_CFGS}/ministral3-8b-draft-econ-online-sync.yaml", "server": "econ"},
     "online_async": {"tree": "head", "draft": f"{_CFGS}/ministral3-8b-draft-econ-online-async.yaml", "server": "econ"},
+    "online_r25": {"tree": "head", "draft": f"{_CFGS}/ministral3-8b-draft-econ-online-r25.yaml", "server": "econ"},
 }
 _MINISTRAL = {**_LONG12, "entry_config": MINISTRAL_CONFIG, "arm_specs": MINISTRAL_SPECS, "head": "econ",
               "model": MINISTRAL, "model_rev": MINISTRAL_REV, "server_extra": MINISTRAL_SERVER,
@@ -315,6 +320,28 @@ SETTINGS["ministral_ablation"] = {
     **_MINISTRAL, "arms": ("frozen_econ", "online_sync"), "rounds": 3,
     "sequence": tuple((a, r) for r in range(1, 4) for a in ("frozen_econ", "online_sync")),
     "judge_pairs": (("frozen_econ", "online_sync"),)}
+# opt-mistral full fine-tune (2026-12-09; the organizers take no LoRA row as main where a full config exists): the LoRA
+# row's workload with every weight trained (use_peft false, lr 1e-6), on HF Jobs h200x2 (GPU 0 the vLLM server, GPU 1
+# the trainer; hfjob_run.py), as an 80 GB H100 cannot hold the async arm's full fine-tune. Same arms, head and server
+# flags as the LoRA settings; one config for every arm. step_s / overhead_s are estimates until the smoke measures them
+# (plain: the LoRA row's 15.6 s rollout, ~1.4x faster on H200, plus its ~7 s of training +1/3 for the weight gradients).
+MINISTRAL_FULL_CONFIG = f"{_CFGS}/ministral3-8b-online-grpo-full12.yaml"
+_MFULL = {**_MINISTRAL, "entry_config": MINISTRAL_FULL_CONFIG, "persist_cache": None, "overhead_s": 240, "step_s": 25.0}
+# The async arm first: it holds the most (behaviour copy + online head). Two cold launches need ~11 min of the 15-min
+# cap's ~11 min budget, so the time gate may skip the plain launch; CAP=20 runs both.
+SETTINGS["ministral_fullsmoke"] = {**_MFULL, "steps": 4, "max_steps_override": True, "rounds": 1,
+                                   "arms": ("online_async", "plain"), "sequence": (("online_async", 1), ("plain", 1)),
+                                   "overhead_s": 200, "step_s": 20.0, "cap_min": 15, "judge_pairs": ()}
+SETTINGS["ministral_fullheadline"] = {**_MFULL, "steps": 12, "rounds": 3, "arms": ("plain", "online_async"),
+                                      "sequence": tuple((a, r) for r in range(1, 4) for a in ("plain", "online_async")),
+                                      "cap_min": 55, "judge_pairs": (("plain", "online_async"),)}
+SETTINGS["ministral_fullsync"] = {**SETTINGS["ministral_fullheadline"], "arms": ("plain", "online_sync"),
+                                  "sequence": tuple((a, r) for r in range(1, 4) for a in ("plain", "online_sync")),
+                                  "judge_pairs": (("plain", "online_sync"),)}
+# Async ratio 0.25 (2026-12-12): a quarter of the rounds one step stale, the rest on-policy; same 3+3 shape as fullsync.
+SETTINGS["ministral_fullratio"] = {**SETTINGS["ministral_fullheadline"], "arms": ("plain", "online_r25"),
+                                   "sequence": tuple((a, r) for r in range(1, 4) for a in ("plain", "online_r25")),
+                                   "judge_pairs": (("plain", "online_r25"),)}
 # opt-gpt-oss (HF Jobs h200x2: GPU 0 the vLLM server, GPU 1 the LoRA trainer; hfjob_run.py). One config for every arm.
 GPTOSS_CONFIG = f"{_CFGS}/gptoss-20b-online-grpo-lora12.yaml"
 GPTOSS_ARM_SPECS = {
@@ -407,6 +434,68 @@ SETTINGS["gemma_adaptive"] = {**SETTINGS["gemma_headline"], "arms": ("mtp_async"
 SETTINGS["gemma_delta"] = {**_GEM, "steps": 4, "rounds": 1, "arms": ("async_delta_audit",),
                            "sequence": (("async_delta_audit", 1),), "max_steps_override": True, "cap_min": 14,
                            "judge_pairs": ()}
+# opt-gpt-oss full fine-tune on Modal H200:3 (2026-12-11): Halo's official row gpt-oss-20b-online-grpo-ep2 run unchanged
+# (use_peft false, EP2 on 2 trainer ranks, 8 completions a step, 20 steps, lr 1e-6, judged on steps 3-20, rl_metrics
+# --gpus 3), GPU 0 the vLLM server, GPUs 1-2 the trainer. Hopper: --attn_implementation=flex_attention on every launch
+# (the row's note: the recipe pins FA4 and live sinks need a sink-carrying kernel), base and head alike. The drafting
+# keys reach the head tree only through HALO_ROLLOUT_DRAFT. The base tree has the config already (unchanged since the
+# base commit). Arms: plain (base tree, no draft); online_async (head tree, the public head trained online at world 2
+# and pushed every 2nd policy push, rollout_draft_prefetch); frozen_public_async (head tree, the same head served
+# frozen, prefetch on: the fallback FULL_FT_PLAN names if the 2-rank draft path costs debug time). Models and heads
+# ride in the setting, so the Modal driver needs no G2_TARGET. step_s / overhead_s are estimates until the smoke
+# measures them (LoRA row on H200: server ready 120-170 s, warm step 6.5 s async / 9.5 s plain; full-FT adds the
+# 2-rank load and AdamW state, and flex_attention runs uncompiled under EP).
+GPTOSS_FULL_CONFIG = "scripts/benchmarks/reference/configs/gpt-oss-20b-online-grpo-ep2.yaml"
+GPTOSS_FULL_SPECS = {
+    "plain": {"tree": "base", "draft": None, "server": None},
+    "online_async": {"tree": "head", "draft": f"{_CFGS}/gptoss-20b-online-draft-async.yaml", "server": "zhuyksir"},
+    "frozen_public_async": {"tree": "head", "draft": f"{_CFGS}/gptoss-20b-frozen-draft-async.yaml", "server": "zhuyksir"},
+}
+_GFULL = {**SETTINGS["entry_long"], "entry_config": GPTOSS_FULL_CONFIG, "arm_specs": GPTOSS_FULL_SPECS,
+          "head": "zhuyksir", "model": "unsloth/gpt-oss-20b-BF16", "model_rev": "cc89b3e7fd423253264883a80a4fa5abc619649f",
+          "policy_lr": 1e-6, "server_max_len": 2048, "server_graphs": GRAPHS, "push_every": 2,
+          "trainer_gpus": 2, "trainer_extra": ("--attn_implementation=flex_attention",),
+          "modal_gpu": "H200", "persist_cache": "shared", "persist_cache_key": "gptoss-full-v1",
+          "overhead_s": 330, "step_s": 12.0}
+# Smoke: the async arm first (it holds the most: behaviour copy + online head + its AdamW), then plain, 5 steps each
+# (--max_steps; steps 3-5 warm). Cap 26 min: worst case $7.64 at H200:3 + 24 cores + 192 GiB (g2_poc.py's rate).
+SETTINGS["gptoss_fullsmoke"] = {**_GFULL, "steps": 5, "max_steps_override": True, "rounds": 1,
+                                "arms": ("online_async", "plain"), "sequence": (("online_async", 1), ("plain", 1)),
+                                "cap_min": 26, "judge_pairs": ()}
+# The frozen fallback's smoke, same shape and cap.
+SETTINGS["gptoss_fullsmoke_frozen"] = {**SETTINGS["gptoss_fullsmoke"], "arms": ("frozen_public_async", "plain"),
+                                       "sequence": (("frozen_public_async", 1), ("plain", 1))}
+# Headline: the row's 20 steps, 3 launches a side ABAB-interleaved, plain first, judged on steps 3-20 by the base tree's
+# rl_metrics + judge. Cap 60 min (fastmodal's ceiling): worst case $17.64, so it needs Ben's OK; the time gate skips
+# the last launches if the steps run slower than step_s.
+SETTINGS["gptoss_fullheadline"] = {**_GFULL, "steps": 20, "rounds": 3, "arms": ("plain", "online_async"),
+                                   "sequence": tuple((a, r) for r in range(1, 4) for a in ("plain", "online_async")),
+                                   "overhead_s": 240, "step_s": 8.0, "cap_min": 60, "judge_pairs": (("plain", "online_async"),)}
+SETTINGS["gptoss_fullheadline_frozen"] = {
+    **SETTINGS["gptoss_fullheadline"], "arms": ("plain", "frozen_public_async"),
+    "sequence": tuple((a, r) for r in range(1, 4) for a in ("plain", "frozen_public_async")),
+    "judge_pairs": (("plain", "frozen_public_async"),)}
+# Memory-fix smoke (2026-12-11): the gptoss_fullsmoke async arm spent 19 s on step 3 (no_grad 11.0 s, micro_step 6.2 s,
+# plain 0.9 / 1.3) at the first round whose completions reached 1024 tokens; later steps 0.4-0.5 s either way. Suspect:
+# allocator pressure (the async arm also holds the behaviour copy, the online head and its AdamW). Three opt-in fixes on
+# the head tree, each arm on the official config unchanged, 8 steps (--max_steps), one launch per arm, in the order a
+# time-gate skip loses least: async_f12 (expandable segments + worst-shape warm-up), plain (base tree untouched),
+# async_f123 (+ behaviour copy in pinned host memory), async_f1 (expandable segments alone). HALO_MEM_LOG on every head
+# arm (per-step mem/* peaks and allocator retries). Estimate from that smoke (7.9 min in the container for 2 arms x 5
+# steps: async 283 s, plain 175 s, cold start 0.3 min): ~5 min an arm at 8 steps, ~20 min for four, inside the 26-min cap.
+_ALLOC = {"PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True", "HALO_MEM_LOG": "1"}
+_ASYNC = GPTOSS_FULL_SPECS["online_async"]
+GPTOSS_FULL_SPECS2 = {
+    "plain": GPTOSS_FULL_SPECS["plain"],
+    "async_f12": {**_ASYNC, "env": {**_ALLOC, "HALO_SHAPE_WARMUP": "1"}},
+    "async_f123": {**_ASYNC, "draft": f"{_CFGS}/gptoss-20b-online-draft-async-offload.yaml",
+                   "env": {**_ALLOC, "HALO_SHAPE_WARMUP": "1"}},
+    "async_f1": {**_ASYNC, "env": dict(_ALLOC)},
+}
+SETTINGS["gptoss_fullsmoke2"] = {**_GFULL, "arm_specs": GPTOSS_FULL_SPECS2, "steps": 8, "max_steps_override": True,
+                                 "rounds": 1, "arms": ("async_f12", "plain", "async_f123", "async_f1"),
+                                 "sequence": (("async_f12", 1), ("plain", 1), ("async_f123", 1), ("async_f1", 1)),
+                                 "overhead_s": 240, "step_s": 8.0, "cold_min": 1, "cap_min": 26, "judge_pairs": ()}
 COLD_MIN = 5  # container start, image from cache, model + head prefetch
 
 
@@ -441,7 +530,7 @@ def est_minutes(setting: dict) -> float:
     if setting.get("snapshot_steps"):
         launches = 2 + 2 * len(setting["snapshot_steps"]) + (len(setting.get("replay_plain_steps", ())) - 1)
         replay = len(setting["snapshot_steps"]) + -(-launches // 2) * setting.get("replay_launch_min", 2.4)
-    return COLD_MIN + len(setting_sequence(setting)) * arm_minutes(setting) + replay
+    return setting.get("cold_min", COLD_MIN) + len(setting_sequence(setting)) * arm_minutes(setting) + replay
 
 
 def timeout_s(setting: dict) -> int:
@@ -518,12 +607,27 @@ def arm_overrides(arm: str, head: str, draft_lr: float) -> list[str]:
     return keys
 
 
-def entry_cmd(run_dir: str, config: str = ENTRY_CONFIG) -> list[str]:
+def entry_cmd(run_dir: str, config: str = ENTRY_CONFIG, nproc: int = 1, extra: tuple[str, ...] = ()) -> list[str]:
     """run.command's trainer launch, the same on both trees."""
     # --vllm_server_timeout: the trainer starts beside its server and waits for it in the startup preflight (TRL's
     # default 240 s is shorter than a cold start of a large server).
-    return ["torchrun", "--standalone", "--nproc_per_node=1", "scripts/training/grpo/online.py", config,
-            f"--output_dir={run_dir}", "--vllm_server_timeout=900"]
+    return ["torchrun", "--standalone", f"--nproc_per_node={nproc}", "scripts/training/grpo/online.py", config,
+            f"--output_dir={run_dir}", "--vllm_server_timeout=900", *extra]
+
+
+def trainer_gpus(plan: dict) -> int:
+    """Trainer ranks of a setting: GPU 0 is always the vLLM server, the trainer takes GPUs 1..n."""
+    return int(plan.get("trainer_gpus", 1))
+
+
+def trainer_devices(plan: dict) -> str:
+    return ",".join(str(i) for i in range(1, 1 + trainer_gpus(plan)))
+
+
+def plan_entry_cmd(plan: dict, run_dir: str) -> list[str]:
+    """An entry setting's trainer launch: its config, its rank count, its extra flags (both trees), its step override."""
+    cmd = entry_cmd(run_dir, plan.get("entry_config", ENTRY_CONFIG), trainer_gpus(plan), tuple(plan.get("trainer_extra", ())))
+    return cmd + ([f"--max_steps={plan['steps']}"] if plan.get("max_steps_override") else [])
 
 
 def entry_tree(arm: str, draft: str = ENTRY_DRAFT, specs: dict | None = None) -> tuple[str, dict]:

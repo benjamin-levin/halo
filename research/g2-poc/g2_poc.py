@@ -12,10 +12,12 @@ same head trained by the trainer and pushed after every policy push). Settings (
     python g2_poc.py --setting ref                 # FREE: plan, commands, expected and worst-case cost
     python g2_poc.py --probe-local                 # FREE: every CPU check in local Docker
     modal run g2_poc.py::main --setting ref --go         # PAID, 2x H100: needs Ben's OK (see README.md)
+    G2_BASE_TREE=<git archive db5cca3f> modal run g2_poc.py::main --setting gptoss_fullsmoke --go   # PAID, 3x H200
 """
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import pathlib
@@ -27,7 +29,7 @@ import time
 import modal
 
 sys.path.insert(0, os.path.expanduser("~/fast"))  # fastmodal / fastmodal_multi: the cost meter and the GPU guards
-from fastmodal import h100_function  # noqa: E402
+from fastmodal import CPU_CORE_PER_HOUR, MAX_TIMEOUT_S, MEM_GIB_PER_HOUR, SPEND_LOG, h100_function  # noqa: E402
 from fastmodal_multi import cost_meter_gpus, cpu_function, h100x2_function, hourly_rate  # noqa: E402
 
 # A replay-only setting runs on one H100 (fastmodal's guards): its container sizing.
@@ -46,13 +48,47 @@ for _kit in (str(LOCAL_KIT), "/opt/online_e2e"):
         sys.path.insert(0, _kit)
 from e2e_common import (  # noqa: E402
     BASE, ENTRY_CONFIG, ENTRY_DRAFT, HALO_IMAGE, HEADS, KIT, MODEL, MODEL_REV, NCCL_COMPAT_STEP, PATCHES, SETTINGS, VENV_STEPS, VLLM_ENV, WORKSPACE,
-    draft_spec, entry_cmd, entry_tree, est_minutes, plan_server, probe_report, server_cmd, timeout_s, trainer_cmd,
+    draft_spec, entry_cmd, entry_tree, est_minutes, plan_entry_cmd, plan_server, probe_report, server_cmd, timeout_s,
+    trainer_cmd, trainer_devices,
 )
 from e2e_common import setting_sequence  # noqa: E402
 import container  # noqa: E402  (the in-container side: kit/container.py, /opt/online_e2e/container.py in Modal)
 
 # Container sizing (cost meter and the function spec agree).
 CPU, MEM_GIB = 12, 96
+# The gptoss_full* settings (setting["modal_gpu"] == "H200"): 3x H200 in one container, GPU 0 the vLLM server, GPUs 1-2
+# the EP2 trainer. Requested as H200 explicitly (an "H100" request may land on H200 anyway). Modal list price
+# $0.001386/s per H200 (FULL_FT_PLAN.md section 3), plus fastmodal's CPU and memory rates.
+H200_PER_HOUR = 4.99
+H200_GPUS, H200_CPU, H200_MEM_GIB = 3, 24, 192
+
+
+def h200_rate() -> float:
+    return H200_GPUS * H200_PER_HOUR + H200_CPU * CPU_CORE_PER_HOUR + H200_MEM_GIB * MEM_GIB_PER_HOUR
+
+
+def h200x3_function(app, *, timeout: int, **kwargs):
+    """app.function(...) locked to exactly 3x H200 in one container, one container, timeout under fastmodal's ceiling."""
+    if "gpu" in kwargs or "max_containers" in kwargs or not 0 < timeout <= MAX_TIMEOUT_S:
+        raise ValueError(f"h200x3_function sets gpu/max_containers itself and takes a timeout of 1..{MAX_TIMEOUT_S}s")
+    return app.function(gpu=f"H200:{H200_GPUS}", max_containers=1, timeout=timeout, **kwargs)
+
+
+@contextlib.contextmanager
+def cost_meter_h200(label: str):
+    """fastmodal_multi.cost_meter_gpus at the H200:3 rate, appending to the same spend.log."""
+    start, status = time.monotonic(), "ok"
+    try:
+        yield
+    except BaseException:
+        status = "error"
+        raise
+    finally:
+        secs = time.monotonic() - start
+        cost = secs / 3600 * h200_rate()
+        print(f"[cost] {label}: {secs / 60:.1f} min on {H200_GPUS}xH200, about ${cost:.2f} (upper bound, {status})")
+        with SPEND_LOG.open("a") as f:
+            f.write(f"{time.strftime('%Y-%m-%dT%H:%M:%S')},{label},{status},{secs:.0f}s,${cost:.3f}\n")
 # ---------------------------------------------------------------------------------------------------------------
 # Image: Halo's trainer image + vLLM 0.32.0 in a venv, patched as Dockerfile.vllm's server-release stage
 # ---------------------------------------------------------------------------------------------------------------
@@ -231,6 +267,40 @@ def e2e_combo_fill(plan: dict) -> dict:
     return container.run_setting(plan, _T["combo_fill"] - 150, hf_cache.commit)
 
 
+# gpt-oss-20b full fine-tune (the official ep2 row) on 3x H200.
+_SPEC_H200 = dict(image=image, volumes={"/cache": hf_cache}, cpu=H200_CPU, memory=H200_MEM_GIB * 1024)
+
+
+@h200x3_function(app, timeout=_T["gptoss_fullsmoke"], **_SPEC_H200)
+def e2e_gptoss_fullsmoke(plan: dict) -> dict:
+    return container.run_setting(plan, _T["gptoss_fullsmoke"] - 150, hf_cache.commit)
+
+
+@h200x3_function(app, timeout=_T["gptoss_fullsmoke_frozen"], **_SPEC_H200)
+def e2e_gptoss_fullsmoke_frozen(plan: dict) -> dict:
+    return container.run_setting(plan, _T["gptoss_fullsmoke_frozen"] - 150, hf_cache.commit)
+
+
+@h200x3_function(app, timeout=_T["gptoss_fullheadline"], **_SPEC_H200)
+def e2e_gptoss_fullheadline(plan: dict) -> dict:
+    return container.run_setting(plan, _T["gptoss_fullheadline"] - 150, hf_cache.commit)
+
+
+@h200x3_function(app, timeout=_T["gptoss_fullheadline_frozen"], **_SPEC_H200)
+def e2e_gptoss_fullheadline_frozen(plan: dict) -> dict:
+    return container.run_setting(plan, _T["gptoss_fullheadline_frozen"] - 150, hf_cache.commit)
+
+
+@h200x3_function(app, timeout=_T["gptoss_fullsmoke2"], **_SPEC_H200)
+def e2e_gptoss_fullsmoke2(plan: dict) -> dict:
+    return container.run_setting(plan, _T["gptoss_fullsmoke2"] - 150, hf_cache.commit)
+
+
+H200_FNS = {"gptoss_fullsmoke": e2e_gptoss_fullsmoke, "gptoss_fullsmoke2": e2e_gptoss_fullsmoke2, "gptoss_fullsmoke_frozen": e2e_gptoss_fullsmoke_frozen,
+            "gptoss_fullheadline": e2e_gptoss_fullheadline,
+            "gptoss_fullheadline_frozen": e2e_gptoss_fullheadline_frozen}
+
+
 # ---------------------------------------------------------------------------------------------------------------
 # CPU-only probe: the image builds, both stacks import, NCCL pins agree, configs parse, commands parse
 # ---------------------------------------------------------------------------------------------------------------
@@ -265,7 +335,8 @@ def print_plan(setting: str, head: str, draft_lr: float) -> dict:
         print(f"expected: ~{est:.0f} min -> ~${est / 60 * rate:.2f}; worst case (hard timeout) {cap:.0f} min -> "
               f"${cap / 60 * rate:.2f}  (1x H100 + {ONE_CPU} cores + {ONE_MEM_GIB} GiB at ${rate:.2f}/h)")
         return plan
-    rate = hourly_rate(2, CPU, MEM_GIB)
+    h200 = plan.get("modal_gpu") == "H200"
+    rate = h200_rate() if h200 else hourly_rate(2, CPU, MEM_GIB)
     est, cap = est_minutes(plan), timeout_s(plan) / 60
     print(json.dumps({k: v for k, v in plan.items() if k != "sequence"}, indent=1))
     print("sequence:", " ".join(f"{a}-r{r}" for a, r in plan["sequence"]))
@@ -276,12 +347,13 @@ def print_plan(setting: str, head: str, draft_lr: float) -> dict:
         run_dir = f"/cache/g2_poc/<stamp>/{arm}/run"
         if plan.get("entry"):
             tree, env = entry_tree(arm, plan.get("entry_draft", ENTRY_DRAFT), plan.get("arm_specs"))
-            print(f"[{arm}] trainer: (cd {tree}) {' '.join(f'{k}={v}' for k, v in env.items())} "
-                  f"{shlex.join(entry_cmd(run_dir, plan.get('entry_config', ENTRY_CONFIG)))}")
+            print(f"[{arm}] trainer: (cd {tree}) CUDA_VISIBLE_DEVICES={trainer_devices(plan)} "
+                  f"{' '.join(f'{k}={v}' for k, v in env.items())} {shlex.join(plan_entry_cmd(plan, run_dir))}")
         else:
             print(f"[{arm}] trainer: {shlex.join(trainer_cmd(arm, head, draft_lr, run_dir, '<dir>/config.yaml'))}")
+    box = (f"{H200_GPUS}x H200 + {H200_CPU} cores + {H200_MEM_GIB} GiB" if h200 else f"2x H100 + {CPU} cores + {MEM_GIB} GiB")
     print(f"expected: ~{est:.0f} min -> ~${est / 60 * rate:.2f}; worst case (hard timeout) {cap:.0f} min -> "
-          f"${cap / 60 * rate:.2f}  (2x H100 + {CPU} cores + {MEM_GIB} GiB at ${rate:.2f}/h)")
+          f"${cap / 60 * rate:.2f}  ({box} at ${rate:.2f}/h)")
     return plan
 
 
@@ -289,7 +361,18 @@ def print_plan(setting: str, head: str, draft_lr: float) -> dict:
 def main(go: bool = False, setting: str = "ref", head: str = "taobao", draft_lr: float = 1e-5):
     plan = print_plan(setting, head, draft_lr)
     if not go:
-        print("dry run only: add --go to launch (2x H100, paid; needs Ben's OK)")
+        print("dry run only: add --go to launch (paid; needs Ben's OK)")
+        return
+    if setting in H200_FNS:
+        if not BASE_TREE:
+            raise SystemExit("the plain arm runs the base tree: set G2_BASE_TREE to `git archive <base_commit>`")
+        with cost_meter_h200(f"g2-poc {setting} head={plan['head']}"):
+            res = H200_FNS[setting].remote(plan)
+        path = HERE / f"g2_poc_{setting}_result_{time.strftime('%Y%m%d-%H%M%S')}.json"
+        path.write_text(json.dumps(res, indent=1, default=str))
+        print(container.render(res.get("summary") or {"arms": {}}))
+        print(json.dumps({"verdict": res.get("verdict"), "kit_verdicts": res.get("kit_verdicts")}, indent=1, default=str))
+        print("saved", path, "| volume dir", res.get("dir"))
         return
     if plan.get("replay_only"):
         with cost_meter_gpus(f"g2-poc {setting} (replay-only)", gpus=1, cpu=ONE_CPU, mem_gib=ONE_MEM_GIB):
@@ -343,4 +426,4 @@ if __name__ == "__main__":
     if opts.probe_local:
         sys.exit(subprocess.run(["bash", str(LOCAL_KIT / "local_probe.sh"), opts.head, f"{opts.draft_lr:g}"]).returncode)
     print_plan(opts.setting, opts.head, opts.draft_lr)
-    print("dry run only: `modal run g2_poc.py::main --setting <s> --go` launches (2x H100, paid; needs Ben's OK)")
+    print("dry run only: `modal run g2_poc.py::main --setting <s> --go` launches (paid; needs Ben's OK)")

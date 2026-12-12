@@ -1,0 +1,57 @@
+# opt-mistral headline/ablation config: Ministral-3-8B-Instruct-2512 online GRPO, LoRA on the text tower, every arm runs this
+# exact file on both trees (the base commit declares every key). The Qwen3-4B long12 recipe moved to this model:
+# DAPO-Math-17k (GSM8K saturates on this release: agent-docs/models/ministral3.md), 16 completions a step (4 prompts x 4)
+# of up to 2048 tokens, 12 steps so the judges' 2+2 rerun fits 30 minutes. A full fine-tune of 8.5B with AdamW does not
+# fit one 80 GB trainer GPU, so LoRA on the language model's seven projections (the family's regex), pushed to vLLM
+# merged as full weights (rollout_adapter_sync refuses this family and speculative decoding). The system prompt keeps
+# the Hub template from adding its dated default prompt, so a row renders the same on any day. The server:
+#   vllm serve mistralai/Ministral-3-8B-Instruct-2512-BF16 --revision fb3313d27dd71163eb24636a1845883489b542f2
+#     --config-format hf --load-format hf --tokenizer-mode hf --max-model-len 4096 ...
+model_name_or_path: mistralai/Ministral-3-8B-Instruct-2512-BF16
+model_revision: fb3313d27dd71163eb24636a1845883489b542f2
+attn_implementation: flash_attention_2
+use_liger_kernel: false
+dataset: open-r1/DAPO-Math-17k-Processed:en
+test_size: 0.01
+answer_field: solution
+system_prompt: "Solve the problem step by step and put your final numeric answer in \\boxed{}."
+rewards:
+  - source: accuracy
+beta: 0.0
+num_iterations: 1
+epsilon: 0.15
+scale_rewards: group
+num_generations: 4
+temperature: 1.0
+loss_type: grpo
+per_device_train_batch_size: 4
+per_device_eval_batch_size: 4
+gradient_accumulation_steps: 4
+gradient_checkpointing: true
+gradient_checkpointing_kwargs:
+  use_reentrant: false
+learning_rate: 1.0e-05
+max_prompt_length: 512
+max_completion_length: 2048
+use_vllm: true
+vllm_mode: server
+vllm_server_host: 127.0.0.1
+use_peft: true
+lora_r: 32
+lora_alpha: 64
+lora_dropout: 0.0
+lora_target_modules: '.*language_model\.layers\.\d+\.(self_attn\.(q_proj|k_proj|v_proj|o_proj)|mlp\.(gate_proj|up_proj|down_proj))'
+
+# --- RL protocol, as in the kit's rl configs ---
+max_steps: 12
+lr_scheduler_type: constant
+warmup_steps: 0
+seed: 42
+data_seed: 42
+eval_strategy: "no"
+save_strategy: "no"
+logging_steps: 1
+logging_first_step: true
+report_to: [tensorboard]
+log_phase_times: true
+vllm_importance_sampling_correction: true
