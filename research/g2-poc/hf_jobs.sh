@@ -29,6 +29,8 @@ case $TARGET/$STAGE_NAME in
   glimmer/fullsmoke) DEF=20; FLAVOR=h200x8; RATE=40 ;;
   glimmer/fullheadline) DEF=60; FLAVOR=h200x8; RATE=40 ;;
   glimmer/fullauto) DEF=30; FLAVOR=h200x8; RATE=40 ;;
+  glimmer/fullA) DEF=30; FLAVOR=h200x8; RATE=40 ;;
+  glimmer/fullB) DEF=35; FLAVOR=h200x8; RATE=40 ;;
   gemma/smoke) DEF=30; AUDIT=0 ;;
   gemma/headline|gemma/sync) DEF=55; AUDIT=0 ;;
   gemma/delta) DEF=14; AUDIT=0 ;;

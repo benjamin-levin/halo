@@ -120,9 +120,11 @@ def main() -> int:
     budget = cap - (time.monotonic() - T0) - 200
     print(f"[hfjob] setting {setting}: sequence {plan['sequence']} budget {budget:.0f}s", flush=True)
     orig = container.run_arm
+    n_steps = plan["steps"]  # the glimmer_full* checks below: every step logged, 7 ranks x per-device batch per step
+    sps = 7 * int((plan.get("data") or {}).get("per_device_train_batch_size", 4))
 
     def wrapped(*a, **k):
-        if setting not in ("glimmer_fullheadline", "glimmer_fullauto"):
+        if not setting.startswith("glimmer_full") or setting == "glimmer_fullsmoke":
             r = orig(*a, **k)
         else:
             watch = subprocess.Popen(["nvidia-smi", "--query-gpu=timestamp,index,memory.used,utilization.gpu", "--format=csv,noheader", "-l", "45"])
@@ -138,8 +140,8 @@ def main() -> int:
             for i in range(0, len(raw), 2000):
                 print("PART", a[1], i, len(raw), raw[i:i+2000], flush=True)
             if (r.get("trainer_rc") != 0 or r.get("rl_metrics_rc") != 0 or r.get("error") or
-                r.get("steps_logged") != list(range(1, 11)) or m.get("steady_samples") != 224 or
-                m.get("gpus") != 8 or m.get("samples_per_step") != 28 or r.get("parity_probe_nats") is None):
+                r.get("steps_logged") != list(range(1, n_steps + 1)) or m.get("steady_samples") != sps * (n_steps - 2) or
+                m.get("gpus") != 8 or m.get("samples_per_step") != sps or r.get("parity_probe_nats") is None):
                 raise RuntimeError(f"invalid {a[1]}: {r.get('rl_metrics_rc')=}, {r.get('steps_logged')=}")
         print("ROW", json.dumps(compact(r), default=str), flush=True)
         d = pathlib.Path(a[3]) / a[1]  # the arm's directory: its trainer and server logs, filtered
@@ -166,6 +168,8 @@ def main() -> int:
         if (len(res.get("runs", {})) != 6 or any("skipped" in r for r in res["runs"].values()) or
                 len(checks) != 4 or not all(c["pass"] for c in checks.values()) or not v.get("speedup", 0) > 1):
             return 2
+    if setting in ("glimmer_fullA", "glimmer_fullB") and (len(res.get("runs", {})) != 2 or any("skipped" in r for r in res["runs"].values())):
+        return 2
     if setting == "glimmer_fullauto" and (len(res.get("runs", {})) != 3 or any("skipped" in r for r in res["runs"].values())):
         return 2
     return 0

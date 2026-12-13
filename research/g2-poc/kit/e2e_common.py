@@ -412,6 +412,17 @@ SETTINGS["glimmer_fullsmoke"] = {**_GLMFULL, "steps": 4, "rounds": 1, "arms": ("
 # (results/glimmer-fullheadline, same config, base tree and 8xH200 shape).
 SETTINGS["glimmer_fullauto"] = {**_GLMFULL, "steps": 10, "rounds": 3, "arms": ("dflash_auto",),
                                 "sequence": tuple(("dflash_auto", r) for r in range(1, 4)), "cap_min": 30, "judge_pairs": ()}
+# Dev 1+1 workloads (Dec 13). Every launch shares seed 42, so repeats redraw the same samples: develop at 1+1 and
+# add 2+2 later (reusing these launches) only for the final validation of a winner.
+#   fullA: GSM8K with 14 prompts per step (8 per rank) and 15 steps: one all-uniform first batch (zero gradient,
+#          seen on the 7-prompt workload) gets very unlikely, and the window outlasts a one-step lag.
+#   fullB: DAPO-Math, 2,048-token completions: groups stay mixed and longer decodes give the drafter more to win.
+SETTINGS["glimmer_fullA"] = {**_GLMFULL, "data": {"per_device_train_batch_size": 8, "per_device_eval_batch_size": 8},
+                             "steps": 15, "rounds": 1, "arms": ("plain", "dflash_auto"),
+                             "sequence": (("dflash_auto", 1), ("plain", 1)), "step_s": 40.0, "cap_min": 30, "judge_pairs": ()}
+SETTINGS["glimmer_fullB"] = {**_GLMFULL, "data": {**DAPO, "max_completion_length": 2048}, "server_max_len": 3072,
+                             "steps": 10, "rounds": 1, "arms": ("plain", "dflash_auto"),
+                             "sequence": (("dflash_auto", 1), ("plain", 1)), "step_s": 60.0, "cap_min": 35, "judge_pairs": ()}
 SETTINGS["glimmer_fullheadline"] = {**_GLMFULL, "steps": 10, "rounds": 3, "arms": ("plain", "dflash_async"),
                                     "sequence": tuple((a, r) for r in range(1, 4) for a in ("dflash_async", "plain")),
                                     "cap_min": 60, "judge_pairs": (("plain", "dflash_async"),)}
