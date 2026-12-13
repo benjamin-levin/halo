@@ -24,7 +24,7 @@ import sys
 import modal
 
 HALO_IMAGE = "public.ecr.aws/whitecircle/halo:hopper-1.3.0"  # e2e_common.HALO_IMAGE: the layer both workspaces cached
-CAP_MIN = 23  # the split settings' cap_min (asserted below, where the kit is importable)
+CAP_MIN = 24  # the split settings' cap_min (asserted below, where the kit is importable)
 ARMS = {"base": ("glimmer_fullB_base", "plain"), "head": ("glimmer_fullB_head", "dflash_auto")}
 GPUS, CPU, MEM_GIB = 8, 48, 256
 H200_PER_HOUR, CPU_CORE_PER_HOUR, MEM_GIB_PER_HOUR = 4.99, 0.0473, 0.008  # fastmodal / g2_poc.py list prices
