@@ -50,7 +50,8 @@ def stage() -> None:
     # /repo is a bucket mount: one tarball per tree (thousands of small reads from it are slow), extracted to /work.
     os.makedirs("/work", exist_ok=True)
     os.makedirs("/work/base", exist_ok=True)
-    sh("tar -xzf /repo/base.tgz -C /work/base")  # the head tree was extracted by the job command
+    if sh("tar -xzf /repo/base.tgz -C /work/base"):
+        raise RuntimeError("base extraction failed")
     h = "/work/head"
     os.makedirs("/work/base/scripts/benchmarks/rollout_draft/configs", exist_ok=True)
     for cfg in glob.glob(f"{h}/scripts/benchmarks/rollout_draft/configs/{CONFIG_PREFIX[TARGET]}*.yaml"):  # the base tree runs the same file
@@ -121,7 +122,25 @@ def main() -> int:
     orig = container.run_arm
 
     def wrapped(*a, **k):
-        r = orig(*a, **k)
+        if setting != "glimmer_fullheadline":
+            r = orig(*a, **k)
+        else:
+            watch = subprocess.Popen(["nvidia-smi", "--query-gpu=timestamp,index,memory.used,utilization.gpu", "--format=csv,noheader", "-l", "45"])
+            try:
+                r = orig(*a, **k)
+            finally:
+                watch.terminate()
+                watch.wait(timeout=10)
+            m = r.get("rl_metrics") or {}
+            mem = {n: v for n, v in r.get("series", {}).items() if n.startswith("mem/") or n == "grad_norm"}
+            print("ARM", a[1], r.get("trainer_rc"), r.get("error"), r.get("parity_probe_nats"), mem, flush=True)
+            raw = base64.b64encode(gzip.compress(json.dumps([m, mem, r.get("routes")], default=str).encode())).decode()
+            for i in range(0, len(raw), 2000):
+                print("PART", a[1], i, len(raw), raw[i:i+2000], flush=True)
+            if (r.get("trainer_rc") != 0 or r.get("rl_metrics_rc") != 0 or r.get("error") or
+                r.get("steps_logged") != list(range(1, 11)) or m.get("steady_samples") != 224 or
+                m.get("gpus") != 8 or m.get("samples_per_step") != 28 or r.get("parity_probe_nats") is None):
+                raise RuntimeError(f"invalid {a[1]}: {r.get('rl_metrics_rc')=}, {r.get('steps_logged')=}")
         print("ROW", json.dumps(compact(r), default=str), flush=True)
         d = pathlib.Path(a[3]) / a[1]  # the arm's directory: its trainer and server logs, filtered
         for name, pat in () if TARGET not in VERBOSE else (("trainer", r"mem|peak|reserved|OOM|Traceback|Error|accept|gap|logprob"),
@@ -141,6 +160,12 @@ def main() -> int:
     emit_blob(setting, keep)
     print(container.render(res.get("summary") or {"arms": {}}))
     print(f"[hfjob] done at {time.monotonic() - T0:.0f}s", flush=True)
+    if setting == "glimmer_fullheadline":
+        v = (res.get("kit_verdicts") or {}).get("dflash_async vs plain") or {}
+        checks = v.get("checks", {})
+        if (len(res.get("runs", {})) != 6 or any("skipped" in r for r in res["runs"].values()) or
+                len(checks) != 4 or not all(c["pass"] for c in checks.values()) or not v.get("speedup", 0) > 1):
+            return 2
     return 0
 
 

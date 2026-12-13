@@ -9,6 +9,7 @@ use_liger_kernel: false
 chat_template: jinja-templates/muse-glimmer/muse-glimmer-reasoning-effort.jinja
 force_chat_template: true
 use_peft: false
+fsdp_reshard_after_forward: true
 dataset: openai/gsm8k:main@train
 test_size: 0.01
 prompt_field: question
