@@ -399,6 +399,8 @@ _GALLOC = {"PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True"}
 GLIMMER_FULL_SPECS = {
     "plain": {**GLIMMER_ARM_SPECS["plain"], "env": _GALLOC},
     "dflash_async": {**GLIMMER_ARM_SPECS["dflash_async"], "env": {**_GALLOC, "HALO_MEM_LOG": "1"}},
+    "dflash_auto": {**GLIMMER_ARM_SPECS["dflash_async"], "draft": f"{_CFGS}/glimmer-30b-draft-auto-ratio.yaml",
+                    "env": {**_GALLOC, "HALO_MEM_LOG": "1"}},
 }
 _GLMFULL = {**_GLM, "entry_config": GLIMMER_FULL_CONFIG, "arm_specs": GLIMMER_FULL_SPECS, "policy_lr": 1e-6,
             "trainer_gpus": 7, "overhead_s": 480, "step_s": 30.0}
@@ -406,6 +408,10 @@ _GLMFULL = {**_GLM, "entry_config": GLIMMER_FULL_CONFIG, "arm_specs": GLIMMER_FU
 SETTINGS["glimmer_fullsmoke"] = {**_GLMFULL, "steps": 4, "rounds": 1, "arms": ("dflash_async", "plain"),
                                  "sequence": (("dflash_async", 1), ("plain", 1)), "max_steps_override": True,
                                  "cap_min": 20, "judge_pairs": ()}
+# Head-only: three auto-ratio launches, judged afterwards against glimmer_fullheadline's three plain launches
+# (results/glimmer-fullheadline, same config, base tree and 8xH200 shape).
+SETTINGS["glimmer_fullauto"] = {**_GLMFULL, "steps": 10, "rounds": 3, "arms": ("dflash_auto",),
+                                "sequence": tuple(("dflash_auto", r) for r in range(1, 4)), "cap_min": 30, "judge_pairs": ()}
 SETTINGS["glimmer_fullheadline"] = {**_GLMFULL, "steps": 10, "rounds": 3, "arms": ("plain", "dflash_async"),
                                     "sequence": tuple((a, r) for r in range(1, 4) for a in ("dflash_async", "plain")),
                                     "cap_min": 60, "judge_pairs": (("plain", "dflash_async"),)}

@@ -122,7 +122,7 @@ def main() -> int:
     orig = container.run_arm
 
     def wrapped(*a, **k):
-        if setting != "glimmer_fullheadline":
+        if setting not in ("glimmer_fullheadline", "glimmer_fullauto"):
             r = orig(*a, **k)
         else:
             watch = subprocess.Popen(["nvidia-smi", "--query-gpu=timestamp,index,memory.used,utilization.gpu", "--format=csv,noheader", "-l", "45"])
@@ -166,6 +166,8 @@ def main() -> int:
         if (len(res.get("runs", {})) != 6 or any("skipped" in r for r in res["runs"].values()) or
                 len(checks) != 4 or not all(c["pass"] for c in checks.values()) or not v.get("speedup", 0) > 1):
             return 2
+    if setting == "glimmer_fullauto" and (len(res.get("runs", {})) != 3 or any("skipped" in r for r in res["runs"].values())):
+        return 2
     return 0
 
 

@@ -501,7 +501,7 @@ def run_setting(plan: dict, budget_s: float, commit=lambda: None, root: str = "/
     commit()
     print(json.dumps({k: v["rc"] for k, v in {**result["host"], **result["nccl"], "prefetch": result["prefetch"]}.items()}),
           flush=True)
-    if plan.get("setting") == "glimmer_fullheadline" and any(x["rc"] for x in [result["prefetch"], *result["nccl"].values()]):
+    if plan.get("setting") in ("glimmer_fullheadline", "glimmer_fullauto") and any(x["rc"] for x in [result["prefetch"], *result["nccl"].values()]):
         raise RuntimeError("prefetch or NCCL check failed")
     need = arm_minutes(plan) * 60 + 120
     for arm, rnd in plan["sequence"]:
