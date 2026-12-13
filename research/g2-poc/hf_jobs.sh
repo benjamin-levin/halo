@@ -31,6 +31,7 @@ case $TARGET/$STAGE_NAME in
   glimmer/fullauto) DEF=30; FLAVOR=h200x8; RATE=40 ;;
   glimmer/fullA) DEF=30; FLAVOR=h200x8; RATE=40 ;;
   glimmer/fullB) DEF=35; FLAVOR=h200x8; RATE=40 ;;
+  glimmer/fullB_base|glimmer/fullB_head) DEF=23; FLAVOR=h200x8; RATE=40 ;;  # gates only: these run on Modal (glimmer_modal.py)
   gemma/smoke) DEF=30; AUDIT=0 ;;
   gemma/headline|gemma/sync) DEF=55; AUDIT=0 ;;
   gemma/delta) DEF=14; AUDIT=0 ;;

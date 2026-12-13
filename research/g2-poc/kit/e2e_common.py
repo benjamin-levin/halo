@@ -428,6 +428,15 @@ SETTINGS["glimmer_fullB"] = {**_GLMFULL, "entry_config": f"{_CFGS}/glimmer-30b-o
                              "data": {**DAPO, "max_completion_length": 2048}, "server_max_len": 3072,
                              "steps": 10, "rounds": 1, "arms": ("plain", "dflash_auto"),
                              "sequence": (("dflash_auto", 1), ("plain", 1)), "step_s": 60.0, "cap_min": 35, "judge_pairs": ()}
+# B split across two Modal workspaces (Dec 13): the same setting, one arm per job (base on one, head on the other),
+# judged afterwards with judge_split.py --screen. Only the sequence and the cap differ from glimmer_fullB; one arm's
+# time gate needs overhead + 10 x 60 s + 120 = 960 s of the 23 min cap after setup and the 200 s reserve.
+_SPLIT_DIFF = ("sequence", "cap_min")
+SETTINGS["glimmer_fullB_base"] = {**SETTINGS["glimmer_fullB"], "sequence": (("plain", 1),), "cap_min": 23}
+SETTINGS["glimmer_fullB_head"] = {**SETTINGS["glimmer_fullB"], "sequence": (("dflash_auto", 1),), "cap_min": 23}
+for _n in ("glimmer_fullB_base", "glimmer_fullB_head"):
+    assert ({k: v for k, v in SETTINGS[_n].items() if k not in _SPLIT_DIFF}
+            == {k: v for k, v in SETTINGS["glimmer_fullB"].items() if k not in _SPLIT_DIFF}), _n
 SETTINGS["glimmer_fullheadline"] = {**_GLMFULL, "steps": 10, "rounds": 3, "arms": ("plain", "dflash_async"),
                                     "sequence": tuple((a, r) for r in range(1, 4) for a in ("dflash_async", "plain")),
                                     "cap_min": 60, "judge_pairs": (("plain", "dflash_async"),)}

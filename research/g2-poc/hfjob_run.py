@@ -33,7 +33,7 @@ TARGET = sys.argv[1].split("_")[0]  # gptoss_*, glimmer_*, gemma_* or ministral_
 CONFIG_PREFIX = {"gptoss": "gptoss-", "glimmer": "glimmer-", "gemma": "gemma4-", "ministral": "ministral3-"}
 VERBOSE = {"gemma", "ministral"}
 os.environ.update({"G2_TARGET": TARGET, "G2_WORKSPACE": "/work/head", "G2_BASE": "/work/base",
-                   "G2_KIT": "/work/head/research/g2-poc/kit", "HF_HOME": "/tmp/hf", "HF_HUB_ENABLE_HF_TRANSFER": "0",
+                   "G2_KIT": "/work/head/research/g2-poc/kit", "HF_HOME": os.environ.get("G2_HF_HOME", "/tmp/hf"), "HF_HUB_ENABLE_HF_TRANSFER": "0",
                    "TOKENIZERS_PARALLELISM": "false", "PYTHONUNBUFFERED": "1", "PYTHONDONTWRITEBYTECODE": "1"})
 OUT_ROOT = "/tmp/g2out"
 
@@ -168,6 +168,8 @@ def main() -> int:
         if (len(res.get("runs", {})) != 6 or any("skipped" in r for r in res["runs"].values()) or
                 len(checks) != 4 or not all(c["pass"] for c in checks.values()) or not v.get("speedup", 0) > 1):
             return 2
+    if setting in ("glimmer_fullB_base", "glimmer_fullB_head") and (len(res.get("runs", {})) != 1 or any("skipped" in r for r in res["runs"].values())):
+        return 2
     if setting in ("glimmer_fullA", "glimmer_fullB") and (len(res.get("runs", {})) != 2 or any("skipped" in r for r in res["runs"].values())):
         return 2
     if setting == "glimmer_fullauto" and (len(res.get("runs", {})) != 3 or any("skipped" in r for r in res["runs"].values())):
