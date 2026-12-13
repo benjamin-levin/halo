@@ -408,7 +408,7 @@ SETTINGS["glimmer_fullsmoke"] = {**_GLMFULL, "steps": 4, "rounds": 1, "arms": ("
                                  "cap_min": 20, "judge_pairs": ()}
 SETTINGS["glimmer_fullheadline"] = {**_GLMFULL, "steps": 10, "rounds": 3, "arms": ("plain", "dflash_async"),
                                     "sequence": tuple((a, r) for r in range(1, 4) for a in ("dflash_async", "plain")),
-                                    "cap_min": 45, "judge_pairs": (("plain", "dflash_async"),)}
+                                    "cap_min": 60, "judge_pairs": (("plain", "dflash_async"),)}
 # opt-gemma (HF Jobs h200x2: GPU 0 the vLLM server, GPU 1 the LoRA trainer; hfjob_run.py). One config for every arm.
 GEMMA_CONFIG = f"{_CFGS}/gemma4-26b-a4b-online-grpo-lora12.yaml"
 GEMMA_ARM_SPECS = {
