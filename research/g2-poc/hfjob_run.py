@@ -170,6 +170,8 @@ def main() -> int:
             return 2
     if setting in ("glimmer_fullB_base", "glimmer_fullB_head") and (len(res.get("runs", {})) != 1 or any("skipped" in r for r in res["runs"].values())):
         return 2
+    if setting == "glimmer_fullA_base" and (len(res.get("runs", {})) != 1 or any("skipped" in r for r in res["runs"].values())):
+        return 2
     if setting in ("glimmer_fullA", "glimmer_fullB") and (len(res.get("runs", {})) != 2 or any("skipped" in r for r in res["runs"].values())):
         return 2
     if setting == "glimmer_fullauto" and (len(res.get("runs", {})) != 3 or any("skipped" in r for r in res["runs"].values())):

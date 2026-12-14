@@ -424,6 +424,10 @@ SETTINGS["glimmer_fullA"] = {**_GLMFULL, "entry_config": f"{_CFGS}/glimmer-30b-o
                              "data": {"per_device_train_batch_size": 8, "per_device_eval_batch_size": 8},
                              "steps": 15, "rounds": 1, "arms": ("plain", "dflash_auto"),
                              "sequence": (("dflash_auto", 1), ("plain", 1)), "step_s": 40.0, "cap_min": 30, "judge_pairs": ()}
+# A's base alone (Dec 13): the 1+1 job skipped base by 24 s at the time gate; this reuses its head launch. 25 s/step
+# matches the measured ~17 s/step of A's head, so one arm fits a 17-minute cap.
+SETTINGS["glimmer_fullA_base"] = {**SETTINGS["glimmer_fullA"], "arms": ("plain",), "sequence": (("plain", 1),),
+                                  "step_s": 25.0, "cap_min": 17}
 SETTINGS["glimmer_fullB"] = {**_GLMFULL, "entry_config": f"{_CFGS}/glimmer-30b-online-grpo-fullB.yaml", "overhead_s": 240,
                              "data": {**DAPO, "max_completion_length": 2048}, "server_max_len": 3072,
                              "steps": 10, "rounds": 1, "arms": ("plain", "dflash_auto"),
