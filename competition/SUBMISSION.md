@@ -50,7 +50,7 @@ The DFlash drafter released with Muse Glimmer, vLLM 0.32's dflash speculative me
 
 ## Platforms used
 
-Hugging Face Jobs (h200x2, `public.ecr.aws/whitecircle/halo:hopper-1.3.0`): every GPU run of this track, about $28 in total (a smoke, the first headline and ablation, and the rerun's two jobs). Lovable hosts the public writeup.
+Hugging Face Jobs (h200x2, `public.ecr.aws/whitecircle/halo:hopper-1.3.0`): every run of the scored LoRA entry, about $28 in total (a smoke, the first headline and ablation, and the rerun's two jobs). The unscored full-finetune attempts (none passed; see the writeup) ran on HF Jobs h200x8 and, for one workload, on Modal 8x H200. Lovable hosts the public writeup.
 
 ## Limits
 
